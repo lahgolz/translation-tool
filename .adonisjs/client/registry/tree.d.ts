@@ -30,13 +30,35 @@ export interface ApiDefinition {
       destroy: typeof routes['projects.languages.destroy']
       default: typeof routes['projects.languages.default']
     }
+    invitations: {
+      store: typeof routes['projects.invitations.store']
+      resend: typeof routes['projects.invitations.resend']
+      destroy: typeof routes['projects.invitations.destroy']
+    }
+    memberships: {
+      update: typeof routes['projects.memberships.update']
+      destroy: typeof routes['projects.memberships.destroy']
+    }
   }
   admin: {
     roles: {
-      index: typeof routes['admin.roles.index']
       create: typeof routes['admin.roles.create']
       store: typeof routes['admin.roles.store']
       destroy: typeof routes['admin.roles.destroy']
     }
+    index: typeof routes['admin.index']
+    invitations: {
+      store: typeof routes['admin.invitations.store']
+      resend: typeof routes['admin.invitations.resend']
+      destroy: typeof routes['admin.invitations.destroy']
+    }
+    memberships: {
+      update: typeof routes['admin.memberships.update']
+      destroy: typeof routes['admin.memberships.destroy']
+    }
+  }
+  invitations: {
+    show: typeof routes['invitations.show']
+    accept: typeof routes['invitations.accept']
   }
 }

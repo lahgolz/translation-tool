@@ -3,7 +3,21 @@ import { Acl, Permission } from '@holoyan/adonisjs-permissions';
 
 import Role from '../models/role.ts';
 
+const SYSTEM_ROLE_ORDER = ['viewer', 'translator', 'reviewer', 'developer', 'manager'];
+
 export class RoleService {
+	async listAssignableRoles() {
+		const roles = await Role.query().whereNot('slug', 'admin').orderBy('isSystem', 'desc').orderBy('title', 'asc');
+
+		return roles.toSorted((a, b) => {
+			if (!a.isSystem || !b.isSystem) {
+				return 0;
+			}
+
+			return SYSTEM_ROLE_ORDER.indexOf(a.slug) - SYSTEM_ROLE_ORDER.indexOf(b.slug);
+		});
+	}
+
 	async createRole(data: { name: string; description: string | null; permissions: string[] }) {
 		const slug = await this.generateUniqueSlug(data.name);
 		const validPermissions = await Permission.query().whereIn('slug', data.permissions).select('slug');

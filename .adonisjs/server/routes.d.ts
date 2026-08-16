@@ -23,10 +23,22 @@ export type ScannedRoutes = {
     'projects.languages.store': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'projects.languages.destroy': { paramsTuple: [ParamValue,ParamValue]; params: {'slug': ParamValue,'language': ParamValue} }
     'projects.languages.default': { paramsTuple: [ParamValue,ParamValue]; params: {'slug': ParamValue,'language': ParamValue} }
-    'admin.roles.index': { paramsTuple?: []; params?: {} }
     'admin.roles.create': { paramsTuple?: []; params?: {} }
     'admin.roles.store': { paramsTuple?: []; params?: {} }
     'admin.roles.destroy': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
+    'admin.index': { paramsTuple?: []; params?: {} }
+    'admin.invitations.store': { paramsTuple?: []; params?: {} }
+    'admin.invitations.resend': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.invitations.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.memberships.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.memberships.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'projects.invitations.store': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
+    'projects.invitations.resend': { paramsTuple: [ParamValue,ParamValue]; params: {'slug': ParamValue,'id': ParamValue} }
+    'projects.invitations.destroy': { paramsTuple: [ParamValue,ParamValue]; params: {'slug': ParamValue,'id': ParamValue} }
+    'projects.memberships.update': { paramsTuple: [ParamValue,ParamValue]; params: {'slug': ParamValue,'id': ParamValue} }
+    'projects.memberships.destroy': { paramsTuple: [ParamValue,ParamValue]; params: {'slug': ParamValue,'id': ParamValue} }
+    'invitations.show': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'invitations.accept': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
   }
   GET: {
     'home': { paramsTuple?: []; params?: {} }
@@ -37,8 +49,9 @@ export type ScannedRoutes = {
     'projects.create': { paramsTuple?: []; params?: {} }
     'projects.show': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'projects.settings': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
-    'admin.roles.index': { paramsTuple?: []; params?: {} }
     'admin.roles.create': { paramsTuple?: []; params?: {} }
+    'admin.index': { paramsTuple?: []; params?: {} }
+    'invitations.show': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
   }
   HEAD: {
     'home': { paramsTuple?: []; params?: {} }
@@ -49,8 +62,9 @@ export type ScannedRoutes = {
     'projects.create': { paramsTuple?: []; params?: {} }
     'projects.show': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'projects.settings': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
-    'admin.roles.index': { paramsTuple?: []; params?: {} }
     'admin.roles.create': { paramsTuple?: []; params?: {} }
+    'admin.index': { paramsTuple?: []; params?: {} }
+    'invitations.show': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
   }
   POST: {
     'session.store': { paramsTuple?: []; params?: {} }
@@ -61,15 +75,26 @@ export type ScannedRoutes = {
     'projects.picture.store': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'projects.languages.store': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'admin.roles.store': { paramsTuple?: []; params?: {} }
+    'admin.invitations.store': { paramsTuple?: []; params?: {} }
+    'admin.invitations.resend': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'projects.invitations.store': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
+    'projects.invitations.resend': { paramsTuple: [ParamValue,ParamValue]; params: {'slug': ParamValue,'id': ParamValue} }
+    'invitations.accept': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
   }
   PUT: {
     'projects.update': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'projects.languages.default': { paramsTuple: [ParamValue,ParamValue]; params: {'slug': ParamValue,'language': ParamValue} }
+    'admin.memberships.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'projects.memberships.update': { paramsTuple: [ParamValue,ParamValue]; params: {'slug': ParamValue,'id': ParamValue} }
   }
   DELETE: {
     'projects.picture.destroy': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'projects.languages.destroy': { paramsTuple: [ParamValue,ParamValue]; params: {'slug': ParamValue,'language': ParamValue} }
     'admin.roles.destroy': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
+    'admin.invitations.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'admin.memberships.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'projects.invitations.destroy': { paramsTuple: [ParamValue,ParamValue]; params: {'slug': ParamValue,'id': ParamValue} }
+    'projects.memberships.destroy': { paramsTuple: [ParamValue,ParamValue]; params: {'slug': ParamValue,'id': ParamValue} }
   }
 }
 declare module '@adonisjs/core/types/http' {

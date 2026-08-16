@@ -1,0 +1,353 @@
+import InvitationNotification from '#memberships/mails/invitation_notification';
+import Invitation from '#memberships/models/invitation';
+import Membership from '#memberships/models/membership';
+import invitationService from '#memberships/services/invitation_service';
+import membershipService from '#memberships/services/membership_service';
+import testUtils from '@adonisjs/core/services/test_utils';
+import mail from '@adonisjs/mail/services/main';
+import { Acl } from '@holoyan/adonisjs-permissions';
+import { test } from '@japa/runner';
+
+import { ProjectFactory } from '#database/factories/project_factory';
+import { UserFactory } from '#database/factories/user_factory';
+import { grantMembership } from '#test-helpers/grants';
+import User from '#users/models/user';
+
+async function createManager() {
+	const user = await User.create({ email: `manager-${Math.random()}@example.com`, password: 'secret123' });
+
+	await grantMembership(user, ['members.manage']);
+
+	return user;
+}
+
+async function createRole(slug: string, title: string) {
+	return Acl.role().create({ slug, title });
+}
+
+test.group('Admin memberships', (group) => {
+	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
+
+	test('lists global members and pending invitations on the admin page', async ({ client }) => {
+		const manager = await createManager();
+		const otherUser = await UserFactory.create();
+		const role = await createRole('viewer', 'Viewer');
+
+		const membership = await membershipService.create(otherUser, null, {
+			roleId: Number(role.id),
+			permissionIds: [],
+			languages: [],
+		});
+		const invitation = await invitationService.create({
+			email: 'invitee@example.com',
+			project: null,
+			grant: { roleId: Number(role.id), permissionIds: [], languages: [] },
+			invitedBy: manager,
+		});
+
+		const response = await client.get('/admin').loginAs(manager).withInertia();
+
+		response.assertStatus(200);
+		response.assertInertiaComponent('admin/index');
+		response.assertInertiaPropsContains({
+			memberships: [{ id: membership.id, isGlobal: true, role: { slug: 'viewer' } }],
+			invitations: [{ id: invitation.id, email: 'invitee@example.com', isGlobal: true }],
+		});
+	});
+
+	test('enforces one global membership per user', async ({ assert }) => {
+		const user = await UserFactory.create();
+
+		await Membership.create({ userId: user.id, projectId: null });
+
+		await assert.rejects(async () => Membership.create({ userId: user.id, projectId: null }));
+	});
+
+	test('rejects a user without the members.manage permission from viewing the admin page', async ({ client }) => {
+		const user = await UserFactory.create();
+
+		const response = await client.get('/admin').loginAs(user);
+
+		response.assertStatus(403);
+	});
+
+	test('invites a user globally with a role', async ({ client, assert }) => {
+		const manager = await createManager();
+		const role = await createRole('developer', 'Developer');
+
+		const response = await client
+			.post('/admin/invitations')
+			.loginAs(manager)
+			.redirects(0)
+			.withCsrfToken()
+			.form({ email: 'dev@example.com', delivery: 'link', mode: 'role', roleId: String(role.id) });
+
+		response.assertStatus(302);
+
+		const invitation = await Invitation.findByOrFail('email', 'dev@example.com');
+		assert.isNull(invitation.projectId);
+		assert.equal(String(invitation.roleId), String(role.id));
+	});
+
+	test('invites a user globally with custom permissions', async ({ client, assert }) => {
+		const manager = await createManager();
+		await Acl.permission().create({ slug: 'project.view', title: 'View projects' });
+
+		await client
+			.post('/admin/invitations')
+			.loginAs(manager)
+			.withCsrfToken()
+			.form({ email: 'custom@example.com', delivery: 'link', mode: 'permissions', 'permissions[]': ['project.view'] });
+
+		const invitation = await Invitation.query()
+			.where('email', 'custom@example.com')
+			.preload('permissions')
+			.firstOrFail();
+
+		assert.isNull(invitation.roleId);
+		assert.sameMembers(
+			invitation.permissions.map((permission) => permission.slug),
+			['project.view'],
+		);
+	});
+
+	test('ignores language selections on a global invite', async ({ client, assert }) => {
+		const manager = await createManager();
+		const role = await createRole('translator', 'Translator');
+
+		await client
+			.post('/admin/invitations')
+			.loginAs(manager)
+			.withCsrfToken()
+			.form({
+				email: 'translator@example.com',
+				delivery: 'link',
+				mode: 'role',
+				roleId: String(role.id),
+				'languages[]': ['fr'],
+			});
+
+		const invitation = await Invitation.query()
+			.where('email', 'translator@example.com')
+			.preload('languages')
+			.firstOrFail();
+
+		assert.lengthOf(invitation.languages, 0);
+	});
+
+	test('sends an invitation email when delivery is email', async ({ client, assert }) => {
+		using fake = mail.fake();
+		const manager = await createManager();
+		const role = await createRole('viewer', 'Viewer');
+
+		await client
+			.post('/admin/invitations')
+			.loginAs(manager)
+			.withCsrfToken()
+			.form({ email: 'emailed@example.com', delivery: 'email', mode: 'role', roleId: String(role.id) });
+
+		fake.mails.assertQueued(InvitationNotification, ({ message }) => message.hasTo('emailed@example.com'));
+
+		const invitation = await Invitation.findByOrFail('email', 'emailed@example.com');
+		assert.isString(invitation.token);
+	});
+
+	test('does not send an email when delivery is link', async ({ client }) => {
+		using fake = mail.fake();
+		const manager = await createManager();
+		const role = await createRole('viewer', 'Viewer');
+
+		await client
+			.post('/admin/invitations')
+			.loginAs(manager)
+			.withCsrfToken()
+			.form({ email: 'linked@example.com', delivery: 'link', mode: 'role', roleId: String(role.id) });
+
+		fake.mails.assertNoneQueued();
+	});
+
+	test('rejects an invite without a role or specific permissions', async ({ client }) => {
+		const manager = await createManager();
+
+		const response = await client
+			.post('/admin/invitations')
+			.loginAs(manager)
+			.withInertia()
+			.withCsrfToken()
+			.header('referer', '/admin')
+			.json({ email: 'incomplete@example.com', delivery: 'link' });
+
+		response.assertInertiaPropsContains({
+			errors: { mode: 'The mode field must be defined' },
+		});
+	});
+
+	test('rejects inviting a user who is already a member of all projects', async ({ client }) => {
+		const manager = await createManager();
+		const role = await createRole('viewer', 'Viewer');
+		const existingMember = await UserFactory.create();
+
+		await membershipService.create(existingMember, null, {
+			roleId: Number(role.id),
+			permissionIds: [],
+			languages: [],
+		});
+
+		const response = await client
+			.post('/admin/invitations')
+			.loginAs(manager)
+			.redirects(0)
+			.withCsrfToken()
+			.form({ email: existingMember.email, delivery: 'link', mode: 'role', roleId: String(role.id) });
+
+		response.assertStatus(302);
+		response.assertFlashMessage('error', 'This person is already a member of all projects');
+	});
+
+	test('rejects inviting a user without the members.manage permission', async ({ client }) => {
+		const user = await UserFactory.create();
+		const role = await createRole('viewer', 'Viewer');
+
+		const response = await client
+			.post('/admin/invitations')
+			.loginAs(user)
+			.redirects(0)
+			.withCsrfToken()
+			.form({ email: 'blocked@example.com', delivery: 'link', mode: 'role', roleId: String(role.id) });
+
+		response.assertHeader('location', '/projects');
+		response.assertFlashMessage('error', "You don't have permission to do that.");
+	});
+
+	test('resends an invitation email', async ({ client }) => {
+		using fake = mail.fake();
+		const manager = await createManager();
+		const role = await createRole('viewer', 'Viewer');
+		const invitation = await invitationService.create({
+			email: 'resend@example.com',
+			project: null,
+			grant: { roleId: Number(role.id), permissionIds: [], languages: [] },
+			invitedBy: manager,
+		});
+
+		const response = await client
+			.post(`/admin/invitations/${invitation.id}/resend`)
+			.loginAs(manager)
+			.redirects(0)
+			.withCsrfToken();
+
+		response.assertStatus(302);
+		fake.mails.assertQueued(InvitationNotification, ({ message }) => message.hasTo('resend@example.com'));
+	});
+
+	test('removes a pending invitation', async ({ client, assert }) => {
+		const manager = await createManager();
+		const role = await createRole('viewer', 'Viewer');
+		const invitation = await invitationService.create({
+			email: 'revoked@example.com',
+			project: null,
+			grant: { roleId: Number(role.id), permissionIds: [], languages: [] },
+			invitedBy: manager,
+		});
+
+		const response = await client
+			.delete(`/admin/invitations/${invitation.id}`)
+			.loginAs(manager)
+			.redirects(0)
+			.withCsrfToken();
+
+		response.assertStatus(302);
+
+		const found = await invitationService.findByToken(invitation.token);
+		assert.isNull(found);
+	});
+
+	test("updates a member's role", async ({ client, assert }) => {
+		const manager = await createManager();
+		const viewerRole = await createRole('viewer', 'Viewer');
+		const developerRole = await createRole('developer', 'Developer');
+		const member = await UserFactory.create();
+		const membership = await membershipService.create(member, null, {
+			roleId: Number(viewerRole.id),
+			permissionIds: [],
+			languages: [],
+		});
+
+		const response = await client
+			.put(`/admin/memberships/${membership.id}`)
+			.loginAs(manager)
+			.redirects(0)
+			.withCsrfToken()
+			.form({ mode: 'role', roleId: String(developerRole.id) });
+
+		response.assertStatus(302);
+
+		await membership.refresh();
+		assert.equal(String(membership.roleId), String(developerRole.id));
+	});
+
+	test('switches a member from a role to custom permissions', async ({ client, assert }) => {
+		const manager = await createManager();
+		const viewerRole = await createRole('viewer', 'Viewer');
+		await Acl.permission().create({ slug: 'project.manage', title: 'Manage projects' });
+		const member = await UserFactory.create();
+		const membership = await membershipService.create(member, null, {
+			roleId: Number(viewerRole.id),
+			permissionIds: [],
+			languages: [],
+		});
+
+		await client
+			.put(`/admin/memberships/${membership.id}`)
+			.loginAs(manager)
+			.withCsrfToken()
+			.form({ mode: 'permissions', 'permissions[]': ['project.manage'] });
+
+		await membership.refresh();
+		await membership.load('permissions');
+
+		assert.isNull(membership.roleId);
+		assert.sameMembers(
+			membership.permissions.map((permission) => permission.slug),
+			['project.manage'],
+		);
+	});
+
+	test('removes a membership', async ({ client, assert }) => {
+		const manager = await createManager();
+		const viewerRole = await createRole('viewer', 'Viewer');
+		const member = await UserFactory.create();
+		const membership = await membershipService.create(member, null, {
+			roleId: Number(viewerRole.id),
+			permissionIds: [],
+			languages: [],
+		});
+
+		const response = await client
+			.delete(`/admin/memberships/${membership.id}`)
+			.loginAs(manager)
+			.redirects(0)
+			.withCsrfToken();
+
+		response.assertStatus(302);
+
+		const found = await Membership.find(membership.id);
+		assert.isNull(found);
+	});
+
+	test('returns 404 when trying to manage a project membership through the admin routes', async ({ client }) => {
+		const manager = await createManager();
+		const viewerRole = await createRole('viewer', 'Viewer');
+		const project = await ProjectFactory.create();
+		const member = await UserFactory.create();
+		const membership = await membershipService.create(member, project, {
+			roleId: Number(viewerRole.id),
+			permissionIds: [],
+			languages: [],
+		});
+
+		const response = await client.delete(`/admin/memberships/${membership.id}`).loginAs(manager).withCsrfToken();
+
+		response.assertStatus(404);
+	});
+});

@@ -3,6 +3,7 @@ import testUtils from '@adonisjs/core/services/test_utils';
 import drive from '@adonisjs/drive/services/main';
 import { test } from '@japa/runner';
 
+import { grantMembership } from '#test-helpers/grants';
 import User from '#users/models/user';
 
 // A valid, minimal 1x1 transparent PNG. Bodyparser detects file types from the
@@ -15,8 +16,7 @@ const PNG_BUFFER = Buffer.from(
 
 async function createAuthorizedUser(email: string) {
 	const user = await User.create({ email, password: 'secret123' });
-	await user.allow('project.view');
-	await user.allow('project.manage');
+	await grantMembership(user, ['project.view', 'project.manage']);
 
 	return user;
 }
@@ -142,7 +142,7 @@ test.group('Projects', (group) => {
 
 	test('rejects project creation for a user without the project.manage permission', async ({ client }) => {
 		const user = await User.create({ email: 'viewer@example.com', password: 'secret123' });
-		await user.allow('project.view');
+		await grantMembership(user, ['project.view']);
 
 		const response = await client
 			.post('/projects')
@@ -245,7 +245,7 @@ test.group('Projects', (group) => {
 
 	test('rejects the create project modal for a user without the project.manage permission', async ({ client }) => {
 		const user = await User.create({ email: 'viewer-create@example.com', password: 'secret123' });
-		await user.allow('project.view');
+		await grantMembership(user, ['project.view']);
 
 		const response = await client.get('/projects/create').loginAs(user);
 
@@ -276,16 +276,17 @@ test.group('Projects', (group) => {
 
 	test('rejects the settings page for a user without the project.manage permission', async ({ client }) => {
 		const user = await User.create({ email: 'viewer-settings@example.com', password: 'secret123' });
-		await user.allow('project.view');
+		await grantMembership(user, ['project.view']);
 		await Project.create({
 			name: 'Marketing site',
 			slug: 'marketing-site',
 			defaultLanguage: 'en',
 		});
 
-		const response = await client.get('/projects/marketing-site/settings').loginAs(user);
+		const response = await client.get('/projects/marketing-site/settings').loginAs(user).redirects(0);
 
-		response.assertStatus(403);
+		response.assertHeader('location', '/projects/marketing-site');
+		response.assertFlashMessage('error', "You don't have permission to do that.");
 	});
 
 	test('updates project settings', async ({ client, assert }) => {
@@ -384,7 +385,7 @@ test.group('Projects', (group) => {
 		assert,
 	}) => {
 		const viewer = await User.create({ email: 'viewer-picture@example.com', password: 'secret123' });
-		await viewer.allow('project.view');
+		await grantMembership(viewer, ['project.view']);
 		const project = await Project.create({
 			name: 'Marketing site',
 			slug: 'marketing-site',
@@ -398,7 +399,8 @@ test.group('Projects', (group) => {
 			.withCsrfToken()
 			.file('picture', PNG_BUFFER, { filename: 'picture.png', contentType: 'image/png' });
 
-		response.assertStatus(403);
+		response.assertHeader('location', '/projects/marketing-site');
+		response.assertFlashMessage('error', "You don't have permission to do that.");
 
 		await project.refresh();
 		assert.isNull(project.picture);
@@ -416,7 +418,7 @@ test.group('Projects', (group) => {
 		});
 
 		const viewer = await User.create({ email: 'viewer2@example.com', password: 'secret123' });
-		await viewer.allow('project.view');
+		await grantMembership(viewer, ['project.view']);
 
 		const response = await client
 			.put('/projects/marketing-site')
@@ -425,7 +427,8 @@ test.group('Projects', (group) => {
 			.withCsrfToken()
 			.form({ name: 'Renamed' });
 
-		response.assertStatus(403);
+		response.assertHeader('location', '/projects/marketing-site');
+		response.assertFlashMessage('error', "You don't have permission to do that.");
 
 		await project.refresh();
 		assert.equal(project.name, 'Marketing site');
@@ -504,7 +507,7 @@ test.group('Projects', (group) => {
 
 	test('rejects adding a language for a user without the project.manage permission', async ({ client, assert }) => {
 		const viewer = await User.create({ email: 'viewer-language@example.com', password: 'secret123' });
-		await viewer.allow('project.view');
+		await grantMembership(viewer, ['project.view']);
 		const project = await Project.create({
 			name: 'Marketing site',
 			slug: 'marketing-site',
@@ -519,7 +522,8 @@ test.group('Projects', (group) => {
 			.withCsrfToken()
 			.form({ language: 'fr' });
 
-		response.assertStatus(403);
+		response.assertHeader('location', '/projects/marketing-site');
+		response.assertFlashMessage('error', "You don't have permission to do that.");
 
 		await project.load('languages');
 		assert.sameMembers(
@@ -578,7 +582,7 @@ test.group('Projects', (group) => {
 
 	test('rejects removing a language for a user without the project.manage permission', async ({ client, assert }) => {
 		const viewer = await User.create({ email: 'viewer-remove-language@example.com', password: 'secret123' });
-		await viewer.allow('project.view');
+		await grantMembership(viewer, ['project.view']);
 		const project = await Project.create({
 			name: 'Marketing site',
 			slug: 'marketing-site',
@@ -592,7 +596,8 @@ test.group('Projects', (group) => {
 			.redirects(0)
 			.withCsrfToken();
 
-		response.assertStatus(403);
+		response.assertHeader('location', '/projects/marketing-site');
+		response.assertFlashMessage('error', "You don't have permission to do that.");
 
 		await project.load('languages');
 		assert.sameMembers(
@@ -648,7 +653,7 @@ test.group('Projects', (group) => {
 		assert,
 	}) => {
 		const viewer = await User.create({ email: 'viewer-set-default@example.com', password: 'secret123' });
-		await viewer.allow('project.view');
+		await grantMembership(viewer, ['project.view']);
 		const project = await Project.create({
 			name: 'Marketing site',
 			slug: 'marketing-site',
@@ -662,7 +667,8 @@ test.group('Projects', (group) => {
 			.redirects(0)
 			.withCsrfToken();
 
-		response.assertStatus(403);
+		response.assertHeader('location', '/projects/marketing-site');
+		response.assertFlashMessage('error', "You don't have permission to do that.");
 
 		await project.refresh();
 		assert.equal(project.defaultLanguage, 'en');

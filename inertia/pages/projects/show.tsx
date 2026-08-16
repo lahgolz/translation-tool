@@ -1,5 +1,4 @@
 import { Link } from '@adonisjs/inertia/react';
-import { usePage } from '@inertiajs/react';
 import { SettingsIcon } from 'lucide-react';
 import { Fragment } from 'react';
 
@@ -21,11 +20,10 @@ import type { InertiaProps } from '~/types';
 type PageProps = InertiaProps<{
 	project: Data.Projects.Project;
 	breadcrumbs: { title: string; url: string; name?: string }[];
+	canManageProject: boolean;
 }>;
 
-export default function ProjectsShow({ project, breadcrumbs }: PageProps) {
-	const { canManageProjects } = usePage<InertiaProps>().props;
-
+export default function ProjectsShow({ project, breadcrumbs, canManageProject }: PageProps) {
 	return (
 		<div className="mx-auto flex max-w-4xl flex-col gap-6 p-6">
 			<Breadcrumb>
@@ -59,7 +57,7 @@ export default function ProjectsShow({ project, breadcrumbs }: PageProps) {
 					</div>
 				</div>
 
-				{canManageProjects && (
+				{canManageProject && (
 					<Button variant="outline" render={<Link route="projects.settings" routeParams={{ slug: project.slug }} />}>
 						<SettingsIcon data-icon="inline-start" />
 						Settings

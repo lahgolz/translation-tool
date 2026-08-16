@@ -3,6 +3,7 @@
 import testUtils from '@adonisjs/core/services/test_utils';
 import { test } from '@japa/runner';
 
+import { grantMembership } from '#test-helpers/grants';
 import User from '#users/models/user';
 
 test.group('Session / login (browser)', (group) => {
@@ -10,9 +11,10 @@ test.group('Session / login (browser)', (group) => {
 
 	test('logs in with valid credentials', async ({ visit, route }) => {
 		const user = await User.create({ email: 'test@example.com', password: 'secret123' });
-		await user.allow('project.view');
+		await grantMembership(user, ['project.view']);
 
 		const page = await visit(route('session.create'));
+		await page.waitForLoadState('networkidle');
 
 		await page.getByLabel('Email').fill('test@example.com');
 		await page.getByLabel('Password').fill('secret123');
@@ -25,6 +27,7 @@ test.group('Session / login (browser)', (group) => {
 		await User.create({ email: 'test@example.com', password: 'secret123' });
 
 		const page = await visit(route('session.create'));
+		await page.waitForLoadState('networkidle');
 
 		await page.getByLabel('Email').fill('test@example.com');
 		await page.getByLabel('Password').fill('wrong-password');
@@ -36,6 +39,7 @@ test.group('Session / login (browser)', (group) => {
 
 	test('shows a validation error for a missing password', async ({ visit, route }) => {
 		const page = await visit(route('session.create'));
+		await page.waitForLoadState('networkidle');
 
 		await page.getByLabel('Email').fill('test@example.com');
 		await page.getByRole('button', { name: 'Login' }).click();
@@ -45,9 +49,10 @@ test.group('Session / login (browser)', (group) => {
 
 	test('redirects an authenticated user away from the login page', async ({ visit, route }) => {
 		const user = await User.create({ email: 'test@example.com', password: 'secret123' });
-		await user.allow('project.view');
+		await grantMembership(user, ['project.view']);
 
 		const page = await visit(route('session.create'));
+		await page.waitForLoadState('networkidle');
 
 		await page.getByLabel('Email').fill('test@example.com');
 		await page.getByLabel('Password').fill('secret123');

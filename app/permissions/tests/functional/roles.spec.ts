@@ -3,11 +3,12 @@ import { Acl } from '@holoyan/adonisjs-permissions';
 import { test } from '@japa/runner';
 
 import Role from '#permissions/models/role';
+import { grantMembership } from '#test-helpers/grants';
 import User from '#users/models/user';
 
 async function createAuthorizedUser(email: string) {
 	const user = await User.create({ email, password: 'secret123' });
-	await user.allow('members.manage');
+	await grantMembership(user, ['members.manage']);
 
 	return user;
 }
@@ -20,7 +21,7 @@ test.group('Roles admin', (group) => {
 	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
 
 	test('requires authentication to list roles', async ({ client }) => {
-		const response = await client.get('/admin/roles').redirects(0);
+		const response = await client.get('/admin').redirects(0);
 
 		response.assertHeader('location', '/login');
 	});
@@ -28,7 +29,7 @@ test.group('Roles admin', (group) => {
 	test('rejects a user without the members.manage permission from the list', async ({ client }) => {
 		const user = await User.create({ email: 'no-access@example.com', password: 'secret123' });
 
-		const response = await client.get('/admin/roles').loginAs(user);
+		const response = await client.get('/admin').loginAs(user);
 
 		response.assertStatus(403);
 	});
@@ -41,10 +42,10 @@ test.group('Roles admin', (group) => {
 		await Role.query().where('id', role.id).update({ description: 'A custom role', isSystem: false });
 		await Acl.role(role).sync([permission.slug]);
 
-		const response = await client.get('/admin/roles').loginAs(user).withInertia();
+		const response = await client.get('/admin').loginAs(user).withInertia();
 
 		response.assertStatus(200);
-		response.assertInertiaComponent('admin/roles/index');
+		response.assertInertiaComponent('admin/index');
 		response.assertInertiaPropsContains({
 			roles: [
 				{
@@ -91,7 +92,7 @@ test.group('Roles admin', (group) => {
 				'permissions[]': ['project.view'],
 			});
 
-		response.assertHeader('location', '/admin/roles');
+		response.assertHeader('location', '/admin');
 
 		const role = await Role.findByOrFail('slug', 'localization-lead');
 
@@ -190,7 +191,7 @@ test.group('Roles admin', (group) => {
 
 		const response = await client.delete('/admin/roles/custom-role-2').loginAs(user).redirects(0).withCsrfToken();
 
-		response.assertHeader('location', '/admin/roles');
+		response.assertHeader('location', '/admin');
 
 		const deleted = await Role.findBy('slug', 'custom-role-2');
 		assert.isNull(deleted);

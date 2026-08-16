@@ -2,13 +2,21 @@ import router from '@adonisjs/core/services/router';
 
 import { middleware } from '#start/kernel';
 
+const viewProject = { permission: 'project.view', scope: 'project', redirectTo: 'projects.index' } as const;
+const manageProject = { permission: 'project.manage', scope: 'project', redirectTo: 'projects.show' } as const;
+const viewProjectSettings = {
+	permission: ['project.manage', 'members.manage'],
+	scope: 'project' as const,
+	redirectTo: 'projects.show',
+};
+
 router
 	.group(() => {
 		router
 			.get('/', [async () => import('./controllers/projects_controller.ts'), 'index'])
 			.as('index')
 			.title('Projects')
-			.use(middleware.acl('project.view'));
+			.use(middleware.acl({ permission: 'project.view', scope: 'any' }));
 
 		router
 			.post('/', [async () => import('./controllers/projects_controller.ts'), 'store'])
@@ -23,29 +31,29 @@ router
 		router
 			.get('/:slug', [async () => import('./controllers/projects_controller.ts'), 'show'])
 			.as('show')
-			.use(middleware.acl('project.view'));
+			.use(middleware.acl(viewProject));
 
 		router
 			.put('/:slug', [async () => import('./controllers/projects_controller.ts'), 'update'])
 			.as('update')
-			.use(middleware.acl('project.manage'));
+			.use(middleware.acl(manageProject));
 
 		router
 			.get('/:slug/settings', [async () => import('./controllers/projects_controller.ts'), 'settings'])
 			.as('settings')
-			.use(middleware.acl('project.manage'));
+			.use(middleware.acl(viewProjectSettings));
 
 		router
 			.group(() => {
 				router
 					.post('/:slug/picture', [async () => import('./controllers/project_pictures_controller.ts'), 'store'])
 					.as('store')
-					.use(middleware.acl('project.manage'));
+					.use(middleware.acl(manageProject));
 
 				router
 					.delete('/:slug/picture', [async () => import('./controllers/project_pictures_controller.ts'), 'destroy'])
 					.as('destroy')
-					.use(middleware.acl('project.manage'));
+					.use(middleware.acl(manageProject));
 			})
 			.as('picture');
 
@@ -54,7 +62,7 @@ router
 				router
 					.post('/:slug/languages', [async () => import('./controllers/project_languages_controller.ts'), 'store'])
 					.as('store')
-					.use(middleware.acl('project.manage'));
+					.use(middleware.acl(manageProject));
 
 				router
 					.delete('/:slug/languages/:language', [
@@ -62,7 +70,7 @@ router
 						'destroy',
 					])
 					.as('destroy')
-					.use(middleware.acl('project.manage'));
+					.use(middleware.acl(manageProject));
 
 				router
 					.put('/:slug/languages/:language/default', [
@@ -70,7 +78,7 @@ router
 						'setDefault',
 					])
 					.as('default')
-					.use(middleware.acl('project.manage'));
+					.use(middleware.acl(manageProject));
 			})
 			.as('languages');
 	})

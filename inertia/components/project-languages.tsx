@@ -52,6 +52,7 @@ export function ProjectLanguages({ project }: { project: Data.Projects.Project }
 					<FieldGroup>
 						<Field data-invalid={errors.language ? true : undefined}>
 							<FieldLabel htmlFor="language">Add a language</FieldLabel>
+
 							<Combobox
 								autoHighlight
 								name="language"
@@ -64,7 +65,7 @@ export function ProjectLanguages({ project }: { project: Data.Projects.Project }
 							>
 								<ComboboxInput
 									id="language"
-									placeholder="Search by code, language or country…"
+									placeholder="Search by code, language or country..."
 									aria-invalid={errors.language ? true : undefined}
 								/>
 								<ComboboxContent>
@@ -86,6 +87,7 @@ export function ProjectLanguages({ project }: { project: Data.Projects.Project }
 									</ComboboxList>
 								</ComboboxContent>
 							</Combobox>
+
 							{errors.language && <FieldError>{errors.language}</FieldError>}
 						</Field>
 

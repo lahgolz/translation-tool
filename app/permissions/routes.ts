@@ -5,11 +5,6 @@ import { middleware } from '#start/kernel';
 router
 	.group(() => {
 		router
-			.get('/roles', [async () => import('./controllers/roles_controller.ts'), 'index'])
-			.as('roles.index')
-			.use(middleware.acl('members.manage'));
-
-		router
 			.get('/roles/create', [async () => import('./controllers/roles_controller.ts'), 'create'])
 			.as('roles.create')
 			.use(middleware.acl('members.manage'));

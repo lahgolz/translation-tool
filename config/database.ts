@@ -18,6 +18,7 @@ const migrationsConfig = {
 		'app/common/database/migrations',
 		'app/permissions/database/migrations',
 		'app/projects/database/migrations',
+		'app/memberships/database/migrations',
 	],
 };
 

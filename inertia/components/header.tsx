@@ -48,7 +48,7 @@ export function Header({ user, canAccessAdminPanel }: { user: Data.Users.User; c
 						{canAccessAdminPanel && (
 							<>
 								<DropdownMenuSeparator />
-								<DropdownMenuItem render={<Link route="admin.roles.index" />}>
+								<DropdownMenuItem render={<Link route="admin.index" />}>
 									<ShieldIcon />
 									Admin panel
 								</DropdownMenuItem>

@@ -85,6 +85,7 @@ export default defineConfig({
 		() => import('#auth/routes'),
 		() => import('#projects/routes'),
 		() => import('#permissions/routes'),
+		() => import('#memberships/routes'),
 	],
 
 	/*

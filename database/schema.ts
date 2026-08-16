@@ -7,6 +7,119 @@
 import { BaseModel, column } from '@adonisjs/lucid/orm';
 import { DateTime } from 'luxon';
 
+export class InvitationLanguageSchema extends BaseModel {
+	static $columns = ['createdAt', 'id', 'invitationId', 'languageCode', 'updatedAt'] as const;
+	$columns = InvitationLanguageSchema.$columns;
+	@column.dateTime({ autoCreate: true })
+	declare createdAt: DateTime;
+	@column({ isPrimary: true })
+	declare id: number;
+	@column()
+	declare invitationId: number;
+	@column()
+	declare languageCode: string;
+	@column.dateTime({ autoCreate: true, autoUpdate: true })
+	declare updatedAt: DateTime | null;
+}
+
+export class InvitationPermissionSchema extends BaseModel {
+	static $columns = ['createdAt', 'id', 'invitationId', 'permissionId', 'updatedAt'] as const;
+	$columns = InvitationPermissionSchema.$columns;
+	@column.dateTime({ autoCreate: true })
+	declare createdAt: DateTime;
+	@column({ isPrimary: true })
+	declare id: number;
+	@column()
+	declare invitationId: number;
+	@column()
+	declare permissionId: bigint | number;
+	@column.dateTime({ autoCreate: true, autoUpdate: true })
+	declare updatedAt: DateTime | null;
+}
+
+export class InvitationSchema extends BaseModel {
+	static $columns = [
+		'acceptedAt',
+		'createdAt',
+		'email',
+		'expiresAt',
+		'id',
+		'invitedByUserId',
+		'projectId',
+		'roleId',
+		'token',
+		'updatedAt',
+	] as const;
+	$columns = InvitationSchema.$columns;
+	@column.dateTime()
+	declare acceptedAt: DateTime | null;
+	@column.dateTime({ autoCreate: true })
+	declare createdAt: DateTime;
+	@column()
+	declare email: string;
+	@column.dateTime()
+	declare expiresAt: DateTime;
+	@column({ isPrimary: true })
+	declare id: number;
+	@column()
+	declare invitedByUserId: number | null;
+	@column()
+	declare projectId: number | null;
+	@column()
+	declare roleId: bigint | number | null;
+	@column()
+	declare token: string;
+	@column.dateTime({ autoCreate: true, autoUpdate: true })
+	declare updatedAt: DateTime | null;
+}
+
+export class MembershipLanguageSchema extends BaseModel {
+	static $columns = ['createdAt', 'id', 'languageCode', 'membershipId', 'updatedAt'] as const;
+	$columns = MembershipLanguageSchema.$columns;
+	@column.dateTime({ autoCreate: true })
+	declare createdAt: DateTime;
+	@column({ isPrimary: true })
+	declare id: number;
+	@column()
+	declare languageCode: string;
+	@column()
+	declare membershipId: number;
+	@column.dateTime({ autoCreate: true, autoUpdate: true })
+	declare updatedAt: DateTime | null;
+}
+
+export class MembershipPermissionSchema extends BaseModel {
+	static $columns = ['createdAt', 'id', 'membershipId', 'permissionId', 'updatedAt'] as const;
+	$columns = MembershipPermissionSchema.$columns;
+	@column.dateTime({ autoCreate: true })
+	declare createdAt: DateTime;
+	@column({ isPrimary: true })
+	declare id: number;
+	@column()
+	declare membershipId: number;
+	@column()
+	declare permissionId: bigint | number;
+	@column.dateTime({ autoCreate: true, autoUpdate: true })
+	declare updatedAt: DateTime | null;
+}
+
+export class MembershipSchema extends BaseModel {
+	static $columns = ['createdAt', 'id', 'projectId', 'roleId', 'updatedAt', 'userId'] as const;
+	$columns = MembershipSchema.$columns;
+	@column.dateTime({ autoCreate: true })
+	declare createdAt: DateTime;
+	@column({ isPrimary: true })
+	declare id: number;
+	@column()
+	declare projectId: number | null;
+	@column()
+	declare roleId: bigint | number | null;
+	@column.dateTime({ autoCreate: true, autoUpdate: true })
+	declare updatedAt: DateTime | null;
+	@column()
+	declare userId: number;
+}
+
 export class ModelPermissionSchema extends BaseModel {
 	static $columns = ['createdAt', 'id', 'modelId', 'modelType', 'permissionId', 'updatedAt'] as const;
 	$columns = ModelPermissionSchema.$columns;

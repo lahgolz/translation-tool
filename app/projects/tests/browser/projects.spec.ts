@@ -6,11 +6,11 @@ import { test } from '@japa/runner';
 
 import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
+import { grantMembership } from '#test-helpers/grants';
 
 async function createAuthorizedUser() {
 	const user = await UserFactory.create();
-	await user.allow('project.view');
-	await user.allow('project.manage');
+	await grantMembership(user, ['project.view', 'project.manage']);
 
 	return user;
 }

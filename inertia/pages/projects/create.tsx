@@ -89,6 +89,7 @@ export default function ProjectsCreate() {
 								<Field data-invalid={errors.name ? true : undefined}>
 									<FieldLabel htmlFor="name">Name</FieldLabel>
 									<Input id="name" name="name" aria-invalid={errors.name ? true : undefined} />
+
 									{errors.name && <FieldError>{errors.name}</FieldError>}
 								</Field>
 
@@ -117,7 +118,7 @@ export default function ProjectsCreate() {
 														))}
 														<ComboboxChipsInput
 															id="languages"
-															placeholder={values.length ? undefined : 'Search by code, language or country…'}
+															placeholder={values.length ? undefined : 'Search by code, language or country...'}
 															aria-invalid={errors.languages ? true : undefined}
 														/>
 													</>

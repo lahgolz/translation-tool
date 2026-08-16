@@ -120,12 +120,6 @@ const routes = {
     tokens: [{"old":"/projects/:slug/languages/:language/default","type":0,"val":"projects","end":""},{"old":"/projects/:slug/languages/:language/default","type":1,"val":"slug","end":""},{"old":"/projects/:slug/languages/:language/default","type":0,"val":"languages","end":""},{"old":"/projects/:slug/languages/:language/default","type":1,"val":"language","end":""},{"old":"/projects/:slug/languages/:language/default","type":0,"val":"default","end":""}],
     types: placeholder as Registry['projects.languages.default']['types'],
   },
-  'admin.roles.index': {
-    methods: ["GET","HEAD"],
-    pattern: '/admin/roles',
-    tokens: [{"old":"/admin/roles","type":0,"val":"admin","end":""},{"old":"/admin/roles","type":0,"val":"roles","end":""}],
-    types: placeholder as Registry['admin.roles.index']['types'],
-  },
   'admin.roles.create': {
     methods: ["GET","HEAD"],
     pattern: '/admin/roles/create',
@@ -143,6 +137,84 @@ const routes = {
     pattern: '/admin/roles/:slug',
     tokens: [{"old":"/admin/roles/:slug","type":0,"val":"admin","end":""},{"old":"/admin/roles/:slug","type":0,"val":"roles","end":""},{"old":"/admin/roles/:slug","type":1,"val":"slug","end":""}],
     types: placeholder as Registry['admin.roles.destroy']['types'],
+  },
+  'admin.index': {
+    methods: ["GET","HEAD"],
+    pattern: '/admin',
+    tokens: [{"old":"/admin","type":0,"val":"admin","end":""}],
+    types: placeholder as Registry['admin.index']['types'],
+  },
+  'admin.invitations.store': {
+    methods: ["POST"],
+    pattern: '/admin/invitations',
+    tokens: [{"old":"/admin/invitations","type":0,"val":"admin","end":""},{"old":"/admin/invitations","type":0,"val":"invitations","end":""}],
+    types: placeholder as Registry['admin.invitations.store']['types'],
+  },
+  'admin.invitations.resend': {
+    methods: ["POST"],
+    pattern: '/admin/invitations/:id/resend',
+    tokens: [{"old":"/admin/invitations/:id/resend","type":0,"val":"admin","end":""},{"old":"/admin/invitations/:id/resend","type":0,"val":"invitations","end":""},{"old":"/admin/invitations/:id/resend","type":1,"val":"id","end":""},{"old":"/admin/invitations/:id/resend","type":0,"val":"resend","end":""}],
+    types: placeholder as Registry['admin.invitations.resend']['types'],
+  },
+  'admin.invitations.destroy': {
+    methods: ["DELETE"],
+    pattern: '/admin/invitations/:id',
+    tokens: [{"old":"/admin/invitations/:id","type":0,"val":"admin","end":""},{"old":"/admin/invitations/:id","type":0,"val":"invitations","end":""},{"old":"/admin/invitations/:id","type":1,"val":"id","end":""}],
+    types: placeholder as Registry['admin.invitations.destroy']['types'],
+  },
+  'admin.memberships.update': {
+    methods: ["PUT"],
+    pattern: '/admin/memberships/:id',
+    tokens: [{"old":"/admin/memberships/:id","type":0,"val":"admin","end":""},{"old":"/admin/memberships/:id","type":0,"val":"memberships","end":""},{"old":"/admin/memberships/:id","type":1,"val":"id","end":""}],
+    types: placeholder as Registry['admin.memberships.update']['types'],
+  },
+  'admin.memberships.destroy': {
+    methods: ["DELETE"],
+    pattern: '/admin/memberships/:id',
+    tokens: [{"old":"/admin/memberships/:id","type":0,"val":"admin","end":""},{"old":"/admin/memberships/:id","type":0,"val":"memberships","end":""},{"old":"/admin/memberships/:id","type":1,"val":"id","end":""}],
+    types: placeholder as Registry['admin.memberships.destroy']['types'],
+  },
+  'projects.invitations.store': {
+    methods: ["POST"],
+    pattern: '/projects/:slug/invitations',
+    tokens: [{"old":"/projects/:slug/invitations","type":0,"val":"projects","end":""},{"old":"/projects/:slug/invitations","type":1,"val":"slug","end":""},{"old":"/projects/:slug/invitations","type":0,"val":"invitations","end":""}],
+    types: placeholder as Registry['projects.invitations.store']['types'],
+  },
+  'projects.invitations.resend': {
+    methods: ["POST"],
+    pattern: '/projects/:slug/invitations/:id/resend',
+    tokens: [{"old":"/projects/:slug/invitations/:id/resend","type":0,"val":"projects","end":""},{"old":"/projects/:slug/invitations/:id/resend","type":1,"val":"slug","end":""},{"old":"/projects/:slug/invitations/:id/resend","type":0,"val":"invitations","end":""},{"old":"/projects/:slug/invitations/:id/resend","type":1,"val":"id","end":""},{"old":"/projects/:slug/invitations/:id/resend","type":0,"val":"resend","end":""}],
+    types: placeholder as Registry['projects.invitations.resend']['types'],
+  },
+  'projects.invitations.destroy': {
+    methods: ["DELETE"],
+    pattern: '/projects/:slug/invitations/:id',
+    tokens: [{"old":"/projects/:slug/invitations/:id","type":0,"val":"projects","end":""},{"old":"/projects/:slug/invitations/:id","type":1,"val":"slug","end":""},{"old":"/projects/:slug/invitations/:id","type":0,"val":"invitations","end":""},{"old":"/projects/:slug/invitations/:id","type":1,"val":"id","end":""}],
+    types: placeholder as Registry['projects.invitations.destroy']['types'],
+  },
+  'projects.memberships.update': {
+    methods: ["PUT"],
+    pattern: '/projects/:slug/memberships/:id',
+    tokens: [{"old":"/projects/:slug/memberships/:id","type":0,"val":"projects","end":""},{"old":"/projects/:slug/memberships/:id","type":1,"val":"slug","end":""},{"old":"/projects/:slug/memberships/:id","type":0,"val":"memberships","end":""},{"old":"/projects/:slug/memberships/:id","type":1,"val":"id","end":""}],
+    types: placeholder as Registry['projects.memberships.update']['types'],
+  },
+  'projects.memberships.destroy': {
+    methods: ["DELETE"],
+    pattern: '/projects/:slug/memberships/:id',
+    tokens: [{"old":"/projects/:slug/memberships/:id","type":0,"val":"projects","end":""},{"old":"/projects/:slug/memberships/:id","type":1,"val":"slug","end":""},{"old":"/projects/:slug/memberships/:id","type":0,"val":"memberships","end":""},{"old":"/projects/:slug/memberships/:id","type":1,"val":"id","end":""}],
+    types: placeholder as Registry['projects.memberships.destroy']['types'],
+  },
+  'invitations.show': {
+    methods: ["GET","HEAD"],
+    pattern: '/invitations/:token',
+    tokens: [{"old":"/invitations/:token","type":0,"val":"invitations","end":""},{"old":"/invitations/:token","type":1,"val":"token","end":""}],
+    types: placeholder as Registry['invitations.show']['types'],
+  },
+  'invitations.accept': {
+    methods: ["POST"],
+    pattern: '/invitations/:token/accept',
+    tokens: [{"old":"/invitations/:token/accept","type":0,"val":"invitations","end":""},{"old":"/invitations/:token/accept","type":1,"val":"token","end":""},{"old":"/invitations/:token/accept","type":0,"val":"accept","end":""}],
+    types: placeholder as Registry['invitations.accept']['types'],
   },
 } as const satisfies Record<string, AdonisEndpoint>
 

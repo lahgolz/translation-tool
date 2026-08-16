@@ -1,42 +1,19 @@
 import type { HttpContext } from '@adonisjs/core/http';
-import { Acl, Permission } from '@holoyan/adonisjs-permissions';
+import { Permission } from '@holoyan/adonisjs-permissions';
 
 import Role from '../models/role.ts';
 import roleService from '../services/role_service.ts';
 import PermissionTransformer from '../transformers/permission_transformer.ts';
-import RoleTransformer from '../transformers/role_transformer.ts';
 import { createRoleValidator } from '../validators/roles.ts';
 
-const SYSTEM_ROLE_ORDER = ['viewer', 'translator', 'reviewer', 'developer', 'manager'];
-
 export default class RolesController {
-	async index({ inertia }: HttpContext) {
-		const roles = await Role.query().whereNot('slug', 'admin').orderBy('isSystem', 'desc').orderBy('title', 'asc');
-
-		roles.sort((a, b) => {
-			if (!a.isSystem || !b.isSystem) {
-				return 0;
-			}
-
-			return SYSTEM_ROLE_ORDER.indexOf(a.slug) - SYSTEM_ROLE_ORDER.indexOf(b.slug);
-		});
-
-		const rolesWithPermissions = await Promise.all(
-			roles.map(async (role) => ({ role, permissions: await Acl.role(role).permissions() })),
-		);
-
-		return inertia.render('admin/roles/index', {
-			roles: RoleTransformer.transform(rolesWithPermissions),
-		});
-	}
-
 	async create({ inertia }: HttpContext) {
 		const permissions = await Permission.query().orderBy('slug', 'asc');
 
 		return inertia.modal(
 			'admin/roles/create',
 			{ permissions: PermissionTransformer.transform(permissions) },
-			{ route: 'admin.roles.index' },
+			{ route: 'admin.index' },
 		);
 	}
 
@@ -51,7 +28,7 @@ export default class RolesController {
 
 		session.flash('success', 'Role created');
 
-		return response.redirect().toRoute('admin.roles.index');
+		return response.redirect().toRoute('admin.index');
 	}
 
 	async destroy({ params, response, session }: HttpContext) {
@@ -65,6 +42,6 @@ export default class RolesController {
 
 		session.flash('success', 'Role deleted');
 
-		return response.redirect().toRoute('admin.roles.index');
+		return response.redirect().toRoute('admin.index');
 	}
 }

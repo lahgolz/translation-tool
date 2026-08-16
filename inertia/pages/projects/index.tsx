@@ -1,5 +1,4 @@
 import { Link } from '@adonisjs/inertia/react';
-import { usePage } from '@inertiajs/react';
 import { ModalLink } from 'adonis-inertia-modal/react';
 import { EllipsisVerticalIcon, SettingsIcon } from 'lucide-react';
 
@@ -19,14 +18,12 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '~/components/u
 import { findLanguage, formatLanguageLabel, sortProjectLanguages } from '~/lib/languages';
 import type { InertiaProps } from '~/types';
 
-type PageProps = InertiaProps<{ projects: Data.Projects.Project[] }>;
+type PageProps = InertiaProps<{ projects: Data.Projects.Project[]; manageableProjectIds: number[] }>;
 
-export default function ProjectsIndex({ projects }: PageProps) {
-	const { canManageProjects } = usePage<InertiaProps>().props;
-
+export default function ProjectsIndex({ projects, manageableProjectIds }: PageProps) {
 	return (
 		<div className="mx-auto flex max-w-4xl flex-col gap-6 p-6">
-			<div className="flex flex-col gap-3 sm:flex-row sm:gap-0 items-center justify-between">
+			<div className="flex flex-col items-center justify-between gap-3 sm:flex-row sm:gap-0">
 				<div>
 					<h1 className="font-heading text-2xl font-medium">Projects</h1>
 					<p className="text-muted-foreground text-sm">Top-level boundaries for source content and translations.</p>
@@ -86,7 +83,7 @@ export default function ProjectsIndex({ projects }: PageProps) {
 										})}
 									</div>
 
-									{canManageProjects && (
+									{manageableProjectIds.includes(project.id) && (
 										<div className="w-8">
 											<div className="absolute top-4 right-4 z-10">
 												<DropdownMenu>

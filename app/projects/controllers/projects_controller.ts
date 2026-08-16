@@ -1,3 +1,9 @@
+import { grantOptions } from '#memberships/services/grant_options_service';
+import invitationService from '#memberships/services/invitation_service';
+import membershipService from '#memberships/services/membership_service';
+import permissionResolver from '#memberships/services/permission_resolver';
+import InvitationTransformer from '#memberships/transformers/invitation_transformer';
+import MembershipTransformer from '#memberships/transformers/membership_transformer';
 import type { HttpContext } from '@adonisjs/core/http';
 
 import Project from '../models/project.ts';
@@ -6,11 +12,30 @@ import ProjectTransformer from '../transformers/project_transformer.ts';
 import { createProjectValidator, updateProjectValidator } from '../validators/projects.ts';
 
 export default class ProjectsController {
-	async index({ inertia }: HttpContext) {
-		const projects = await Project.query().preload('languages').orderBy('name', 'asc');
+	async index({ auth, inertia }: HttpContext) {
+		const user = auth.getUserOrFail();
+		const accessibleProjectIds = await permissionResolver.accessibleProjectIds(user);
+		const query = Project.query().preload('languages').orderBy('name', 'asc');
+
+		if (accessibleProjectIds !== 'all') {
+			query.whereIn('id', accessibleProjectIds);
+		}
+
+		const projects = await query;
+		const manageableProjectIds = (
+			await Promise.all(
+				projects.map(async (project) => ({
+					id: project.id,
+					canManage: await permissionResolver.can(user, 'project.manage', project),
+				})),
+			)
+		)
+			.filter((project) => project.canManage)
+			.map((project) => project.id);
 
 		return inertia.render('projects/index', {
 			projects: ProjectTransformer.transform(projects),
+			manageableProjectIds,
 		});
 	}
 
@@ -27,14 +52,16 @@ export default class ProjectsController {
 		return response.redirect().toRoute('projects.show', { slug: project.slug });
 	}
 
-	async show({ params, request, breadcrumbs, inertia }: HttpContext) {
+	async show({ params, request, auth, breadcrumbs, inertia }: HttpContext) {
 		const project = await Project.query().where('slug', params.slug).preload('languages').firstOrFail();
+		const user = auth.getUserOrFail();
 
 		breadcrumbs.add(project.name, request.url());
 
 		return inertia.render('projects/show', {
 			project: ProjectTransformer.transform(project),
 			breadcrumbs: breadcrumbs.get(),
+			canManageProject: await permissionResolver.can(user, 'project.manage', project),
 		});
 	}
 
@@ -49,15 +76,50 @@ export default class ProjectsController {
 		return response.redirect().toRoute('projects.show', { slug: project.slug });
 	}
 
-	async settings({ params, breadcrumbs, inertia }: HttpContext) {
+	async settings({ params, auth, breadcrumbs, inertia }: HttpContext) {
 		const project = await Project.query().where('slug', params.slug).preload('languages').firstOrFail();
+		const user = auth.getUserOrFail();
 
 		breadcrumbs.add(project.name, `/projects/${project.slug}`);
 		breadcrumbs.add('Settings', `/projects/${project.slug}/settings`);
 
+		const [canManageProject, canManageMembers] = await Promise.all([
+			permissionResolver.can(user, 'project.manage', project),
+			permissionResolver.can(user, 'members.manage', project),
+		]);
+
+		const membershipProps = canManageMembers
+			? await this.membershipProps(project)
+			: {
+					memberships: [],
+					globalMemberships: [],
+					invitations: [],
+					roleOptions: [],
+					permissionOptions: [],
+				};
+
 		return inertia.render('projects/settings', {
 			project: ProjectTransformer.transform(project),
 			breadcrumbs: breadcrumbs.get(),
+			canManageProject,
+			canManageMembers,
+			...membershipProps,
 		});
+	}
+
+	private async membershipProps(project: Project) {
+		const [projectMemberships, globalMemberships, invitations, options] = await Promise.all([
+			membershipService.listFor(project),
+			membershipService.listFor(null),
+			invitationService.listFor(project),
+			grantOptions(),
+		]);
+
+		return {
+			memberships: MembershipTransformer.transform(projectMemberships),
+			globalMemberships: MembershipTransformer.transform(globalMemberships),
+			invitations: InvitationTransformer.transform(invitations),
+			...options,
+		};
 	}
 }

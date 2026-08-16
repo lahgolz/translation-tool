@@ -6,6 +6,9 @@
 /// <reference path="./manifest.d.ts" />
 import type { InferData, InferVariants } from '@adonisjs/core/types/transformers'
 import type { InferSharedProps } from '@adonisjs/inertia/types'
+import type MembershipsAssignableRoleTransformer from '#transformers/memberships/transformers/assignable_role_transformer'
+import type MembershipsInvitationTransformer from '#transformers/memberships/transformers/invitation_transformer'
+import type MembershipsMembershipTransformer from '#transformers/memberships/transformers/membership_transformer'
 import type PermissionsPermissionTransformer from '#transformers/permissions/transformers/permission_transformer'
 import type PermissionsRoleTransformer from '#transformers/permissions/transformers/role_transformer'
 import type ProjectsProjectTransformer from '#transformers/projects/transformers/project_transformer'
@@ -13,6 +16,20 @@ import type UsersUserTransformer from '#transformers/users/transformers/user_tra
 import type InertiaMiddleware from '#middleware/inertia_middleware'
 
 export namespace Data {
+  export namespace Memberships {
+    export type AssignableRole = InferData<MembershipsAssignableRoleTransformer>
+    export namespace AssignableRole {
+      export type Variants = InferVariants<MembershipsAssignableRoleTransformer>
+    }
+    export type Invitation = InferData<MembershipsInvitationTransformer>
+    export namespace Invitation {
+      export type Variants = InferVariants<MembershipsInvitationTransformer>
+    }
+    export type Membership = InferData<MembershipsMembershipTransformer>
+    export namespace Membership {
+      export type Variants = InferVariants<MembershipsMembershipTransformer>
+    }
+  }
   export namespace Permissions {
     export type Permission = InferData<PermissionsPermissionTransformer>
     export namespace Permission {
