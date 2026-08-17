@@ -1,4 +1,5 @@
 import type { HttpContext } from '@adonisjs/core/http';
+import limiter from '@adonisjs/limiter/services/main';
 
 import passwordResetService from '../services/password_reset_service.ts';
 import { forgotPasswordValidator, resetPasswordValidator } from '../validators/user.ts';
@@ -11,7 +12,11 @@ export default class PasswordResetsController {
 	async store({ request, response, session }: HttpContext) {
 		const { email } = await request.validateUsing(forgotPasswordValidator);
 
-		await passwordResetService.requestReset(email);
+		const resetLimiter = limiter.use({ requests: 5, duration: '1 hour', blockDuration: '1 hour' });
+
+		await resetLimiter.attempt(`password_reset_${request.ip()}_${email}`, async () =>
+			passwordResetService.requestReset(email),
+		);
 
 		session.flash('success', 'If an account exists for that email, we sent a link to reset the password.');
 		response.redirect().toRoute('password_resets.create');

@@ -1,6 +1,7 @@
 import router from '@adonisjs/core/services/router';
 
 import { middleware } from '#start/kernel';
+import { throttle } from '#start/limiter';
 
 const manageGlobalMembers = { permission: 'members.manage', scope: 'global', redirectTo: 'projects.index' } as const;
 const manageProjectMembers = { permission: 'members.manage', scope: 'project', redirectTo: 'projects.index' } as const;
@@ -80,4 +81,5 @@ router
 			.as('accept');
 	})
 	.prefix('invitations')
-	.as('invitations');
+	.as('invitations')
+	.use(throttle);

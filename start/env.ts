@@ -25,6 +25,9 @@ export default await Env.create(new URL('../', import.meta.url), {
 	// Session
 	SESSION_DRIVER: Env.schema.enum(['cookie', 'memory', 'database'] as const),
 
+	// Rate limiter
+	LIMITER_STORE: Env.schema.enum(['database', 'memory'] as const),
+
 	// Database
 	DB_CONNECTION: Env.schema.enum(['sqlite', 'pg'] as const),
 	DB_HOST: Env.schema.string.optional({ format: 'host' }),

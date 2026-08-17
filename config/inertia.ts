@@ -2,6 +2,12 @@ import { defineConfig } from '@adonisjs/inertia';
 
 const inertiaConfig = defineConfig({
 	/**
+	 * Encrypt page props stored in the browser history so protected data isn't
+	 * left in plaintext `window.history.state` after logout.
+	 */
+	encryptHistory: true,
+
+	/**
 	 * Server-side rendering options.
 	 */
 	ssr: {

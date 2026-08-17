@@ -1,12 +1,12 @@
 // oxlint-disable unbound-method
 
-import invitationService from '#memberships/services/invitation_service';
 import testUtils from '@adonisjs/core/services/test_utils';
 import { Acl } from '@holoyan/adonisjs-permissions';
 import { test } from '@japa/runner';
 
 import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
+import invitationService from '#memberships/services/invitation_service';
 import { grantMembership } from '#test-helpers/grants';
 
 async function createManager() {
@@ -85,6 +85,45 @@ test.group('Memberships (browser)', (group) => {
 
 		await page.assertTextContains('body', globalMember.email);
 		await page.assertTextContains('body', 'Managed globally');
+	});
+
+	test('never exposes invitation data in plaintext browser history', async ({
+		visit,
+		route,
+		browserContext,
+		assert,
+	}) => {
+		await visit(route('home'));
+
+		const manager = await createManager();
+		const role = await createViewerRole();
+		const invitation = await invitationService.create({
+			email: 'sensitive-invitee@example.com',
+			project: null,
+			grant: { roleId: Number(role.id), permissionIds: [], languages: [] },
+			invitedBy: manager,
+		});
+
+		await browserContext.loginAs(manager);
+
+		const page = await visit(route('admin.index'));
+		await page.waitForLoadState('networkidle');
+		await page.getByRole('tab', { name: /Invitations/ }).click();
+		await page.assertTextContains('body', invitation.email);
+
+		const historyState = await page.evaluate('JSON.stringify(window.history.state)');
+		assert.notInclude(historyState, invitation.email);
+		assert.notInclude(historyState, invitation.token);
+
+		await page.getByRole('button', { name: 'Open user menu' }).click();
+		await page.getByRole('menuitem', { name: 'Log out' }).click();
+		await page.assertPath('/login');
+
+		await page.goBack();
+		await page.waitForLoadState('networkidle');
+
+		await page.assertPath('/login');
+		assert.notInclude(await page.locator('body').innerText(), invitation.email);
 	});
 
 	test('accepts an invitation by registering a new account', async ({ visit, route }) => {

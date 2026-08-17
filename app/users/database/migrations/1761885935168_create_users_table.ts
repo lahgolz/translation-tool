@@ -9,6 +9,7 @@ export default class CreateUsersTable extends BaseSchema {
 			table.string('name').nullable();
 			table.string('email', 254).notNullable().unique();
 			table.string('password').notNullable();
+			table.integer('auth_version').unsigned().notNullable().defaultTo(1);
 
 			table.timestamp('created_at').notNullable();
 			table.timestamp('updated_at').nullable();

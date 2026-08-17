@@ -1,4 +1,3 @@
-import Project from '#projects/models/project';
 import { belongsTo, hasMany, manyToMany } from '@adonisjs/lucid/orm';
 import type { BelongsTo, HasMany, ManyToMany } from '@adonisjs/lucid/types/relations';
 import { Permission } from '@holoyan/adonisjs-permissions';
@@ -6,6 +5,7 @@ import { DateTime } from 'luxon';
 
 import { InvitationSchema } from '#database/schema';
 import Role from '#permissions/models/role';
+import Project from '#projects/models/project';
 import User from '#users/models/user';
 
 import InvitationLanguage from './invitation_language.ts';

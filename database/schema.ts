@@ -221,6 +221,17 @@ export class ProjectSchema extends BaseModel {
 	declare updatedAt: DateTime | null;
 }
 
+export class RateLimitSchema extends BaseModel {
+	static $columns = ['expire', 'key', 'points'] as const;
+	$columns = RateLimitSchema.$columns;
+	@column()
+	declare expire: bigint | number | null;
+	@column({ isPrimary: true })
+	declare key: string;
+	@column()
+	declare points: number;
+}
+
 export class RoleSchema extends BaseModel {
 	static $columns = [
 		'allowed',
@@ -278,8 +289,10 @@ export class TokenSchema extends BaseModel {
 }
 
 export class UserSchema extends BaseModel {
-	static $columns = ['createdAt', 'email', 'id', 'name', 'password', 'updatedAt'] as const;
+	static $columns = ['authVersion', 'createdAt', 'email', 'id', 'name', 'password', 'updatedAt'] as const;
 	$columns = UserSchema.$columns;
+	@column()
+	declare authVersion: number;
 	@column.dateTime({ autoCreate: true })
 	declare createdAt: DateTime;
 	@column()

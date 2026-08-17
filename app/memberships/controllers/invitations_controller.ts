@@ -1,5 +1,6 @@
-import Project from '#projects/models/project';
 import type { HttpContext } from '@adonisjs/core/http';
+
+import Project from '#projects/models/project';
 
 import Invitation from '../models/invitation.ts';
 import grantService from '../services/grant_service.ts';
@@ -23,7 +24,8 @@ export default class InvitationsController {
 			return response.redirect().back();
 		}
 
-		const result = await grantService.resolve(project, data);
+		const user = auth.getUserOrFail();
+		const result = await grantService.resolve(project, data, user);
 
 		if (!result.success) {
 			session.flash('error', result.error);
@@ -35,7 +37,7 @@ export default class InvitationsController {
 			email: data.email,
 			project,
 			grant: result.grant,
-			invitedBy: auth.getUserOrFail(),
+			invitedBy: user,
 		});
 
 		if (data.delivery === 'email') {

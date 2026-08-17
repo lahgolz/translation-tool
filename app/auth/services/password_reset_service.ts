@@ -1,4 +1,6 @@
+import hash from '@adonisjs/core/services/hash';
 import { urlFor } from '@adonisjs/core/services/url_builder';
+import database from '@adonisjs/lucid/services/db';
 import mail from '@adonisjs/mail/services/main';
 import { DateTime } from 'luxon';
 import { randomBytes, createHash } from 'node:crypto';
@@ -25,6 +27,8 @@ export class PasswordResetService {
 		const user = await User.findBy('email', email);
 
 		if (!user) {
+			await hash.make(email);
+
 			return;
 		}
 
@@ -36,7 +40,8 @@ export class PasswordResetService {
 
 	/**
 	 * Consumes a reset token and applies the new password. Returns whether
-	 * the token was valid.
+	 * the token was valid. Bumps the user's auth version so any session
+	 * issued before the reset is rejected on its next request.
 	 */
 	async resetPassword(rawToken: string, newPassword: string) {
 		const user = await this.consume(rawToken);
@@ -46,6 +51,8 @@ export class PasswordResetService {
 		}
 
 		user.password = newPassword;
+		user.authVersion += 1;
+
 		await user.save();
 
 		return true;
@@ -54,17 +61,28 @@ export class PasswordResetService {
 	/**
 	 * Invalidates any previous reset tokens for the user and issues a new one.
 	 * Returns the raw token, which is only ever available at generation time.
+	 * Locks the user row so concurrent requests can't both pass the delete and
+	 * leave more than one valid token for the same user.
 	 */
 	async generateFor(user: User) {
 		const rawToken = randomBytes(32).toString('hex');
 
-		await Token.query().where('userId', user.id).where('type', TokenType.PasswordReset).delete();
+		await database.transaction(async (transaction) => {
+			await User.query({ client: transaction }).where('id', user.id).forUpdate().firstOrFail();
+			await Token.query({ client: transaction })
+				.where('userId', user.id)
+				.where('type', TokenType.PasswordReset)
+				.delete();
 
-		await Token.create({
-			userId: user.id,
-			type: TokenType.PasswordReset,
-			token: hashToken(rawToken),
-			expiresAt: DateTime.now().plus({ minutes: TOKEN_TTL_MINUTES }),
+			await Token.create(
+				{
+					userId: user.id,
+					type: TokenType.PasswordReset,
+					token: hashToken(rawToken),
+					expiresAt: DateTime.now().plus({ minutes: TOKEN_TTL_MINUTES }),
+				},
+				{ client: transaction },
+			);
 		});
 
 		return rawToken;
@@ -72,26 +90,30 @@ export class PasswordResetService {
 
 	/**
 	 * Consumes a raw reset token: valid, unexpired tokens are deleted so they
-	 * cannot be reused, and the owning user is returned.
+	 * cannot be reused, and the owning user is returned. Row-locks the token so
+	 * two concurrent requests for the same token can't both pass and use it.
 	 */
 	async consume(rawToken: string) {
-		const resetToken = await Token.query()
-			.where('token', hashToken(rawToken))
-			.where('type', TokenType.PasswordReset)
-			.preload('user')
-			.first();
+		return database.transaction(async (transaction) => {
+			const resetToken = await Token.query({ client: transaction })
+				.where('token', hashToken(rawToken))
+				.where('type', TokenType.PasswordReset)
+				.forUpdate()
+				.preload('user')
+				.first();
 
-		if (!resetToken) {
-			return null;
-		}
+			if (!resetToken) {
+				return null;
+			}
 
-		await resetToken.delete();
+			await resetToken.delete();
 
-		if (resetToken.expiresAt < DateTime.now()) {
-			return null;
-		}
+			if (resetToken.expiresAt < DateTime.now()) {
+				return null;
+			}
 
-		return resetToken.user;
+			return resetToken.user;
+		});
 	}
 }
 

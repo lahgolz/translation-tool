@@ -3,6 +3,7 @@ import mail from '@adonisjs/mail/services/main';
 import { test } from '@japa/runner';
 import { timeTravel } from '@japa/runner';
 
+import Token, { TokenType } from '#common/models/token';
 import User from '#users/models/user';
 
 import ResetPasswordNotification from '../../mails/reset_password_notification.ts';
@@ -172,6 +173,47 @@ test.group('Password reset', (group) => {
 		response.assertFlashMessage('error', 'This password reset link is invalid or has expired.');
 	});
 
+	test('atomically consumes a password reset token only once', async ({ assert }) => {
+		const user = await User.create({ email: 'concurrent-reset@example.com', password: 'secret123' });
+		const token = await passwordResetService.generateFor(user);
+
+		const results = await Promise.all([passwordResetService.consume(token), passwordResetService.consume(token)]);
+
+		assert.lengthOf(
+			results.filter((result) => result !== null),
+			1,
+		);
+	});
+
+	test('does not leave more than one valid token when generation races', async ({ assert }) => {
+		const user = await User.create({ email: 'concurrent-generate@example.com', password: 'secret123' });
+
+		await Promise.all([passwordResetService.generateFor(user), passwordResetService.generateFor(user)]);
+
+		const tokens = await Token.query().where('userId', user.id).where('type', TokenType.PasswordReset);
+		assert.lengthOf(tokens, 1);
+	});
+
+	test('throttles repeated reset requests for the same recipient', async ({ client }) => {
+		using fake = mail.fake();
+		const user = await User.create({ email: 'throttle-reset@example.com', password: 'secret123' });
+
+		for (let attempt = 0; attempt < 5; attempt += 1) {
+			await client.post('/forgot-password').withCsrfToken().form({ email: user.email });
+		}
+
+		fake.mails.assertQueuedCount(ResetPasswordNotification, 5);
+
+		const response = await client.post('/forgot-password').redirects(0).withCsrfToken().form({ email: user.email });
+
+		response.assertHeader('location', '/forgot-password');
+		response.assertFlashMessage(
+			'success',
+			'If an account exists for that email, we sent a link to reset the password.',
+		);
+		fake.mails.assertQueuedCount(ResetPasswordNotification, 5);
+	});
+
 	test('invalidates a previous token when a new reset is requested', async ({ client }) => {
 		const user = await User.create({ email: 'test@example.com', password: 'secret123' });
 		const firstToken = await passwordResetService.generateFor(user);
@@ -205,6 +247,20 @@ test.group('Password reset', (group) => {
 
 		response.assertSessionMissing('auth_web');
 		response.assertFlashMessage('error', 'Invalid email or password');
+	});
+
+	test('increments the auth version on a successful reset, invalidating prior sessions', async ({ client, assert }) => {
+		const user = await User.create({ email: 'test@example.com', password: 'secret123' });
+		const initialVersion = user.authVersion;
+		const token = await passwordResetService.generateFor(user);
+
+		await client
+			.post('/reset-password')
+			.withCsrfToken()
+			.form({ token, password: 'new-secret123', password_confirmation: 'new-secret123' });
+
+		await user.refresh();
+		assert.equal(user.authVersion, initialVersion + 1);
 	});
 
 	test('requires the new password to meet the minimum length', async ({ client }) => {

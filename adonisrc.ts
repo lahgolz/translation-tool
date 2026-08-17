@@ -59,6 +59,7 @@ export default defineConfig({
 		() => import('@adonisjs/shield/shield_provider'),
 		() => import('@adonisjs/static/static_provider'),
 		() => import('@adonisjs/lucid/database_provider'),
+		() => import('@adonisjs/limiter/limiter_provider'),
 		() => import('@adonisjs/cors/cors_provider'),
 		() => import('@adonisjs/inertia/inertia_provider'),
 		() => import('@adonisjs/auth/auth_provider'),

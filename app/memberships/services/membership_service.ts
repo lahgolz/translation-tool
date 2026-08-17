@@ -1,9 +1,10 @@
-import type Project from '#projects/models/project';
-import db from '@adonisjs/lucid/services/db';
+import database from '@adonisjs/lucid/services/db';
 import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database';
 
+import type Project from '#projects/models/project';
 import User from '#users/models/user';
 
+import Invitation from '../models/invitation.ts';
 import Membership from '../models/membership.ts';
 import type { ResolvedGrant } from './grant_service.ts';
 
@@ -27,12 +28,14 @@ export class MembershipService {
 		return (project ? query.where('projectId', project.id) : query.whereNull('projectId')).first();
 	}
 
-	async hasAccess(user: User, project: Project | null) {
-		if (await this.findFor(user, null)) {
+	async hasAccess(user: User, project: Project | null, client?: QueryClientContract) {
+		const hasGlobalAccess = await this.findFor(user, null, client);
+
+		if (hasGlobalAccess) {
 			return true;
 		}
 
-		return project ? Boolean(await this.findFor(user, project)) : false;
+		return project ? Boolean(await this.findFor(user, project, client)) : false;
 	}
 
 	async create(
@@ -42,7 +45,7 @@ export class MembershipService {
 		transaction?: TransactionClientContract,
 	): Promise<Membership> {
 		if (!transaction) {
-			return db.transaction(async (trx) => this.create(user, project, grant, trx));
+			return database.transaction(async (trx) => this.create(user, project, grant, trx));
 		}
 
 		const membership = await Membership.create(
@@ -61,7 +64,7 @@ export class MembershipService {
 		transaction?: TransactionClientContract,
 	): Promise<Membership> {
 		if (!transaction) {
-			return db.transaction(async (trx) => this.update(membership, grant, trx));
+			return database.transaction(async (trx) => this.update(membership, grant, trx));
 		}
 
 		membership.useTransaction(transaction);
@@ -69,6 +72,7 @@ export class MembershipService {
 
 		await membership.save();
 		await this.syncGrant(membership, grant);
+		await this.revokeStaleInvitations(membership, transaction);
 
 		return membership;
 	}
@@ -80,7 +84,7 @@ export class MembershipService {
 		transaction?: TransactionClientContract,
 	): Promise<Membership> {
 		if (!transaction) {
-			return db.transaction(async (trx) => this.createOrUpdate(user, project, grant, trx));
+			return database.transaction(async (trx) => this.createOrUpdate(user, project, grant, trx));
 		}
 
 		await User.query({ client: transaction }).where('id', user.id).forUpdate().firstOrFail();
@@ -91,7 +95,22 @@ export class MembershipService {
 	}
 
 	async remove(membership: Membership) {
-		await membership.delete();
+		await database.transaction(async (trx) => {
+			membership.useTransaction(trx);
+
+			await this.revokeStaleInvitations(membership, trx);
+			await membership.delete();
+		});
+	}
+
+	private async revokeStaleInvitations(membership: Membership, transaction: TransactionClientContract) {
+		const user = await User.query({ client: transaction }).where('id', membership.userId).firstOrFail();
+		const query = Invitation.query({ client: transaction }).where('email', user.email).whereNull('acceptedAt');
+		const staleInvitation = membership.projectId
+			? query.where('projectId', membership.projectId)
+			: query.whereNull('projectId');
+
+		await staleInvitation.delete();
 	}
 
 	private async syncGrant(membership: Membership, grant: ResolvedGrant) {

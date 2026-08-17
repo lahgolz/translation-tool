@@ -1,13 +1,13 @@
 services:
   pgsql:
-    image: 'postgres:alpine'
+    image: 'postgres:18-alpine'
     ports:
-      - '${DB_PORT:-5432}:5432'
+      - '127.0.0.1:${DB_PORT:-5432}:5432'
     environment:
-      PGPASSWORD: '${DB_PGPASSWORD:-secret}'
-      POSTGRES_DB: '${DB_DATABASE:-database}'
-      POSTGRES_USER: '${DB_USER:-user}'
-      POSTGRES_PASSWORD: '${DB_PASSWORD:-password}'
+      PGPASSWORD: '${DB_PGPASSWORD:?DB_PGPASSWORD must be set}'
+      POSTGRES_DB: '${DB_DATABASE:?DB_DATABASE must be set}'
+      POSTGRES_USER: '${DB_USER:?DB_USER must be set}'
+      POSTGRES_PASSWORD: '${DB_PASSWORD:?DB_PASSWORD must be set}'
     volumes:
       - 'sailpgsql:/var/lib/postgresql/18/docker'
     networks:
@@ -20,8 +20,8 @@ services:
   mailpit:
     image: 'axllent/mailpit:latest'
     ports:
-      - '${FORWARD_MAILPIT_PORT:-1025}:1025'
-      - '${FORWARD_MAILPIT_DASHBOARD_PORT:-8025}:8025'
+      - '127.0.0.1:${FORWARD_MAILPIT_PORT:-1025}:1025'
+      - '127.0.0.1:${FORWARD_MAILPIT_DASHBOARD_PORT:-8025}:8025'
     networks:
       - sail
     healthcheck:
@@ -33,11 +33,11 @@ services:
   minio:
     image: 'minio/minio:latest'
     ports:
-      - '${FORWARD_MINIO_PORT:-9000}:9000'
-      - '${FORWARD_MINIO_CONSOLE_PORT:-9001}:9001'
+      - '127.0.0.1:${FORWARD_MINIO_PORT:-9000}:9000'
+      - '127.0.0.1:${FORWARD_MINIO_CONSOLE_PORT:-9001}:9001'
     environment:
-      MINIO_ROOT_USER: '${AWS_ACCESS_KEY_ID:-minioadmin}'
-      MINIO_ROOT_PASSWORD: '${AWS_SECRET_ACCESS_KEY:-minioadmin}'
+      MINIO_ROOT_USER: '${AWS_ACCESS_KEY_ID:?AWS_ACCESS_KEY_ID must be set}'
+      MINIO_ROOT_PASSWORD: '${AWS_SECRET_ACCESS_KEY:?AWS_SECRET_ACCESS_KEY must be set}'
     volumes:
       - 'sailminio:/data'
     command: server /data --console-address ":9001"
@@ -55,8 +55,8 @@ services:
       minio:
         condition: service_healthy
     environment:
-      AWS_ACCESS_KEY_ID: '${AWS_ACCESS_KEY_ID:-minioadmin}'
-      AWS_SECRET_ACCESS_KEY: '${AWS_SECRET_ACCESS_KEY:-minioadmin}'
+      AWS_ACCESS_KEY_ID: '${AWS_ACCESS_KEY_ID:?AWS_ACCESS_KEY_ID must be set}'
+      AWS_SECRET_ACCESS_KEY: '${AWS_SECRET_ACCESS_KEY:?AWS_SECRET_ACCESS_KEY must be set}'
       S3_BUCKET: '${S3_BUCKET:-translation-tool}'
     networks:
       - sail

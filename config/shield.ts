@@ -1,25 +1,42 @@
 import { defineConfig } from '@adonisjs/shield';
 
+import env from '#start/env';
+
+const s3Endpoint = env.get('S3_ENDPOINT');
+
 const shieldConfig = defineConfig({
 	/**
 	 * Configure CSP policies for your app. Refer documentation
 	 * to learn more.
+	 *
+	 * Report-only for now: this reports violations without blocking anything, so it can be
+	 * monitored for false positives before switching `reportOnly` to false to enforce it.
 	 */
 	csp: {
 		/**
 		 * Enable the Content-Security-Policy header.
 		 */
-		enabled: false,
+		enabled: true,
 
 		/**
 		 * Per-resource CSP directives.
 		 */
-		directives: {},
+		directives: {
+			defaultSrc: ["'self'"],
+			scriptSrc: ["'self'", '@nonce'],
+			styleSrc: ["'self'", "'unsafe-inline'"],
+			imgSrc: ["'self'", 'data:', 'https:', ...(s3Endpoint ? [s3Endpoint] : [])],
+			fontSrc: ["'self'"],
+			connectSrc: ["'self'", ...(s3Endpoint ? [s3Endpoint] : [])],
+			objectSrc: ["'none'"],
+			baseUri: ["'self'"],
+			frameAncestors: ["'none'"],
+		},
 
 		/**
 		 * Report violations without blocking resources.
 		 */
-		reportOnly: false,
+		reportOnly: true,
 	},
 
 	/**

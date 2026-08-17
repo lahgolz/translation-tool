@@ -1,6 +1,7 @@
 import { withAuthFinder } from '@adonisjs/auth/mixins/lucid';
 import { compose } from '@adonisjs/core/helpers';
 import hash from '@adonisjs/core/services/hash';
+import { beforeCreate } from '@adonisjs/lucid/orm';
 import { hasPermissions, MorphMap } from '@holoyan/adonisjs-permissions';
 import type { AclModelInterface } from '@holoyan/adonisjs-permissions/types';
 
@@ -13,5 +14,11 @@ export default class User
 {
 	getModelId() {
 		return this.id;
+	}
+
+	@beforeCreate()
+	static assignDefaultAuthVersion(user: User) {
+		// oxlint-disable-next-line typescript/no-unnecessary-condition - undefined at runtime pre-insert, despite the generated type
+		user.authVersion ??= 1;
 	}
 }

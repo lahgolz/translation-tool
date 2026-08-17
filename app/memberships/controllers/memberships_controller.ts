@@ -1,5 +1,6 @@
-import Project from '#projects/models/project';
 import type { HttpContext } from '@adonisjs/core/http';
+
+import Project from '#projects/models/project';
 
 import Membership from '../models/membership.ts';
 import grantService from '../services/grant_service.ts';
@@ -7,11 +8,13 @@ import membershipService from '../services/membership_service.ts';
 import { updateMembershipValidator } from '../validators/memberships.ts';
 
 export default class MembershipsController {
-	async update({ params, request, response, session }: HttpContext) {
+	async update({ params, request, auth, response, session }: HttpContext) {
 		const project = await this.resolveProject(params.slug);
 		const membership = await this.findInScope(params.id, project);
 		const data = await request.validateUsing(updateMembershipValidator);
-		const result = await grantService.resolve(project, data);
+
+		const user = auth.getUserOrFail();
+		const result = await grantService.resolve(project, data, user);
 
 		if (!result.success) {
 			session.flash('error', result.error);

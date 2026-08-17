@@ -1,7 +1,7 @@
-import Membership from '#memberships/models/membership';
-import type Project from '#projects/models/project';
 import { Acl } from '@holoyan/adonisjs-permissions';
 
+import Membership from '#memberships/models/membership';
+import type Project from '#projects/models/project';
 import type User from '#users/models/user';
 
 export async function grantMembership(user: User, permissionSlugs: string[], project: Project | null = null) {

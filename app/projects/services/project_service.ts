@@ -1,7 +1,7 @@
 import type { MultipartFile } from '@adonisjs/core/bodyparser';
 import string from '@adonisjs/core/helpers/string';
 import drive from '@adonisjs/drive/services/main';
-import db from '@adonisjs/lucid/services/db';
+import database from '@adonisjs/lucid/services/db';
 
 import Project from '../models/project.ts';
 
@@ -10,7 +10,7 @@ export class ProjectService {
 		const slug = await this.generateUniqueSlug(data.name);
 		const picture = data.picture ? await this.storePicture(data.picture) : null;
 
-		return db.transaction(async (transaction) => {
+		return database.transaction(async (transaction) => {
 			const project = await Project.create(
 				{
 					name: data.name,
@@ -40,27 +40,40 @@ export class ProjectService {
 	}
 
 	async removeLanguage(project: Project, languageCode: string) {
-		if (languageCode === project.defaultLanguage) {
-			return false;
-		}
+		return database.transaction(async (transaction) => {
+			const lockedProject = await Project.query({ client: transaction })
+				.where('id', project.id)
+				.forUpdate()
+				.firstOrFail();
 
-		await project.related('languages').query().where('languageCode', languageCode).delete();
+			if (languageCode === lockedProject.defaultLanguage) {
+				return false;
+			}
 
-		return true;
+			await lockedProject.related('languages').query().where('languageCode', languageCode).delete();
+
+			return true;
+		});
 	}
 
 	async setDefaultLanguage(project: Project, languageCode: string) {
-		const exists = await project.related('languages').query().where('languageCode', languageCode).first();
+		return database.transaction(async (transaction) => {
+			const lockedProject = await Project.query({ client: transaction })
+				.where('id', project.id)
+				.forUpdate()
+				.firstOrFail();
+			const exists = await lockedProject.related('languages').query().where('languageCode', languageCode).first();
 
-		if (!exists) {
-			return false;
-		}
+			if (!exists) {
+				return false;
+			}
 
-		project.defaultLanguage = languageCode;
+			lockedProject.defaultLanguage = languageCode;
 
-		await project.save();
+			await lockedProject.save();
 
-		return true;
+			return true;
+		});
 	}
 
 	async updateSettings(project: Project, data: { name: string }) {

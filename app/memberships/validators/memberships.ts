@@ -1,5 +1,6 @@
-import { languageCodePattern } from '#projects/validators/language_code';
 import vine from '@vinejs/vine';
+
+import { languageCodePattern } from '#projects/validators/language_code';
 
 const grantFields = {
 	mode: vine.enum(['role', 'permissions']),

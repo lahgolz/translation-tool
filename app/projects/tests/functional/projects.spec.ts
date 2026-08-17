@@ -1,8 +1,9 @@
-import Project from '#projects/models/project';
 import testUtils from '@adonisjs/core/services/test_utils';
 import drive from '@adonisjs/drive/services/main';
 import { test } from '@japa/runner';
 
+import Project from '#projects/models/project';
+import projectService from '#projects/services/project_service';
 import { grantMembership } from '#test-helpers/grants';
 import User from '#users/models/user';
 
@@ -287,6 +288,19 @@ test.group('Projects', (group) => {
 
 		response.assertHeader('location', '/projects/marketing-site');
 		response.assertFlashMessage('error', "You don't have permission to do that.");
+	});
+
+	test('gives a nonexistent slug the same response as an inaccessible one', async ({ client, assert }) => {
+		const user = await User.create({ email: 'slug-enum@example.com', password: 'secret123' });
+		await grantMembership(user, ['project.view']);
+		await Project.create({ name: 'Marketing site', slug: 'marketing-site', defaultLanguage: 'en' });
+
+		const inaccessible = await client.get('/projects/marketing-site/settings').loginAs(user).redirects(0);
+		const nonexistent = await client.get('/projects/does-not-exist/settings').loginAs(user).redirects(0);
+
+		assert.equal(inaccessible.status(), nonexistent.status());
+		inaccessible.assertFlashMessage('error', "You don't have permission to do that.");
+		nonexistent.assertFlashMessage('error', "You don't have permission to do that.");
 	});
 
 	test('updates project settings', async ({ client, assert }) => {
@@ -672,5 +686,22 @@ test.group('Projects', (group) => {
 
 		await project.refresh();
 		assert.equal(project.defaultLanguage, 'en');
+	});
+
+	test('keeps the default language pointed at an existing language under concurrent updates', async ({ assert }) => {
+		const project = await Project.create({
+			name: 'Marketing site',
+			slug: 'marketing-site',
+			defaultLanguage: 'en',
+		});
+		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
+
+		await Promise.all([projectService.removeLanguage(project, 'fr'), projectService.setDefaultLanguage(project, 'fr')]);
+
+		const current = await Project.query().where('id', project.id).preload('languages').firstOrFail();
+		assert.include(
+			current.languages.map((language) => language.languageCode),
+			current.defaultLanguage,
+		);
 	});
 });

@@ -1,10 +1,12 @@
-import { grantOptions } from '#memberships/services/grant_options_service';
+import type { HttpContext } from '@adonisjs/core/http';
+
+import grantService from '#memberships/services/grant_service';
 import invitationService from '#memberships/services/invitation_service';
 import membershipService from '#memberships/services/membership_service';
 import permissionResolver from '#memberships/services/permission_resolver';
 import InvitationTransformer from '#memberships/transformers/invitation_transformer';
 import MembershipTransformer from '#memberships/transformers/membership_transformer';
-import type { HttpContext } from '@adonisjs/core/http';
+import type User from '#users/models/user';
 
 import Project from '../models/project.ts';
 import projectService from '../services/project_service.ts';
@@ -89,7 +91,7 @@ export default class ProjectsController {
 		]);
 
 		const membershipProps = canManageMembers
-			? await this.membershipProps(project)
+			? await this.membershipProps(project, user)
 			: {
 					memberships: [],
 					globalMemberships: [],
@@ -107,12 +109,12 @@ export default class ProjectsController {
 		});
 	}
 
-	private async membershipProps(project: Project) {
+	private async membershipProps(project: Project, actor: User) {
 		const [projectMemberships, globalMemberships, invitations, options] = await Promise.all([
 			membershipService.listFor(project),
 			membershipService.listFor(null),
 			invitationService.listFor(project),
-			grantOptions(),
+			grantService.grantOptions(actor, project),
 		]);
 
 		return {

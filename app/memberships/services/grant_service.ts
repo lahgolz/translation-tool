@@ -1,9 +1,13 @@
-import type Project from '#projects/models/project';
-import { Permission } from '@holoyan/adonisjs-permissions';
+import { Acl, Permission } from '@holoyan/adonisjs-permissions';
 
 import Role from '#permissions/models/role';
+import roleService from '#permissions/services/role_service';
+import PermissionTransformer from '#permissions/transformers/permission_transformer';
+import type Project from '#projects/models/project';
+import type User from '#users/models/user';
 
-import { LANGUAGE_SCOPED_ROLES } from './permission_resolver.ts';
+import AssignableRoleTransformer from '../transformers/assignable_role_transformer.ts';
+import permissionResolver, { LANGUAGE_SCOPED_ROLES } from './permission_resolver.ts';
 
 export interface GrantInput {
 	mode: 'role' | 'permissions';
@@ -21,8 +25,69 @@ export interface ResolvedGrant {
 export type GrantResult = { success: true; grant: ResolvedGrant } | { success: false; error: string };
 
 export class GrantService {
-	async resolve(project: Project | null, input: GrantInput): Promise<GrantResult> {
-		return input.mode === 'role' ? this.resolveRole(project, input) : this.resolvePermissions(input);
+	async resolve(project: Project | null, input: GrantInput, actor: User): Promise<GrantResult> {
+		const result =
+			input.mode === 'role' ? await this.resolveRole(project, input) : await this.resolvePermissions(input);
+
+		if (!result.success) {
+			return result;
+		}
+
+		return this.enforceCeiling(actor, project, result.grant);
+	}
+
+	async grantOptions(actor: User, project: Project | null) {
+		const [roles, permissions, ceiling] = await Promise.all([
+			roleService.listAssignableRoles(),
+			Permission.query().orderBy('slug', 'asc'),
+			permissionResolver.permissionSlugs(actor, project),
+		]);
+
+		const allowedRoles = [];
+
+		for (const role of roles) {
+			const rolePermissions = await Acl.role(role).permissions();
+			const rolePermissionSlugs = rolePermissions.map((permission) => permission.slug);
+
+			if (this.withinCeiling(ceiling, rolePermissionSlugs)) {
+				allowedRoles.push(role);
+			}
+		}
+
+		const allowedPermissions = permissions.filter((permission) => this.withinCeiling(ceiling, [permission.slug]));
+
+		return {
+			roleOptions: AssignableRoleTransformer.transform(allowedRoles),
+			permissionOptions: PermissionTransformer.transform(allowedPermissions),
+		};
+	}
+
+	private async enforceCeiling(actor: User, project: Project | null, grant: ResolvedGrant): Promise<GrantResult> {
+		const ceiling = await permissionResolver.permissionSlugs(actor, project);
+		const granted = await this.permissionSlugsOf(grant);
+
+		if (!this.withinCeiling(ceiling, [...granted])) {
+			return { success: false, error: 'You cannot grant permissions you do not have' };
+		}
+
+		return { success: true, grant };
+	}
+
+	private withinCeiling(ceiling: Set<string> | 'all', slugs: string[]) {
+		return ceiling === 'all' || slugs.every((slug) => ceiling.has(slug));
+	}
+
+	private async permissionSlugsOf(grant: ResolvedGrant): Promise<Set<string>> {
+		if (grant.roleId) {
+			const role = await Role.find(grant.roleId);
+			const permissions = role ? await Acl.role(role).permissions() : [];
+
+			return new Set(permissions.map((permission) => permission.slug));
+		}
+
+		const permissions = await Permission.query().whereIn('id', grant.permissionIds);
+
+		return new Set(permissions.map((permission) => permission.slug));
 	}
 
 	private async resolveRole(project: Project | null, input: GrantInput): Promise<GrantResult> {

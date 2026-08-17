@@ -1,8 +1,3 @@
-import InvitationNotification from '#memberships/mails/invitation_notification';
-import Invitation from '#memberships/models/invitation';
-import Membership from '#memberships/models/membership';
-import invitationService from '#memberships/services/invitation_service';
-import membershipService from '#memberships/services/membership_service';
 import testUtils from '@adonisjs/core/services/test_utils';
 import mail from '@adonisjs/mail/services/main';
 import { Acl } from '@holoyan/adonisjs-permissions';
@@ -10,6 +5,11 @@ import { test } from '@japa/runner';
 
 import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
+import InvitationNotification from '#memberships/mails/invitation_notification';
+import Invitation from '#memberships/models/invitation';
+import Membership from '#memberships/models/membership';
+import invitationService from '#memberships/services/invitation_service';
+import membershipService from '#memberships/services/membership_service';
 import { grantMembership } from '#test-helpers/grants';
 import User from '#users/models/user';
 
@@ -91,7 +91,10 @@ test.group('Admin memberships', (group) => {
 
 	test('invites a user globally with custom permissions', async ({ client, assert }) => {
 		const manager = await createManager();
-		await Acl.permission().create({ slug: 'project.view', title: 'View projects' });
+		const projectView = await Acl.permission().create({ slug: 'project.view', title: 'View projects' });
+		const managerMembership = await Membership.query().where('userId', manager.id).whereNull('projectId').firstOrFail();
+
+		await managerMembership.related('permissions').sync([Number(projectView.id)], false);
 
 		await client
 			.post('/admin/invitations')
@@ -289,7 +292,6 @@ test.group('Admin memberships', (group) => {
 	test('switches a member from a role to custom permissions', async ({ client, assert }) => {
 		const manager = await createManager();
 		const viewerRole = await createRole('viewer', 'Viewer');
-		await Acl.permission().create({ slug: 'project.manage', title: 'Manage projects' });
 		const member = await UserFactory.create();
 		const membership = await membershipService.create(member, null, {
 			roleId: Number(viewerRole.id),
@@ -301,7 +303,7 @@ test.group('Admin memberships', (group) => {
 			.put(`/admin/memberships/${membership.id}`)
 			.loginAs(manager)
 			.withCsrfToken()
-			.form({ mode: 'permissions', 'permissions[]': ['project.manage'] });
+			.form({ mode: 'permissions', 'permissions[]': ['members.manage'] });
 
 		await membership.refresh();
 		await membership.load('permissions');
@@ -309,7 +311,59 @@ test.group('Admin memberships', (group) => {
 		assert.isNull(membership.roleId);
 		assert.sameMembers(
 			membership.permissions.map((permission) => permission.slug),
-			['project.manage'],
+			['members.manage'],
+		);
+	});
+
+	test('rejects granting a permission the manager does not hold themselves', async ({ client, assert }) => {
+		const manager = await createManager();
+		const viewerRole = await createRole('viewer', 'Viewer');
+		const member = await UserFactory.create();
+		const membership = await membershipService.create(member, null, {
+			roleId: Number(viewerRole.id),
+			permissionIds: [],
+			languages: [],
+		});
+
+		await Acl.permission().create({ slug: 'project.manage', title: 'Manage projects' });
+
+		const response = await client
+			.put(`/admin/memberships/${membership.id}`)
+			.loginAs(manager)
+			.redirects(0)
+			.withCsrfToken()
+			.form({ mode: 'permissions', 'permissions[]': ['project.manage'] });
+
+		response.assertStatus(302);
+		response.assertFlashMessage('error', 'You cannot grant permissions you do not have');
+
+		await membership.refresh();
+
+		assert.equal(String(membership.roleId), String(viewerRole.id));
+	});
+
+	test('rejects a manager escalating their own membership above their ceiling', async ({ client, assert }) => {
+		const manager = await createManager();
+		const membership = await Membership.query().where('userId', manager.id).whereNull('projectId').firstOrFail();
+
+		await Acl.permission().create({ slug: 'project.manage', title: 'Manage projects' });
+
+		const response = await client
+			.put(`/admin/memberships/${membership.id}`)
+			.loginAs(manager)
+			.redirects(0)
+			.withCsrfToken()
+			.form({ mode: 'permissions', 'permissions[]': ['members.manage', 'project.manage'] });
+
+		response.assertStatus(302);
+		response.assertFlashMessage('error', 'You cannot grant permissions you do not have');
+
+		await membership.refresh();
+		await membership.load('permissions');
+
+		assert.sameMembers(
+			membership.permissions.map((permission) => permission.slug),
+			['members.manage'],
 		);
 	});
 

@@ -1,9 +1,9 @@
-import permissionResolver from '#memberships/services/permission_resolver';
-import Project from '#projects/models/project';
 import type { HttpContext } from '@adonisjs/core/http';
 import router from '@adonisjs/core/services/router';
 import type { NextFn } from '@adonisjs/core/types/http';
 
+import permissionResolver from '#memberships/services/permission_resolver';
+import Project from '#projects/models/project';
 import type User from '#users/models/user';
 
 export type AclScope = 'global' | 'project' | 'any';
@@ -36,7 +36,11 @@ export default class AclMiddleware {
 		}
 
 		if (scope === 'project') {
-			const project = await Project.findByOrFail('slug', context.params.slug);
+			const project = await Project.findBy('slug', context.params.slug);
+
+			if (!project) {
+				return false;
+			}
 
 			return permissionResolver.can(user, permission, project);
 		}

@@ -1,7 +1,7 @@
-import type Project from '#projects/models/project';
 import type { ModelQueryBuilderContract } from '@adonisjs/lucid/types/model';
 import { Acl } from '@holoyan/adonisjs-permissions';
 
+import type Project from '#projects/models/project';
 import type User from '#users/models/user';
 
 import Membership from '../models/membership.ts';
@@ -54,6 +54,25 @@ export class PermissionResolver {
 		const grants = await this.toGrants(await this.withGrantData(Membership.query().where('userId', user.id)));
 
 		return this.anyGrants(grants, permission);
+	}
+
+	async permissionSlugs(user: User, project?: Project | null): Promise<Set<string> | 'all'> {
+		const isAdmin = await this.isAdmin(user);
+
+		if (isAdmin) {
+			return 'all';
+		}
+
+		const grants = await this.grantsFor(user, project);
+		const slugs = new Set<string>();
+
+		for (const grant of grants) {
+			for (const slug of grant.permissions) {
+				slugs.add(slug);
+			}
+		}
+
+		return slugs;
 	}
 
 	async canForLanguage(user: User, permission: string, project: Project, languageCode: string) {

@@ -32,6 +32,49 @@ test.group('Session / login', (group) => {
 
 		response.assertHeader('location', '/projects');
 		response.assertSession('auth_web', user.id);
+		response.assertSession('authVersion', user.authVersion);
+	});
+
+	test('rejects a session carrying a stale auth version after a password reset', async ({ client }) => {
+		const user = await User.create({ email: 'test@example.com', password: 'secret123' });
+		const staleVersion = user.authVersion;
+
+		user.authVersion += 1;
+		await user.save();
+
+		const response = await client.get('/projects').loginAs(user).withSession({ authVersion: staleVersion });
+
+		response.assertRedirectsTo('/login');
+	});
+
+	test('throttles repeated failed login attempts for the same account', async ({ client }) => {
+		const user = await User.create({ email: 'throttle-login@example.com', password: 'secret123' });
+
+		for (let attempt = 0; attempt < 5; attempt += 1) {
+			const failedResponse = await client
+				.post('/login')
+				.redirects(0)
+				.withCsrfToken()
+				.form({ email: user.email, password: 'wrong-password' });
+
+			failedResponse.assertFlashMessage('error', 'Invalid email or password');
+		}
+
+		const blockedResponse = await client
+			.post('/login')
+			.redirects(0)
+			.withCsrfToken()
+			.form({ email: user.email, password: 'wrong-password' });
+
+		blockedResponse.assertFlashMessage('error', 'Too many attempts. Try again in 20 minute(s).');
+
+		const stillBlockedResponse = await client
+			.post('/login')
+			.redirects(0)
+			.withCsrfToken()
+			.form({ email: user.email, password: 'secret123' });
+
+		stillBlockedResponse.assertFlashMessage('error', 'Too many attempts. Try again in 20 minute(s).');
 	});
 
 	test('rejects invalid credentials', async ({ client }) => {

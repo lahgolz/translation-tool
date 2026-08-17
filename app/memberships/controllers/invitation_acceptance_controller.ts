@@ -1,9 +1,11 @@
 import { errors } from '@adonisjs/auth';
 import type { HttpContext } from '@adonisjs/core/http';
+import limiter from '@adonisjs/limiter/services/main';
 
 import User from '#users/models/user';
 
 import invitationService, { type InvitationFailure } from '../services/invitation_service.ts';
+import membershipService from '../services/membership_service.ts';
 import { loginForInvitationValidator, registerForInvitationValidator } from '../validators/memberships.ts';
 
 const FAILURE_MESSAGES: Record<InvitationFailure, string> = {
@@ -11,13 +13,19 @@ const FAILURE_MESSAGES: Record<InvitationFailure, string> = {
 	expired: 'This invitation link has expired.',
 	accepted: 'This invitation has already been used.',
 	wrong_account: 'This invitation was sent to a different email address.',
+	already_member: 'You already have access — this invitation is no longer needed.',
 };
 
 export default class InvitationAcceptanceController {
 	async show({ params, auth, inertia }: HttpContext) {
 		const invitation = await invitationService.findByToken(params.token);
 		const user = auth.user ?? null;
-		const failure = invitationService.statusOf(invitation, user);
+		let failure = invitationService.statusOf(invitation, user);
+		const hasAccess = user && invitation && (await membershipService.hasAccess(user, invitation.project ?? null));
+
+		if (!failure && hasAccess) {
+			failure = 'already_member';
+		}
 
 		if (failure || !invitation) {
 			return inertia.render('invitations/invalid', { message: FAILURE_MESSAGES[failure ?? 'not_found'] });
@@ -52,6 +60,8 @@ export default class InvitationAcceptanceController {
 
 			return response.redirect().back();
 		}
+
+		session.put('authVersion', acceptedAs.authVersion);
 
 		const result = await invitationService.accept(params.token, acceptedAs);
 
@@ -88,8 +98,13 @@ export default class InvitationAcceptanceController {
 	private async loginExisting(email: string, request: HttpContext['request']) {
 		const { password } = await request.validateUsing(loginForInvitationValidator);
 
+		const loginLimiter = limiter.use({ requests: 5, duration: '1 min', blockDuration: '20 mins' });
+		const key = `invitation_login_${request.ip()}_${email}`;
+
 		try {
-			return await User.verifyCredentials(email, password);
+			const [limitError, user] = await loginLimiter.penalize(key, async () => User.verifyCredentials(email, password));
+
+			return limitError ? null : user;
 		} catch (error) {
 			if (error instanceof errors.E_INVALID_CREDENTIALS) {
 				return null;

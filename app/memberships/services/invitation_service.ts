@@ -1,11 +1,11 @@
-import type Project from '#projects/models/project';
 import { urlFor } from '@adonisjs/core/services/url_builder';
-import db from '@adonisjs/lucid/services/db';
+import database from '@adonisjs/lucid/services/db';
 import type { QueryClientContract } from '@adonisjs/lucid/types/database';
 import mail from '@adonisjs/mail/services/main';
 import { DateTime } from 'luxon';
 import { randomBytes } from 'node:crypto';
 
+import type Project from '#projects/models/project';
 import env from '#start/env';
 import User from '#users/models/user';
 
@@ -16,7 +16,7 @@ import membershipService from './membership_service.ts';
 
 const INVITATION_TTL_DAYS = 7;
 
-export type InvitationFailure = 'not_found' | 'expired' | 'accepted' | 'wrong_account';
+export type InvitationFailure = 'not_found' | 'expired' | 'accepted' | 'wrong_account' | 'already_member';
 export type InvitationAcceptance =
 	| { success: true; invitation: Invitation; membership: Awaited<ReturnType<typeof membershipService.createOrUpdate>> }
 	| { success: false; failure: InvitationFailure };
@@ -35,7 +35,16 @@ export class InvitationService {
 	}
 
 	async create(input: { email: string; project: Project | null; grant: ResolvedGrant; invitedBy: User }) {
-		return db.transaction(async (transaction) => {
+		return database.transaction(async (transaction) => {
+			const siblingQuery = Invitation.query({ client: transaction })
+				.where('email', input.email)
+				.whereNull('acceptedAt');
+			const sibling = input.project
+				? siblingQuery.where('projectId', input.project.id)
+				: siblingQuery.whereNull('projectId');
+
+			await sibling.delete();
+
 			const invitation = await Invitation.create(
 				{
 					email: input.email,
@@ -66,7 +75,6 @@ export class InvitationService {
 
 	async sendEmail(invitation: Invitation) {
 		await invitation.load('project');
-
 		await mail.sendLater(new InvitationNotification(invitation, this.linkFor(invitation)));
 	}
 
@@ -103,12 +111,18 @@ export class InvitationService {
 	}
 
 	async accept(token: string, user: User): Promise<InvitationAcceptance> {
-		return db.transaction(async (transaction) => {
+		return database.transaction(async (transaction) => {
 			const invitation = await this.findByToken(token, transaction);
 			const failure = this.statusOf(invitation, user);
 
 			if (failure || !invitation) {
 				return { success: false, failure: failure ?? 'not_found' };
+			}
+
+			const hasAccess = await membershipService.hasAccess(user, invitation.project ?? null, transaction);
+
+			if (hasAccess) {
+				return { success: false, failure: 'already_member' };
 			}
 
 			const acceptedAt = DateTime.now();

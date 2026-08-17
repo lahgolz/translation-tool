@@ -7,7 +7,7 @@
       AdonisJS
     </title>
 
-    <script>
+    <script nonce="{{ cspNonce }}">
       (function () {
         const stored = localStorage.getItem('theme');
         const isDark = stored ? stored === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;

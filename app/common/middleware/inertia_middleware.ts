@@ -1,8 +1,8 @@
-import permissionResolver from '#memberships/services/permission_resolver';
 import type { HttpContext } from '@adonisjs/core/http';
 import type { NextFn } from '@adonisjs/core/types/http';
 import BaseInertiaMiddleware from '@adonisjs/inertia/inertia_middleware';
 
+import permissionResolver from '#memberships/services/permission_resolver';
 import type User from '#users/models/user';
 import UserTransformer from '#users/transformers/user_transformer';
 

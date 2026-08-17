@@ -1,5 +1,6 @@
-import Project from '#projects/models/project';
 import factory from '@adonisjs/lucid/factories';
+
+import Project from '#projects/models/project';
 
 export const ProjectFactory = factory
 	.define(Project, ({ faker }) => {

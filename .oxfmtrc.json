@@ -20,7 +20,9 @@
 			[
 				"alias-auth",
 				"alias-common",
+				"alias-memberships",
 				"alias-permissions",
+				"alias-projects",
 				"alias-users",
 				"alias-database",
 				"alias-generated",
@@ -36,7 +38,9 @@
 		"customGroups": [
 			{ "groupName": "alias-auth", "elementNamePattern": ["#auth/**"] },
 			{ "groupName": "alias-common", "elementNamePattern": ["#common/**"] },
+			{ "groupName": "alias-memberships", "elementNamePattern": ["#memberships/**"] },
 			{ "groupName": "alias-permissions", "elementNamePattern": ["#permissions/**"] },
+			{ "groupName": "alias-projects", "elementNamePattern": ["#projects/**"] },
 			{ "groupName": "alias-users", "elementNamePattern": ["#users/**"] },
 			{ "groupName": "alias-database", "elementNamePattern": ["#database/**"] },
 			{ "groupName": "alias-generated", "elementNamePattern": ["#generated/**"] },

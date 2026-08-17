@@ -9,9 +9,21 @@ import type { NextFn } from '@adonisjs/core/types/http';
  */
 export default class SilentAuthMiddleware {
 	async handle(context: HttpContext, next: NextFn) {
-		const { auth } = context;
+		const { auth, session } = context;
 
 		await auth.check();
+
+		const user = auth.user;
+
+		if (user) {
+			const sessionVersion = session.get('authVersion');
+
+			if (!sessionVersion) {
+				session.put('authVersion', user.authVersion);
+			} else if (sessionVersion !== user.authVersion) {
+				await auth.use('web').logout();
+			}
+		}
 
 		return next();
 	}

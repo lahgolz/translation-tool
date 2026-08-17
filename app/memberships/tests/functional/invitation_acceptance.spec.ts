@@ -1,12 +1,13 @@
-import Invitation from '#memberships/models/invitation';
-import Membership from '#memberships/models/membership';
-import invitationService from '#memberships/services/invitation_service';
 import testUtils from '@adonisjs/core/services/test_utils';
 import { Acl } from '@holoyan/adonisjs-permissions';
 import { test } from '@japa/runner';
 import { DateTime } from 'luxon';
 
 import { ProjectFactory } from '#database/factories/project_factory';
+import Invitation from '#memberships/models/invitation';
+import Membership from '#memberships/models/membership';
+import invitationService from '#memberships/services/invitation_service';
+import membershipService from '#memberships/services/membership_service';
 import User from '#users/models/user';
 
 async function createViewerRole() {
@@ -210,6 +211,67 @@ test.group('Invitation acceptance', (group) => {
 
 		const memberships = await Membership.query().where('userId', user.id).whereNull('projectId');
 		assert.lengthOf(memberships, 1);
+	});
+
+	test('rejects accepting a stale sibling invitation once the recipient already has access', async ({ assert }) => {
+		const viewerRole = await createViewerRole();
+		const developerRole = await Acl.role().create({ slug: 'developer', title: 'Developer' });
+		const user = await User.create({ email: 'stale-sibling@example.com', password: 'secret123' });
+		const inviter = await User.create({ email: 'inviter-stale@example.com', password: 'secret123' });
+
+		const lowInvitation = await Invitation.create({
+			email: user.email,
+			roleId: Number(viewerRole.id),
+			token: 'low-token',
+			expiresAt: DateTime.now().plus({ days: 1 }),
+			invitedByUserId: inviter.id,
+		});
+		const highInvitation = await Invitation.create({
+			email: user.email,
+			roleId: Number(developerRole.id),
+			token: 'high-token',
+			expiresAt: DateTime.now().plus({ days: 1 }),
+			invitedByUserId: inviter.id,
+		});
+
+		const firstResult = await invitationService.accept(lowInvitation.token, user);
+		assert.isTrue(firstResult.success);
+
+		const secondResult = await invitationService.accept(highInvitation.token, user);
+		assert.isFalse(secondResult.success);
+		assert.equal(!secondResult.success && secondResult.failure, 'already_member');
+
+		const membership = await Membership.query().where('userId', user.id).whereNull('projectId').firstOrFail();
+		assert.equal(String(membership.roleId), String(viewerRole.id));
+	});
+
+	test('revokes a pending invitation when its membership is removed, blocking stale-invite restoration', async ({
+		assert,
+	}) => {
+		const viewerRole = await createViewerRole();
+		const user = await User.create({ email: 'revoked-then-invited@example.com', password: 'secret123' });
+		const inviter = await User.create({ email: 'inviter-revoke@example.com', password: 'secret123' });
+
+		const membership = await membershipService.create(user, null, {
+			roleId: Number(viewerRole.id),
+			permissionIds: [],
+			languages: [],
+		});
+		const staleInvitation = await Invitation.create({
+			email: user.email,
+			roleId: Number(viewerRole.id),
+			token: 'stale-after-removal',
+			expiresAt: DateTime.now().plus({ days: 1 }),
+			invitedByUserId: inviter.id,
+		});
+
+		await membershipService.remove(membership);
+
+		assert.isNull(await Invitation.find(staleInvitation.id));
+
+		const result = await invitationService.accept(staleInvitation.token, user);
+		assert.isFalse(result.success);
+		assert.equal(!result.success && result.failure, 'not_found');
 	});
 
 	test('rejects accepting an already used invitation link a second time', async ({ client }) => {
