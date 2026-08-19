@@ -51,12 +51,6 @@ jobs:
       - name: ${{ format('Install playwright {0} browser', matrix.test-mode) }}
         run: pnpm exec playwright install --with-deps ${{ matrix.test-mode }}
 
-      - name: Run migrations
-        run: pnpm ace migration:run
-
-      - name: Seed database
-        run: pnpm ace db:seed
-
       - name: Run tests
         run: pnpm test:${{ matrix.test-mode }}
 
