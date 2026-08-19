@@ -1,0 +1,440 @@
+import database from '@adonisjs/lucid/services/db';
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database';
+import { DateTime } from 'luxon';
+
+import Project from '#projects/models/project';
+import User from '#users/models/user';
+
+import KeyMetadata from '../models/key_metadata.ts';
+import SourceItem from '../models/source_item.ts';
+import Translation from '../models/translation.ts';
+import TranslationVersion from '../models/translation_version.ts';
+import { REVIEWED_TRANSLATION_STATES } from '../types.ts';
+import domainEventService from './domain_event_service.ts';
+
+export interface CreateKeyInput {
+	keyName: string;
+	namespace?: string;
+	sourceText: string;
+	description?: string | null;
+	tags?: string[];
+	context?: string | null;
+}
+
+export interface UpdateKeyMetadataInput {
+	description?: string | null;
+	namespace?: string;
+	tags?: string[];
+}
+
+export class SourceItemService {
+	async createKey(
+		project: Project,
+		data: CreateKeyInput,
+		actor: User,
+		transaction?: TransactionClientContract,
+	): Promise<SourceItem> {
+		if (!transaction) {
+			return database.transaction(async (trx) => this.createKey(project, data, actor, trx));
+		}
+
+		const lockedProject = await this.lockProject(project.id, transaction);
+
+		const namespace = data.namespace ?? '';
+		const duplicate = await this.findKeyMetadata(project.id, namespace, data.keyName, transaction);
+
+		if (duplicate) {
+			throw this.duplicateKeyError(data.keyName, namespace);
+		}
+
+		const sourceItem = await SourceItem.create(
+			{
+				projectId: project.id,
+				type: 'key',
+				lifecycleState: 'active',
+				context: data.context ?? null,
+				createdBy: actor.id,
+			},
+			{ client: transaction },
+		);
+
+		await KeyMetadata.create(
+			{
+				sourceItemId: sourceItem.id,
+				projectId: project.id,
+				keyName: data.keyName,
+				namespace,
+				description: data.description ?? null,
+				tags: data.tags ?? [],
+			},
+			{ client: transaction },
+		);
+
+		const sourceTranslation = await Translation.create(
+			{
+				sourceItemId: sourceItem.id,
+				languageCode: lockedProject.defaultLanguage,
+				text: data.sourceText,
+				state: 'translated',
+				versionNumber: 1,
+				lastSourceVersionSeen: 1,
+			},
+			{ client: transaction },
+		);
+
+		await TranslationVersion.create(
+			{
+				translationId: sourceTranslation.id,
+				versionNumber: 1,
+				textBefore: null,
+				textAfter: data.sourceText,
+				stateBefore: null,
+				stateAfter: 'translated',
+				changedBy: actor.id,
+				changeSource: 'manual_edit',
+				reason: 'Key created',
+			},
+			{ client: transaction },
+		);
+
+		await domainEventService.record(
+			{
+				projectId: project.id,
+				actorId: actor.id,
+				eventType: 'source_item.created',
+				entityType: 'source_item',
+				entityId: sourceItem.id,
+				summary: `Key "${data.keyName}" created`,
+				metadata: { keyName: data.keyName, namespace },
+			},
+			transaction,
+		);
+
+		return sourceItem;
+	}
+
+	async renameKey(
+		sourceItem: SourceItem,
+		newKeyName: string,
+		actor: User,
+		transaction?: TransactionClientContract,
+	): Promise<KeyMetadata> {
+		if (!transaction) {
+			return database.transaction(async (trx) => this.renameKey(sourceItem, newKeyName, actor, trx));
+		}
+
+		await this.lockProject(sourceItem.projectId, transaction);
+
+		const keyMetadata = await KeyMetadata.query({ client: transaction })
+			.where('sourceItemId', sourceItem.id)
+			.firstOrFail();
+
+		if (newKeyName === keyMetadata.keyName) {
+			return keyMetadata;
+		}
+
+		const duplicate = await this.findKeyMetadata(keyMetadata.projectId, keyMetadata.namespace, newKeyName, transaction);
+
+		if (duplicate) {
+			throw this.duplicateKeyError(newKeyName, keyMetadata.namespace);
+		}
+
+		const previousKeyName = keyMetadata.keyName;
+		keyMetadata.keyName = newKeyName;
+
+		await keyMetadata.useTransaction(transaction).save();
+
+		await domainEventService.record(
+			{
+				projectId: keyMetadata.projectId,
+				actorId: actor.id,
+				eventType: 'key.renamed',
+				entityType: 'source_item',
+				entityId: sourceItem.id,
+				summary: `Key renamed from "${previousKeyName}" to "${newKeyName}"`,
+				metadata: { previousKeyName, newKeyName },
+			},
+			transaction,
+		);
+
+		return keyMetadata;
+	}
+
+	async updateSourceText(
+		project: Project,
+		sourceItem: SourceItem,
+		newText: string,
+		actor: User,
+		options: { minorChange: boolean },
+		transaction?: TransactionClientContract,
+	): Promise<Translation> {
+		if (!transaction) {
+			return database.transaction(async (trx) =>
+				this.updateSourceText(project, sourceItem, newText, actor, options, trx),
+			);
+		}
+
+		const lockedProject = await this.lockProject(project.id, transaction);
+		const sourceTranslation = await Translation.query({ client: transaction })
+			.where('sourceItemId', sourceItem.id)
+			.andWhere('languageCode', lockedProject.defaultLanguage)
+			.forUpdate()
+			.firstOrFail();
+
+		const previousText = sourceTranslation.text;
+		const stateBefore = sourceTranslation.state;
+		const nextVersionNumber = sourceTranslation.versionNumber + 1;
+
+		sourceTranslation.text = newText;
+		sourceTranslation.state = 'translated';
+		sourceTranslation.versionNumber = nextVersionNumber;
+
+		await sourceTranslation.useTransaction(transaction).save();
+
+		await TranslationVersion.create(
+			{
+				translationId: sourceTranslation.id,
+				versionNumber: nextVersionNumber,
+				textBefore: previousText,
+				textAfter: newText,
+				stateBefore,
+				stateAfter: 'translated',
+				changedBy: actor.id,
+				changeSource: 'manual_edit',
+				reason: options.minorChange ? 'Minor source text edit' : 'Source text updated',
+			},
+			{ client: transaction },
+		);
+
+		await domainEventService.record(
+			{
+				projectId: lockedProject.id,
+				actorId: actor.id,
+				eventType: 'source_item.updated',
+				entityType: 'source_item',
+				entityId: sourceItem.id,
+				summary: `Source text updated${options.minorChange ? ' (minor change)' : ''}`,
+				metadata: { previousText, newText, minorChange: options.minorChange },
+			},
+			transaction,
+		);
+
+		if (!options.minorChange) {
+			await this.flagReviewedTranslations(sourceItem, lockedProject.defaultLanguage, actor, transaction);
+		}
+
+		return sourceTranslation;
+	}
+
+	async updateMetadata(
+		sourceItem: SourceItem,
+		data: UpdateKeyMetadataInput,
+		actor: User,
+		transaction?: TransactionClientContract,
+	): Promise<KeyMetadata> {
+		if (!transaction) {
+			return database.transaction(async (trx) => this.updateMetadata(sourceItem, data, actor, trx));
+		}
+
+		if (data.namespace) {
+			await this.lockProject(sourceItem.projectId, transaction);
+		}
+
+		const keyMetadata = await KeyMetadata.query({ client: transaction })
+			.where('sourceItemId', sourceItem.id)
+			.forUpdate()
+			.firstOrFail();
+
+		if (data.namespace && data.namespace !== keyMetadata.namespace) {
+			const duplicate = await this.findKeyMetadata(
+				keyMetadata.projectId,
+				data.namespace,
+				keyMetadata.keyName,
+				transaction,
+			);
+
+			if (duplicate) {
+				throw this.duplicateKeyError(keyMetadata.keyName, data.namespace);
+			}
+
+			keyMetadata.namespace = data.namespace;
+		}
+
+		if (data.description) {
+			keyMetadata.description = data.description;
+		}
+
+		if (data.tags) {
+			keyMetadata.tags = data.tags;
+		}
+
+		await keyMetadata.useTransaction(transaction).save();
+
+		await domainEventService.record(
+			{
+				projectId: keyMetadata.projectId,
+				actorId: actor.id,
+				eventType: 'source_item.updated',
+				entityType: 'source_item',
+				entityId: sourceItem.id,
+				summary: 'Key metadata updated',
+				metadata: { ...data },
+			},
+			transaction,
+		);
+
+		return keyMetadata;
+	}
+
+	async archiveKey(
+		sourceItem: SourceItem,
+		reason: string,
+		actor: User,
+		transaction?: TransactionClientContract,
+	): Promise<SourceItem> {
+		if (!transaction) {
+			return database.transaction(async (trx) => this.archiveKey(sourceItem, reason, actor, trx));
+		}
+
+		const item = await SourceItem.query({ client: transaction }).where('id', sourceItem.id).forUpdate().firstOrFail();
+		item.lifecycleState = 'archived';
+
+		await item.useTransaction(transaction).save();
+
+		const keyMetadata = await KeyMetadata.query({ client: transaction }).where('sourceItemId', item.id).firstOrFail();
+		keyMetadata.archivedAt = DateTime.now();
+		keyMetadata.archivedBy = actor.id;
+		keyMetadata.archiveReason = reason;
+
+		await keyMetadata.useTransaction(transaction).save();
+
+		await domainEventService.record(
+			{
+				projectId: item.projectId,
+				actorId: actor.id,
+				eventType: 'source_item.archived',
+				entityType: 'source_item',
+				entityId: item.id,
+				summary: `Key "${keyMetadata.keyName}" archived`,
+				metadata: { reason },
+			},
+			transaction,
+		);
+
+		return item;
+	}
+
+	async trashKey(sourceItem: SourceItem, actor: User, transaction?: TransactionClientContract): Promise<SourceItem> {
+		if (!transaction) {
+			return database.transaction(async (trx) => this.trashKey(sourceItem, actor, trx));
+		}
+
+		const item = await SourceItem.query({ client: transaction }).where('id', sourceItem.id).forUpdate().firstOrFail();
+		item.lifecycleState = 'trashed';
+
+		await item.useTransaction(transaction).save();
+
+		await domainEventService.record(
+			{
+				projectId: item.projectId,
+				actorId: actor.id,
+				eventType: 'source_item.trashed',
+				entityType: 'source_item',
+				entityId: item.id,
+				summary: 'Key moved to trash',
+				metadata: {},
+			},
+			transaction,
+		);
+
+		return item;
+	}
+
+	async restore(sourceItem: SourceItem, actor: User, transaction?: TransactionClientContract): Promise<SourceItem> {
+		if (!transaction) {
+			return database.transaction(async (trx) => this.restore(sourceItem, actor, trx));
+		}
+
+		const item = await SourceItem.query({ client: transaction }).where('id', sourceItem.id).forUpdate().firstOrFail();
+		const restoredFrom = item.lifecycleState;
+
+		item.lifecycleState = 'active';
+
+		await item.useTransaction(transaction).save();
+
+		await domainEventService.record(
+			{
+				projectId: item.projectId,
+				actorId: actor.id,
+				eventType: 'source_item.restored',
+				entityType: 'source_item',
+				entityId: item.id,
+				summary: `Key restored from ${restoredFrom}`,
+				metadata: { restoredFrom },
+			},
+			transaction,
+		);
+
+		return item;
+	}
+
+	private duplicateKeyError(keyName: string, namespace: string) {
+		return new Error(`Key "${keyName}" already exists in namespace "${namespace || '(none)'}" for this project.`);
+	}
+
+	private async flagReviewedTranslations(
+		sourceItem: SourceItem,
+		excludeLanguageCode: string,
+		actor: User,
+		transaction: TransactionClientContract,
+	) {
+		const affected = await Translation.query({ client: transaction })
+			.where('sourceItemId', sourceItem.id)
+			.andWhereNot('languageCode', excludeLanguageCode)
+			.whereIn('state', REVIEWED_TRANSLATION_STATES);
+
+		for (const translation of affected) {
+			const stateBefore = translation.state;
+			const nextVersionNumber = translation.versionNumber + 1;
+
+			translation.state = 'outdated';
+			translation.versionNumber = nextVersionNumber;
+
+			await translation.useTransaction(transaction).save();
+
+			await TranslationVersion.create(
+				{
+					translationId: translation.id,
+					versionNumber: nextVersionNumber,
+					textBefore: translation.text,
+					textAfter: translation.text,
+					stateBefore,
+					stateAfter: 'outdated',
+					changedBy: actor.id,
+					changeSource: 'source_change',
+					reason: 'Source text changed',
+				},
+				{ client: transaction },
+			);
+		}
+	}
+
+	private async findKeyMetadata(
+		projectId: number,
+		namespace: string,
+		keyName: string,
+		transaction: TransactionClientContract,
+	) {
+		return KeyMetadata.query({ client: transaction })
+			.where('projectId', projectId)
+			.andWhere('namespace', namespace)
+			.andWhere('keyName', keyName)
+			.first();
+	}
+
+	private async lockProject(projectId: number, transaction: TransactionClientContract) {
+		return Project.query({ client: transaction }).where('id', projectId).forUpdate().firstOrFail();
+	}
+}
+
+export default new SourceItemService();

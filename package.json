@@ -10,6 +10,7 @@
 		"#memberships/*": "./app/memberships/*.js",
 		"#permissions/*": "./app/permissions/*.js",
 		"#projects/*": "./app/projects/*.js",
+		"#source_items/*": "./app/source_items/*.js",
 		"#users/*": "./app/users/*.js",
 		"#database/*": "./database/*.js",
 		"#generated/*": "./.adonisjs/server/*.js",

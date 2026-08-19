@@ -1,0 +1,335 @@
+import DomainEvent from '#source_items/models/domain_event';
+import KeyMetadata from '#source_items/models/key_metadata';
+import SourceItem from '#source_items/models/source_item';
+import Translation from '#source_items/models/translation';
+import TranslationVersion from '#source_items/models/translation_version';
+import sourceItemService from '#source_items/services/source_item_service';
+import testUtils from '@adonisjs/core/services/test_utils';
+import { test } from '@japa/runner';
+
+import { ProjectFactory } from '#database/factories/project_factory';
+import { TranslationFactory } from '#database/factories/translation_factory';
+import { UserFactory } from '#database/factories/user_factory';
+import projectService from '#projects/services/project_service';
+
+test.group('SourceItemService', (group) => {
+	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
+
+	test('creates exactly one source item, one key metadata row, and a source translation', async ({ assert }) => {
+		const project = await ProjectFactory.create();
+		const actor = await UserFactory.create();
+
+		const sourceItem = await sourceItemService.createKey(
+			project,
+			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			actor,
+		);
+
+		assert.equal(sourceItem.type, 'key');
+		assert.equal(sourceItem.lifecycleState, 'active');
+		assert.equal(sourceItem.projectId, project.id);
+
+		const keyMetadataRows = await KeyMetadata.query().where('sourceItemId', sourceItem.id);
+		assert.lengthOf(keyMetadataRows, 1);
+		assert.equal(keyMetadataRows[0]?.keyName, 'auth.title');
+
+		const sourceItemRows = await SourceItem.query().where('id', sourceItem.id);
+		assert.lengthOf(sourceItemRows, 1);
+
+		const sourceTranslation = await Translation.query()
+			.where('sourceItemId', sourceItem.id)
+			.andWhere('languageCode', project.defaultLanguage)
+			.firstOrFail();
+		assert.equal(sourceTranslation.text, 'Sign in');
+		assert.equal(sourceTranslation.state, 'translated');
+	});
+
+	test('rejects a duplicate key name within the same project and namespace', async ({ assert }) => {
+		const project = await ProjectFactory.create();
+		const actor = await UserFactory.create();
+
+		await sourceItemService.createKey(project, { keyName: 'auth.title', sourceText: 'Sign in' }, actor);
+
+		await assert.rejects(async () =>
+			sourceItemService.createKey(project, { keyName: 'auth.title', sourceText: 'Sign in again' }, actor),
+		);
+	});
+
+	test('allows the same key name in a different namespace', async ({ assert }) => {
+		const project = await ProjectFactory.create();
+		const actor = await UserFactory.create();
+
+		await sourceItemService.createKey(project, { keyName: 'title', namespace: 'auth', sourceText: 'Sign in' }, actor);
+
+		const second = await sourceItemService.createKey(
+			project,
+			{ keyName: 'title', namespace: 'checkout', sourceText: 'Buy now' },
+			actor,
+		);
+
+		assert.exists(second.id);
+	});
+
+	test('renaming a key does not create a new source item and preserves attached translations', async ({ assert }) => {
+		const project = await ProjectFactory.create();
+		const actor = await UserFactory.create();
+
+		const sourceItem = await sourceItemService.createKey(
+			project,
+			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			actor,
+		);
+		const translation = await TranslationFactory.merge({ sourceItemId: sourceItem.id, languageCode: 'fr' }).create();
+
+		const keyMetadata = await sourceItemService.renameKey(sourceItem, 'auth.heading', actor);
+
+		assert.equal(keyMetadata.sourceItemId, sourceItem.id);
+		assert.equal(keyMetadata.keyName, 'auth.heading');
+
+		await translation.refresh();
+
+		assert.equal(translation.sourceItemId, sourceItem.id);
+
+		const sourceItemRows = await SourceItem.query().where('projectId', project.id);
+		assert.lengthOf(sourceItemRows, 1);
+	});
+
+	test('rejects renaming into a name that already exists in the same namespace', async ({ assert }) => {
+		const project = await ProjectFactory.create();
+		const actor = await UserFactory.create();
+
+		await sourceItemService.createKey(project, { keyName: 'auth.title', sourceText: 'Sign in' }, actor);
+		const second = await sourceItemService.createKey(
+			project,
+			{ keyName: 'auth.subtitle', sourceText: 'Welcome back' },
+			actor,
+		);
+
+		await assert.rejects(async () => sourceItemService.renameKey(second, 'auth.title', actor));
+	});
+
+	test('non-minor source text change flags reviewed and approved translations, leaves others alone', async ({
+		assert,
+	}) => {
+		const project = await ProjectFactory.create();
+		const actor = await UserFactory.create();
+
+		const sourceItem = await sourceItemService.createKey(
+			project,
+			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			actor,
+		);
+		const reviewed = await TranslationFactory.merge({
+			sourceItemId: sourceItem.id,
+			languageCode: 'fr',
+			state: 'reviewed',
+		}).create();
+		const approved = await TranslationFactory.merge({
+			sourceItemId: sourceItem.id,
+			languageCode: 'de',
+			state: 'approved',
+		}).create();
+		const untranslated = await TranslationFactory.merge({
+			sourceItemId: sourceItem.id,
+			languageCode: 'es',
+			state: 'untranslated',
+		}).create();
+
+		await sourceItemService.updateSourceText(project, sourceItem, 'Log in', actor, { minorChange: false });
+
+		await reviewed.refresh();
+		await approved.refresh();
+		await untranslated.refresh();
+
+		assert.equal(reviewed.state, 'outdated');
+		assert.equal(approved.state, 'outdated');
+		assert.equal(untranslated.state, 'untranslated');
+
+		const version = await TranslationVersion.query().where('translationId', reviewed.id).firstOrFail();
+		assert.equal(version.stateBefore, 'reviewed');
+		assert.equal(version.stateAfter, 'outdated');
+		assert.equal(version.changeSource, 'source_change');
+
+		const untouchedVersions = await TranslationVersion.query().where('translationId', untranslated.id);
+		assert.lengthOf(untouchedVersions, 0);
+
+		const sourceTranslation = await Translation.query()
+			.where('sourceItemId', sourceItem.id)
+			.andWhere('languageCode', project.defaultLanguage)
+			.firstOrFail();
+		assert.equal(sourceTranslation.text, 'Log in');
+		assert.equal(sourceTranslation.state, 'translated');
+	});
+
+	test('minor source text change does not touch translations', async ({ assert }) => {
+		const project = await ProjectFactory.create();
+		const actor = await UserFactory.create();
+
+		const sourceItem = await sourceItemService.createKey(
+			project,
+			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			actor,
+		);
+		const reviewed = await TranslationFactory.merge({
+			sourceItemId: sourceItem.id,
+			languageCode: 'fr',
+			state: 'reviewed',
+		}).create();
+
+		await sourceItemService.updateSourceText(project, sourceItem, 'Sign in.', actor, { minorChange: true });
+
+		await reviewed.refresh();
+
+		assert.equal(reviewed.state, 'reviewed');
+
+		const versions = await TranslationVersion.query().where('translationId', reviewed.id);
+		assert.lengthOf(versions, 0);
+	});
+
+	test('updating the source text never flags the source language translation itself', async ({ assert }) => {
+		const project = await ProjectFactory.create();
+		const actor = await UserFactory.create();
+
+		const sourceItem = await sourceItemService.createKey(
+			project,
+			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			actor,
+		);
+		const sourceTranslation = await Translation.query()
+			.where('sourceItemId', sourceItem.id)
+			.andWhere('languageCode', project.defaultLanguage)
+			.firstOrFail();
+
+		sourceTranslation.state = 'approved';
+		await sourceTranslation.save();
+
+		await sourceItemService.updateSourceText(project, sourceItem, 'Log in', actor, { minorChange: false });
+
+		await sourceTranslation.refresh();
+		assert.equal(sourceTranslation.state, 'translated');
+	});
+
+	test('changing the project default language derives a new source with no data mutation', async ({ assert }) => {
+		const project = await ProjectFactory.create();
+		const actor = await UserFactory.create();
+		await project.related('languages').create({ languageCode: 'fr' });
+
+		const sourceItem = await sourceItemService.createKey(
+			project,
+			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			actor,
+		);
+
+		// No existing "fr" translation yet — swapping the default just leaves the item untranslated in it.
+		await projectService.setDefaultLanguage(project, 'fr');
+
+		const frTranslation = await Translation.query()
+			.where('sourceItemId', sourceItem.id)
+			.andWhere('languageCode', 'fr')
+			.first();
+		assert.isNull(frTranslation);
+
+		const enTranslation = await Translation.query()
+			.where('sourceItemId', sourceItem.id)
+			.andWhere('languageCode', 'en')
+			.firstOrFail();
+		assert.equal(enTranslation.text, 'Sign in');
+	});
+
+	test('changing the project default language to an already-translated language makes it the source', async ({
+		assert,
+	}) => {
+		const project = await ProjectFactory.create();
+		const actor = await UserFactory.create();
+		await project.related('languages').create({ languageCode: 'fr' });
+
+		const sourceItem = await sourceItemService.createKey(
+			project,
+			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			actor,
+		);
+		await TranslationFactory.merge({
+			sourceItemId: sourceItem.id,
+			languageCode: 'fr',
+			text: 'Se connecter',
+			state: 'reviewed',
+		}).create();
+
+		await projectService.setDefaultLanguage(project, 'fr');
+		await project.refresh();
+
+		const source = await Translation.query()
+			.where('sourceItemId', sourceItem.id)
+			.andWhere('languageCode', project.defaultLanguage)
+			.firstOrFail();
+		assert.equal(source.languageCode, 'fr');
+		assert.equal(source.text, 'Se connecter');
+	});
+
+	test('archiving and restoring a key toggles its lifecycle state', async ({ assert }) => {
+		const project = await ProjectFactory.create();
+		const actor = await UserFactory.create();
+
+		const sourceItem = await sourceItemService.createKey(
+			project,
+			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			actor,
+		);
+
+		const archived = await sourceItemService.archiveKey(sourceItem, 'No longer used', actor);
+		assert.equal(archived.lifecycleState, 'archived');
+
+		const keyMetadata = await KeyMetadata.query().where('sourceItemId', sourceItem.id).firstOrFail();
+		assert.equal(keyMetadata.archiveReason, 'No longer used');
+		assert.exists(keyMetadata.archivedAt);
+		assert.equal(keyMetadata.archivedBy, actor.id);
+
+		const restored = await sourceItemService.restore(archived, actor);
+		assert.equal(restored.lifecycleState, 'active');
+	});
+
+	test('trashing and restoring a key toggles its lifecycle state', async ({ assert }) => {
+		const project = await ProjectFactory.create();
+		const actor = await UserFactory.create();
+
+		const sourceItem = await sourceItemService.createKey(
+			project,
+			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			actor,
+		);
+
+		const trashed = await sourceItemService.trashKey(sourceItem, actor);
+		assert.equal(trashed.lifecycleState, 'trashed');
+
+		const restored = await sourceItemService.restore(trashed, actor);
+		assert.equal(restored.lifecycleState, 'active');
+	});
+
+	test('records domain events for create, rename, update, archive, and restore', async ({ assert }) => {
+		const project = await ProjectFactory.create();
+		const actor = await UserFactory.create();
+
+		const sourceItem = await sourceItemService.createKey(
+			project,
+			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			actor,
+		);
+		await sourceItemService.renameKey(sourceItem, 'auth.heading', actor);
+		await sourceItemService.updateMetadata(sourceItem, { description: 'Login screen title' }, actor);
+
+		const archived = await sourceItemService.archiveKey(sourceItem, 'Cleanup', actor);
+
+		await sourceItemService.restore(archived, actor);
+
+		const events = await DomainEvent.query().where('entityId', sourceItem.id).orderBy('id', 'asc');
+		const eventTypes = events.map((event) => event.eventType);
+
+		assert.deepEqual(eventTypes, [
+			'source_item.created',
+			'key.renamed',
+			'source_item.updated',
+			'source_item.archived',
+			'source_item.restored',
+		]);
+	});
+});

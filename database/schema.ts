@@ -7,6 +7,39 @@
 import { BaseModel, column } from '@adonisjs/lucid/orm';
 import { DateTime } from 'luxon';
 
+export class DomainEventSchema extends BaseModel {
+	static $columns = [
+		'actorId',
+		'createdAt',
+		'entityId',
+		'entityType',
+		'eventType',
+		'id',
+		'metadata',
+		'projectId',
+		'summary',
+	] as const;
+	$columns = DomainEventSchema.$columns;
+	@column()
+	declare actorId: number | null;
+	@column.dateTime({ autoCreate: true })
+	declare createdAt: DateTime;
+	@column()
+	declare entityId: number;
+	@column()
+	declare entityType: string;
+	@column()
+	declare eventType: string;
+	@column({ isPrimary: true })
+	declare id: number;
+	@column()
+	declare metadata: any;
+	@column()
+	declare projectId: number | null;
+	@column()
+	declare summary: string;
+}
+
 export class InvitationLanguageSchema extends BaseModel {
 	static $columns = ['createdAt', 'id', 'invitationId', 'languageCode', 'updatedAt'] as const;
 	$columns = InvitationLanguageSchema.$columns;
@@ -73,6 +106,54 @@ export class InvitationSchema extends BaseModel {
 	declare updatedAt: DateTime | null;
 }
 
+export class KeyMetadatumSchema extends BaseModel {
+	static $columns = [
+		'archiveReason',
+		'archivedAt',
+		'archivedBy',
+		'createdAt',
+		'description',
+		'id',
+		'keyName',
+		'lastExportedAt',
+		'namespace',
+		'projectId',
+		'sourceItemId',
+		'supersededBySourceItemId',
+		'tags',
+		'updatedAt',
+	] as const;
+	$columns = KeyMetadatumSchema.$columns;
+	@column()
+	declare archiveReason: string | null;
+	@column.dateTime()
+	declare archivedAt: DateTime | null;
+	@column()
+	declare archivedBy: number | null;
+	@column.dateTime({ autoCreate: true })
+	declare createdAt: DateTime;
+	@column()
+	declare description: string | null;
+	@column({ isPrimary: true })
+	declare id: number;
+	@column()
+	declare keyName: string;
+	@column.dateTime()
+	declare lastExportedAt: DateTime | null;
+	@column()
+	declare namespace: string;
+	@column()
+	declare projectId: number;
+	@column()
+	declare sourceItemId: number;
+	@column()
+	declare supersededBySourceItemId: number | null;
+	@column()
+	declare tags: any;
+	@column.dateTime({ autoCreate: true, autoUpdate: true })
+	declare updatedAt: DateTime | null;
+}
+
 export class MembershipLanguageSchema extends BaseModel {
 	static $columns = ['createdAt', 'id', 'languageCode', 'membershipId', 'updatedAt'] as const;
 	$columns = MembershipLanguageSchema.$columns;
@@ -126,7 +207,7 @@ export class ModelPermissionSchema extends BaseModel {
 	@column.dateTime({ autoCreate: true })
 	declare createdAt: DateTime | null;
 	@column({ isPrimary: true })
-	declare id: bigint | number;
+	declare id: number;
 	@column()
 	declare modelId: bigint | number | null;
 	@column()
@@ -143,7 +224,7 @@ export class ModelRoleSchema extends BaseModel {
 	@column.dateTime({ autoCreate: true })
 	declare createdAt: DateTime | null;
 	@column({ isPrimary: true })
-	declare id: bigint | number;
+	declare id: number;
 	@column()
 	declare modelId: bigint | number | null;
 	@column()
@@ -176,7 +257,7 @@ export class PermissionSchema extends BaseModel {
 	@column()
 	declare entityType: string | null;
 	@column({ isPrimary: true })
-	declare id: bigint | number;
+	declare id: number;
 	@column()
 	declare scope: string | null;
 	@column()
@@ -258,7 +339,7 @@ export class RoleSchema extends BaseModel {
 	@column()
 	declare entityType: string | null;
 	@column({ isPrimary: true })
-	declare id: bigint | number;
+	declare id: number;
 	@column()
 	declare isSystem: boolean;
 	@column()
@@ -267,6 +348,36 @@ export class RoleSchema extends BaseModel {
 	declare slug: string | null;
 	@column()
 	declare title: string | null;
+	@column.dateTime({ autoCreate: true, autoUpdate: true })
+	declare updatedAt: DateTime | null;
+}
+
+export class SourceItemSchema extends BaseModel {
+	static $columns = [
+		'context',
+		'createdAt',
+		'createdBy',
+		'id',
+		'lifecycleState',
+		'projectId',
+		'type',
+		'updatedAt',
+	] as const;
+	$columns = SourceItemSchema.$columns;
+	@column()
+	declare context: string | null;
+	@column.dateTime({ autoCreate: true })
+	declare createdAt: DateTime;
+	@column()
+	declare createdBy: number;
+	@column({ isPrimary: true })
+	declare id: number;
+	@column()
+	declare lifecycleState: string;
+	@column()
+	declare projectId: number;
+	@column()
+	declare type: string;
 	@column.dateTime({ autoCreate: true, autoUpdate: true })
 	declare updatedAt: DateTime | null;
 }
@@ -286,6 +397,93 @@ export class TokenSchema extends BaseModel {
 	declare type: string;
 	@column()
 	declare userId: number;
+}
+
+export class TranslationVersionSchema extends BaseModel {
+	static $columns = [
+		'changeSource',
+		'changedBy',
+		'createdAt',
+		'id',
+		'reason',
+		'stateAfter',
+		'stateBefore',
+		'textAfter',
+		'textBefore',
+		'translationId',
+		'versionNumber',
+	] as const;
+	$columns = TranslationVersionSchema.$columns;
+	@column()
+	declare changeSource: string;
+	@column()
+	declare changedBy: number | null;
+	@column.dateTime({ autoCreate: true })
+	declare createdAt: DateTime;
+	@column({ isPrimary: true })
+	declare id: number;
+	@column()
+	declare reason: string | null;
+	@column()
+	declare stateAfter: string;
+	@column()
+	declare stateBefore: string | null;
+	@column()
+	declare textAfter: string;
+	@column()
+	declare textBefore: string | null;
+	@column()
+	declare translationId: number;
+	@column()
+	declare versionNumber: number;
+}
+
+export class TranslationSchema extends BaseModel {
+	static $columns = [
+		'approvedAt',
+		'approvedBy',
+		'createdAt',
+		'id',
+		'languageCode',
+		'lastSourceVersionSeen',
+		'reviewedAt',
+		'reviewedBy',
+		'sourceItemId',
+		'state',
+		'text',
+		'updatedAt',
+		'updatedBy',
+		'versionNumber',
+	] as const;
+	$columns = TranslationSchema.$columns;
+	@column.dateTime()
+	declare approvedAt: DateTime | null;
+	@column()
+	declare approvedBy: number | null;
+	@column.dateTime({ autoCreate: true })
+	declare createdAt: DateTime;
+	@column({ isPrimary: true })
+	declare id: number;
+	@column()
+	declare languageCode: string;
+	@column()
+	declare lastSourceVersionSeen: number;
+	@column.dateTime()
+	declare reviewedAt: DateTime | null;
+	@column()
+	declare reviewedBy: number | null;
+	@column()
+	declare sourceItemId: number;
+	@column()
+	declare state: string;
+	@column()
+	declare text: string;
+	@column.dateTime({ autoCreate: true, autoUpdate: true })
+	declare updatedAt: DateTime | null;
+	@column()
+	declare updatedBy: number | null;
+	@column()
+	declare versionNumber: number;
 }
 
 export class UserSchema extends BaseModel {

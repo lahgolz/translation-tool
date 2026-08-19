@@ -1,3 +1,4 @@
+import Translation from '#source_items/models/translation';
 import type { MultipartFile } from '@adonisjs/core/bodyparser';
 import string from '@adonisjs/core/helpers/string';
 import drive from '@adonisjs/drive/services/main';
@@ -47,6 +48,17 @@ export class ProjectService {
 				.firstOrFail();
 
 			if (languageCode === lockedProject.defaultLanguage) {
+				return false;
+			}
+
+			const inUse = await Translation.query({ client: transaction })
+				.select('translations.*')
+				.join('source_items', 'source_items.id', 'translations.source_item_id')
+				.where('source_items.project_id', project.id)
+				.andWhere('translations.language_code', languageCode)
+				.first();
+
+			if (inUse) {
 				return false;
 			}
 

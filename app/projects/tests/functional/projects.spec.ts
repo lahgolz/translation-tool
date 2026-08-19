@@ -1,3 +1,4 @@
+import sourceItemService from '#source_items/services/source_item_service';
 import testUtils from '@adonisjs/core/services/test_utils';
 import drive from '@adonisjs/drive/services/main';
 import { test } from '@japa/runner';
@@ -702,6 +703,31 @@ test.group('Projects', (group) => {
 		assert.include(
 			current.languages.map((language) => language.languageCode),
 			current.defaultLanguage,
+		);
+	});
+
+	test('keeps a language that is still used by a source item, even after the default language moves on', async ({
+		assert,
+	}) => {
+		const project = await Project.create({
+			name: 'Marketing site',
+			slug: 'marketing-site',
+			defaultLanguage: 'en',
+		});
+		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
+
+		const actor = await User.create({ email: 'developer@example.com', password: 'secret123' });
+		await sourceItemService.createKey(project, { keyName: 'auth.title', sourceText: 'Sign in' }, actor);
+
+		await projectService.setDefaultLanguage(project, 'fr');
+
+		const removed = await projectService.removeLanguage(project, 'en');
+		assert.isFalse(removed);
+
+		const current = await Project.query().where('id', project.id).preload('languages').firstOrFail();
+		assert.include(
+			current.languages.map((language) => language.languageCode),
+			'en',
 		);
 	});
 });
