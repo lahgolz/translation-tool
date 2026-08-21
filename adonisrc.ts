@@ -85,6 +85,7 @@ export default defineConfig({
 		() => import('#start/validator'),
 		() => import('#auth/routes'),
 		() => import('#projects/routes'),
+		() => import('#source_items/routes'),
 		() => import('#permissions/routes'),
 		() => import('#memberships/routes'),
 	],

@@ -30,6 +30,19 @@ export interface ApiDefinition {
       destroy: typeof routes['projects.languages.destroy']
       default: typeof routes['projects.languages.default']
     }
+    keys: {
+      create: typeof routes['projects.keys.create']
+      store: typeof routes['projects.keys.store']
+      show: typeof routes['projects.keys.show']
+      edit: typeof routes['projects.keys.edit']
+      update: typeof routes['projects.keys.update']
+      archive: typeof routes['projects.keys.archive']
+      trash: typeof routes['projects.keys.trash']
+      restore: typeof routes['projects.keys.restore']
+    }
+    translations: {
+      index: typeof routes['projects.translations.index']
+    }
     invitations: {
       store: typeof routes['projects.invitations.store']
       resend: typeof routes['projects.invitations.resend']

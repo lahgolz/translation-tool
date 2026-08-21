@@ -1,0 +1,86 @@
+// oxlint-disable unbound-method
+
+import testUtils from '@adonisjs/core/services/test_utils';
+import { test } from '@japa/runner';
+
+import { ProjectFactory } from '#database/factories/project_factory';
+import { UserFactory } from '#database/factories/user_factory';
+import Project from '#projects/models/project';
+import { grantMembership } from '#test-helpers/grants';
+
+import sourceItemService from '../../services/source_item_service.ts';
+
+async function createAuthorizedUser(project: Project) {
+	const user = await UserFactory.create();
+	await grantMembership(
+		user,
+		['project.view', 'key.create', 'key.rename', 'source_item.update', 'source_item.archive', 'source_item.delete'],
+		project,
+	);
+
+	return user;
+}
+
+test.group('Translations (browser)', (group) => {
+	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
+
+	test('opens a key from the translations table and edits it in a modal', async ({ visit, route, browserContext }) => {
+		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+		await project.related('languages').create({ languageCode: 'en' });
+
+		await visit(route('home'));
+
+		const user = await createAuthorizedUser(project);
+		await browserContext.loginAs(user);
+
+		const actor = await UserFactory.create();
+		await sourceItemService.createKey(project, { keyName: 'auth.title', sourceText: 'Sign in' }, actor);
+
+		const showPage = await visit(route('projects.show', { slug: project.slug }));
+
+		await showPage.getByRole('link', { name: 'English | English (en)' }).click();
+		await showPage.assertUrlContains(`/projects/${project.slug}/translations`);
+		await showPage.assertTextContains('body', 'auth.title');
+
+		const keyCell = showPage.getByRole('cell', { name: 'auth.title', exact: true });
+		// const box = await keyCell.boundingBox();
+		await keyCell.click(/* { position: { x: (box?.width ?? 0) - 4, y: (box?.height ?? 0) - 4 } } */);
+		await showPage.getByLabel('Key name').fill('auth.heading');
+		await showPage.getByRole('button', { name: 'Save changes' }).click();
+
+		await showPage.assertTextContains('body', 'auth.heading');
+	});
+
+	test('creates, archives, and restores a key from the translations page', async ({ visit, route, browserContext }) => {
+		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+		await project.related('languages').create({ languageCode: 'en' });
+
+		await visit(route('home'));
+
+		const user = await createAuthorizedUser(project);
+		await browserContext.loginAs(user);
+
+		const indexPage = await visit(route('projects.translations.index', { slug: project.slug }));
+
+		await indexPage.getByRole('button', { name: 'New key' }).click();
+		await indexPage.getByLabel('Key name').fill('auth.title');
+		await indexPage.getByLabel('Source text').fill('Sign in');
+		await indexPage.getByRole('button', { name: 'Create key' }).click();
+
+		await indexPage.assertTextContains('body', 'auth.title');
+
+		await indexPage.getByRole('button', { name: 'Archive' }).click();
+		await indexPage.getByLabel('Reason').fill('No longer used');
+		await indexPage.getByRole('button', { name: 'Archive key' }).click();
+
+		await indexPage.assertTextContains('body', 'archived');
+
+		await indexPage.goto(route('projects.translations.index', { slug: project.slug }, { qs: { state: 'archived' } }));
+		await indexPage.assertTextContains('body', 'auth.title');
+
+		await indexPage.getByRole('button', { name: 'Restore' }).click();
+
+		await indexPage.goto(route('projects.translations.index', { slug: project.slug }));
+		await indexPage.assertTextContains('body', 'auth.title');
+	});
+});

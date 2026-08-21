@@ -19,6 +19,7 @@ export default class CreateKeyMetadataTable extends BaseSchema {
 			table.string('namespace').notNullable().defaultTo('');
 			table.text('description').nullable();
 			table.json('tags').notNullable().defaultTo('[]');
+			table.integer('character_limit').unsigned().nullable();
 			table.timestamp('archived_at').nullable();
 			table.integer('archived_by').unsigned().nullable().references('id').inTable('users').onDelete('SET NULL');
 			table.text('archive_reason').nullable();

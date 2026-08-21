@@ -23,7 +23,11 @@ declare module '@adonisjs/inertia/types' {
     'invitations/show': ExtractProps<(typeof import('../../inertia/pages/invitations/show.tsx'))['default']>
     'projects/create': ExtractProps<(typeof import('../../inertia/pages/projects/create.tsx'))['default']>
     'projects/index': ExtractProps<(typeof import('../../inertia/pages/projects/index.tsx'))['default']>
+    'projects/keys/create': ExtractProps<(typeof import('../../inertia/pages/projects/keys/create.tsx'))['default']>
+    'projects/keys/edit': ExtractProps<(typeof import('../../inertia/pages/projects/keys/edit.tsx'))['default']>
+    'projects/keys/show': ExtractProps<(typeof import('../../inertia/pages/projects/keys/show.tsx'))['default']>
     'projects/settings': ExtractProps<(typeof import('../../inertia/pages/projects/settings.tsx'))['default']>
     'projects/show': ExtractProps<(typeof import('../../inertia/pages/projects/show.tsx'))['default']>
+    'projects/translations/index': ExtractProps<(typeof import('../../inertia/pages/projects/translations/index.tsx'))['default']>
   }
 }

@@ -12,6 +12,8 @@ import type MembershipsMembershipTransformer from '#transformers/memberships/tra
 import type PermissionsPermissionTransformer from '#transformers/permissions/transformers/permission_transformer'
 import type PermissionsRoleTransformer from '#transformers/permissions/transformers/role_transformer'
 import type ProjectsProjectTransformer from '#transformers/projects/transformers/project_transformer'
+import type SourceItemsKeyTransformer from '#transformers/source_items/transformers/key_transformer'
+import type SourceItemsKeyTranslationsTransformer from '#transformers/source_items/transformers/key_translations_transformer'
 import type UsersUserTransformer from '#transformers/users/transformers/user_transformer'
 import type InertiaMiddleware from '#middleware/inertia_middleware'
 
@@ -44,6 +46,16 @@ export namespace Data {
     export type Project = InferData<ProjectsProjectTransformer>
     export namespace Project {
       export type Variants = InferVariants<ProjectsProjectTransformer>
+    }
+  }
+  export namespace SourceItems {
+    export type Key = InferData<SourceItemsKeyTransformer>
+    export namespace Key {
+      export type Variants = InferVariants<SourceItemsKeyTransformer>
+    }
+    export type KeyTranslations = InferData<SourceItemsKeyTranslationsTransformer>
+    export namespace KeyTranslations {
+      export type Variants = InferVariants<SourceItemsKeyTranslationsTransformer>
     }
   }
   export namespace Users {

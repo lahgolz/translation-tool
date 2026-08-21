@@ -18,6 +18,7 @@ export interface CreateKeyInput {
 	sourceText: string;
 	description?: string | null;
 	tags?: string[];
+	characterLimit?: number | null;
 	context?: string | null;
 }
 
@@ -25,6 +26,7 @@ export interface UpdateKeyMetadataInput {
 	description?: string | null;
 	namespace?: string;
 	tags?: string[];
+	characterLimit?: number | null;
 }
 
 export class SourceItemService {
@@ -66,6 +68,7 @@ export class SourceItemService {
 				namespace,
 				description: data.description ?? null,
 				tags: data.tags ?? [],
+				characterLimit: data.characterLimit ?? null,
 			},
 			{ client: transaction },
 		);
@@ -266,6 +269,10 @@ export class SourceItemService {
 
 		if (data.tags) {
 			keyMetadata.tags = data.tags;
+		}
+
+		if (data.characterLimit !== undefined) {
+			keyMetadata.characterLimit = data.characterLimit;
 		}
 
 		await keyMetadata.useTransaction(transaction).save();

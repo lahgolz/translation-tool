@@ -4,6 +4,7 @@ import { Fragment } from 'react';
 
 import type { Data } from '#generated/data';
 
+import { urlFor } from '~/client';
 import { LanguageCard } from '~/components/language-card';
 import {
 	Breadcrumb,
@@ -14,7 +15,7 @@ import {
 	BreadcrumbSeparator,
 } from '~/components/ui/breadcrumb';
 import { Button } from '~/components/ui/button';
-import { sortProjectLanguages } from '~/lib/languages';
+import { findLanguage, formatLanguageLabel, sortProjectLanguages } from '~/lib/languages';
 import type { InertiaProps } from '~/types';
 
 type PageProps = InertiaProps<{
@@ -66,9 +67,21 @@ export default function ProjectsShow({ project, breadcrumbs, canManageProject }:
 			</div>
 
 			<div className="flex flex-col gap-3">
-				{sortProjectLanguages(project.languages, project.defaultLanguage).map((code) => (
-					<LanguageCard key={code} code={code} />
-				))}
+				{sortProjectLanguages(project.languages, project.defaultLanguage).map((code) => {
+					const language = findLanguage(code);
+
+					return (
+						<div key={code} className="relative">
+							<div className="absolute inset-0 [&>a]:block [&>a]:size-full">
+								<Link
+									href={urlFor('projects.translations.index', { slug: project.slug }, { qs: { languages: code } })}
+									aria-label={language ? formatLanguageLabel(language) : code}
+								/>
+							</div>
+							<LanguageCard code={code} />
+						</div>
+					);
+				})}
 			</div>
 		</div>
 	);

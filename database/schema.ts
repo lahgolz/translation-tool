@@ -111,6 +111,7 @@ export class KeyMetadatumSchema extends BaseModel {
 		'archiveReason',
 		'archivedAt',
 		'archivedBy',
+		'characterLimit',
 		'createdAt',
 		'description',
 		'id',
@@ -130,6 +131,8 @@ export class KeyMetadatumSchema extends BaseModel {
 	declare archivedAt: DateTime | null;
 	@column()
 	declare archivedBy: number | null;
+	@column()
+	declare characterLimit: number | null;
 	@column.dateTime({ autoCreate: true })
 	declare createdAt: DateTime;
 	@column()
@@ -207,7 +210,7 @@ export class ModelPermissionSchema extends BaseModel {
 	@column.dateTime({ autoCreate: true })
 	declare createdAt: DateTime | null;
 	@column({ isPrimary: true })
-	declare id: number;
+	declare id: bigint | number;
 	@column()
 	declare modelId: bigint | number | null;
 	@column()
@@ -224,7 +227,7 @@ export class ModelRoleSchema extends BaseModel {
 	@column.dateTime({ autoCreate: true })
 	declare createdAt: DateTime | null;
 	@column({ isPrimary: true })
-	declare id: number;
+	declare id: bigint | number;
 	@column()
 	declare modelId: bigint | number | null;
 	@column()
@@ -257,7 +260,7 @@ export class PermissionSchema extends BaseModel {
 	@column()
 	declare entityType: string | null;
 	@column({ isPrimary: true })
-	declare id: number;
+	declare id: bigint | number;
 	@column()
 	declare scope: string | null;
 	@column()
@@ -339,7 +342,7 @@ export class RoleSchema extends BaseModel {
 	@column()
 	declare entityType: string | null;
 	@column({ isPrimary: true })
-	declare id: number;
+	declare id: bigint | number;
 	@column()
 	declare isSystem: boolean;
 	@column()

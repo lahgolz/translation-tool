@@ -235,6 +235,114 @@ export interface Registry {
       errorResponse: unknown
     }
   }
+  'projects.keys.create': {
+    methods: ["GET","HEAD"]
+    pattern: '/projects/:slug/keys/create'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { slug: ParamValue }
+      query: {}
+      response: unknown
+      errorResponse: unknown
+    }
+  }
+  'projects.keys.store': {
+    methods: ["POST"]
+    pattern: '/projects/:slug/keys'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { slug: ParamValue }
+      query: {}
+      response: unknown
+      errorResponse: unknown
+    }
+  }
+  'projects.keys.show': {
+    methods: ["GET","HEAD"]
+    pattern: '/projects/:slug/keys/:id'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue, ParamValue]
+      params: { slug: ParamValue; id: ParamValue }
+      query: {}
+      response: unknown
+      errorResponse: unknown
+    }
+  }
+  'projects.keys.edit': {
+    methods: ["GET","HEAD"]
+    pattern: '/projects/:slug/keys/:id/edit'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue, ParamValue]
+      params: { slug: ParamValue; id: ParamValue }
+      query: {}
+      response: unknown
+      errorResponse: unknown
+    }
+  }
+  'projects.keys.update': {
+    methods: ["PUT"]
+    pattern: '/projects/:slug/keys/:id'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue, ParamValue]
+      params: { slug: ParamValue; id: ParamValue }
+      query: {}
+      response: unknown
+      errorResponse: unknown
+    }
+  }
+  'projects.keys.archive': {
+    methods: ["POST"]
+    pattern: '/projects/:slug/keys/:id/archive'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue, ParamValue]
+      params: { slug: ParamValue; id: ParamValue }
+      query: {}
+      response: unknown
+      errorResponse: unknown
+    }
+  }
+  'projects.keys.trash': {
+    methods: ["DELETE"]
+    pattern: '/projects/:slug/keys/:id'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue, ParamValue]
+      params: { slug: ParamValue; id: ParamValue }
+      query: {}
+      response: unknown
+      errorResponse: unknown
+    }
+  }
+  'projects.keys.restore': {
+    methods: ["POST"]
+    pattern: '/projects/:slug/keys/:id/restore'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue, ParamValue]
+      params: { slug: ParamValue; id: ParamValue }
+      query: {}
+      response: unknown
+      errorResponse: unknown
+    }
+  }
+  'projects.translations.index': {
+    methods: ["GET","HEAD"]
+    pattern: '/projects/:slug/translations'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { slug: ParamValue }
+      query: {}
+      response: unknown
+      errorResponse: unknown
+    }
+  }
   'admin.roles.create': {
     methods: ["GET","HEAD"]
     pattern: '/admin/roles/create'

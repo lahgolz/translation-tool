@@ -7,6 +7,11 @@ const PERMISSIONS = [
 	{ slug: 'project.view', title: 'View projects' },
 	{ slug: 'project.manage', title: 'Manage projects' },
 	{ slug: 'members.manage', title: 'Manage global membership' },
+	{ slug: 'key.create', title: 'Create keys' },
+	{ slug: 'key.rename', title: 'Rename keys' },
+	{ slug: 'source_item.update', title: 'Edit key metadata and source text' },
+	{ slug: 'source_item.archive', title: 'Archive and restore keys' },
+	{ slug: 'source_item.delete', title: 'Trash and restore keys' },
 ] as const;
 
 const DEFAULT_ROLES = [
@@ -32,13 +37,29 @@ const DEFAULT_ROLES = [
 		slug: 'developer',
 		title: 'Developer',
 		description: 'Manage keys, imports, exports, archive, and draft promotion.',
-		permissions: ['project.view'],
+		permissions: [
+			'project.view',
+			'key.create',
+			'key.rename',
+			'source_item.update',
+			'source_item.archive',
+			'source_item.delete',
+		],
 	},
 	{
 		slug: 'manager',
 		title: 'Manager',
 		description: 'Manage projects, members, global assets, tasks, and workflows.',
-		permissions: ['project.view', 'project.manage', 'members.manage'],
+		permissions: [
+			'project.view',
+			'project.manage',
+			'members.manage',
+			'key.create',
+			'key.rename',
+			'source_item.update',
+			'source_item.archive',
+			'source_item.delete',
+		],
 	},
 ] as const;
 

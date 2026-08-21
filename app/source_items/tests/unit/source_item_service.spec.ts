@@ -305,6 +305,85 @@ test.group('SourceItemService', (group) => {
 		assert.equal(restored.lifecycleState, 'active');
 	});
 
+	test('creates a key with a character limit', async ({ assert }) => {
+		const project = await ProjectFactory.create();
+		const actor = await UserFactory.create();
+
+		const sourceItem = await sourceItemService.createKey(
+			project,
+			{ keyName: 'auth.title', sourceText: 'Sign in', characterLimit: 40 },
+			actor,
+		);
+
+		const keyMetadata = await KeyMetadata.query().where('sourceItemId', sourceItem.id).firstOrFail();
+		assert.equal(keyMetadata.characterLimit, 40);
+	});
+
+	test('creating a key with no character limit defaults to null', async ({ assert }) => {
+		const project = await ProjectFactory.create();
+		const actor = await UserFactory.create();
+
+		const sourceItem = await sourceItemService.createKey(
+			project,
+			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			actor,
+		);
+
+		const keyMetadata = await KeyMetadata.query().where('sourceItemId', sourceItem.id).firstOrFail();
+		assert.isNull(keyMetadata.characterLimit);
+	});
+
+	test('updates a key character limit', async ({ assert }) => {
+		const project = await ProjectFactory.create();
+		const actor = await UserFactory.create();
+
+		const sourceItem = await sourceItemService.createKey(
+			project,
+			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			actor,
+		);
+
+		await sourceItemService.updateMetadata(sourceItem, { characterLimit: 80 }, actor);
+
+		const keyMetadata = await KeyMetadata.query().where('sourceItemId', sourceItem.id).firstOrFail();
+		assert.equal(keyMetadata.characterLimit, 80);
+	});
+
+	test('clears a key character limit by setting it to null', async ({ assert }) => {
+		const project = await ProjectFactory.create();
+		const actor = await UserFactory.create();
+
+		const sourceItem = await sourceItemService.createKey(
+			project,
+			{ keyName: 'auth.title', sourceText: 'Sign in', characterLimit: 40 },
+			actor,
+		);
+
+		await sourceItemService.updateMetadata(sourceItem, { characterLimit: null }, actor);
+
+		const keyMetadata = await KeyMetadata.query().where('sourceItemId', sourceItem.id).firstOrFail();
+		assert.isNull(keyMetadata.characterLimit);
+	});
+
+	test('records a domain event for trashing a key', async ({ assert }) => {
+		const project = await ProjectFactory.create();
+		const actor = await UserFactory.create();
+
+		const sourceItem = await sourceItemService.createKey(
+			project,
+			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			actor,
+		);
+
+		await sourceItemService.trashKey(sourceItem, actor);
+
+		const event = await DomainEvent.query()
+			.where('entityId', sourceItem.id)
+			.andWhere('eventType', 'source_item.trashed')
+			.first();
+		assert.exists(event);
+	});
+
 	test('records domain events for create, rename, update, archive, and restore', async ({ assert }) => {
 		const project = await ProjectFactory.create();
 		const actor = await UserFactory.create();
