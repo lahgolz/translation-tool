@@ -16,14 +16,8 @@ export default class InertiaMiddleware extends BaseInertiaMiddleware {
 		 * In that case, we must always assume that HttpContext is not fully hydrated
 		 * with all the properties
 		 */
-		const { session, auth } = context as Partial<HttpContext>;
+		const { auth } = context as Partial<HttpContext>;
 		const { inertia } = context;
-
-		/**
-		 * Fetching the first error from the flash messages
-		 */
-		const error = session?.flashMessages.get('error') as string;
-		const success = session?.flashMessages.get('success') as string;
 
 		/**
 		 * Data shared with all Inertia pages. Make sure you are using
@@ -31,12 +25,17 @@ export default class InertiaMiddleware extends BaseInertiaMiddleware {
 		 */
 		return {
 			errors: inertia.always(this.getValidationErrors(context)),
-			flash: inertia.always({
-				error,
-				success,
-			}),
 			user: inertia.always(auth?.user ? UserTransformer.transform(auth.user) : undefined),
 			canAccessAdminPanel: inertia.always(await this.canAccessAdminPanel(auth?.user)),
+		};
+	}
+
+	flash(context: HttpContext) {
+		const { session } = context as Partial<HttpContext>;
+
+		return {
+			success: session?.flashMessages.get('success') as string | undefined,
+			error: session?.flashMessages.get('error') as string | undefined,
 		};
 	}
 

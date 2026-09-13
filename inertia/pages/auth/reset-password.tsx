@@ -4,7 +4,7 @@ import { Button } from '~/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '~/components/ui/card';
 import { Field, FieldError, FieldGroup, FieldLabel } from '~/components/ui/field';
 import { Input } from '~/components/ui/input';
-import type { InertiaProps } from '~/types';
+import type { FormErrors, InertiaProps } from '~/types';
 
 type Props = InertiaProps<{ token: string }>;
 
@@ -20,7 +20,7 @@ export default function ResetPassword({ token }: Props) {
 
 					<CardContent>
 						<Form route="password_resets.update">
-							{({ errors, processing }) => (
+							{({ errors, processing }: { errors: FormErrors; processing: boolean }) => (
 								<FieldGroup>
 									<input type="hidden" name="token" value={token} />
 

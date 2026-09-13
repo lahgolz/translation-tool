@@ -8,21 +8,22 @@ import type { Data } from '#generated/data';
 import { Header } from '~/components/header';
 
 export default function Layout({ children }: { children: ReactElement<Data.SharedProps> }) {
-	const { url } = usePage();
+	const { url, flash } = usePage();
 
 	useEffect(() => {
 		toast.dismiss();
+		// oxlint-disable-next-line react/exhaustive-effect-dependencies
 	}, [url]);
 
 	useEffect(() => {
-		if (children.props.flash.error) {
-			toast.error(children.props.flash.error);
+		if (flash.error) {
+			toast.error(flash.error);
 		}
 
-		if (children.props.flash.success) {
-			toast.success(children.props.flash.success);
+		if (flash.success) {
+			toast.success(flash.success);
 		}
-	}, [children.props.flash]);
+	}, [flash]);
 
 	return (
 		<>

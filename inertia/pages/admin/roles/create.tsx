@@ -10,7 +10,7 @@ import { Button } from '~/components/ui/button';
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '~/components/ui/field';
 import { Input } from '~/components/ui/input';
 import { Textarea } from '~/components/ui/textarea';
-import type { InertiaProps } from '~/types';
+import type { FormErrors, InertiaProps } from '~/types';
 
 type PageProps = InertiaProps<{ permissions: Data.Permissions.Permission[] }>;
 
@@ -21,7 +21,7 @@ export default function AdminRolesCreate({ permissions }: PageProps) {
 		<Modal closeButton={false}>
 			{({ close }) => (
 				<Form route="admin.roles.store" onSuccess={close}>
-					{({ errors, processing }) => (
+					{({ errors, processing }: { errors: FormErrors; processing: boolean }) => (
 						<div className="flex flex-col gap-6">
 							<div>
 								<h2 className="font-heading leading-none font-medium">New role</h2>

@@ -14,7 +14,7 @@ import {
 	BreadcrumbPage,
 	BreadcrumbSeparator,
 } from '~/components/ui/breadcrumb';
-import { Button } from '~/components/ui/button';
+import { buttonVariants } from '~/components/ui/button';
 import { findLanguage, formatLanguageLabel, sortProjectLanguages } from '~/lib/languages';
 import type { InertiaProps } from '~/types';
 
@@ -59,10 +59,14 @@ export default function ProjectsShow({ project, breadcrumbs, canManageProject }:
 				</div>
 
 				{canManageProject && (
-					<Button variant="outline" render={<Link route="projects.settings" routeParams={{ slug: project.slug }} />}>
+					<Link
+						route="projects.settings"
+						routeParams={{ slug: project.slug }}
+						className={buttonVariants({ variant: 'outline' })}
+					>
 						<SettingsIcon data-icon="inline-start" />
 						Settings
-					</Button>
+					</Link>
 				)}
 			</div>
 

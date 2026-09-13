@@ -5,7 +5,7 @@
 
 /// <reference path="./manifest.d.ts" />
 import type { InferData, InferVariants } from '@adonisjs/core/types/transformers'
-import type { InferSharedProps } from '@adonisjs/inertia/types'
+import type { InferSharedProps, InferFlashData } from '@adonisjs/inertia/types'
 import type MembershipsAssignableRoleTransformer from '#transformers/memberships/transformers/assignable_role_transformer'
 import type MembershipsInvitationTransformer from '#transformers/memberships/transformers/invitation_transformer'
 import type MembershipsMembershipTransformer from '#transformers/memberships/transformers/membership_transformer'
@@ -65,4 +65,5 @@ export namespace Data {
     }
   }
   export type SharedProps = InferSharedProps<InertiaMiddleware>
+  export type FlashMessages = InferFlashData<InertiaMiddleware>
 }

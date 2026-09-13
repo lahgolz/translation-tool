@@ -19,7 +19,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '~/com
 import { Field, FieldError, FieldGroup, FieldLabel } from '~/components/ui/field';
 import { Input } from '~/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '~/components/ui/tabs';
-import type { InertiaProps } from '~/types';
+import type { FormErrors, InertiaProps } from '~/types';
 
 type PageProps = InertiaProps<{
 	project: Data.Projects.Project;
@@ -87,7 +87,7 @@ export default function ProjectsSettings({
 								<ProjectPictureDialog project={project} />
 
 								<Form route="projects.update" routeParams={{ slug: project.slug }}>
-									{({ errors, processing }) => (
+									{({ errors, processing }: { errors: FormErrors; processing: boolean }) => (
 										<FieldGroup>
 											<Field data-invalid={errors.name ? true : undefined}>
 												<FieldLabel htmlFor="name">Name</FieldLabel>

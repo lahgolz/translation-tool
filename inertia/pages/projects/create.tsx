@@ -24,6 +24,7 @@ import { Field, FieldError, FieldGroup, FieldLabel } from '~/components/ui/field
 import { Input } from '~/components/ui/input';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select';
 import { formatLanguageLabel, LANGUAGE_GROUPS, matchesLanguageQuery, type LanguageOption } from '~/lib/languages';
+import type { FormErrors } from '~/types';
 
 export default function ProjectsCreate() {
 	const [languages, setLanguages] = useState<LanguageOption[]>([]);
@@ -78,7 +79,7 @@ export default function ProjectsCreate() {
 		<Modal closeButton={false}>
 			{({ close }) => (
 				<Form route="projects.store">
-					{({ errors, processing }) => (
+					{({ errors, processing }: { errors: FormErrors; processing: boolean }) => (
 						<div ref={rootRef} className="flex flex-col gap-6">
 							<div>
 								<h2 className="font-heading leading-none font-medium">New project</h2>

@@ -4,6 +4,7 @@ import { Button } from '~/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '~/components/ui/card';
 import { Field, FieldError, FieldGroup, FieldLabel } from '~/components/ui/field';
 import { Input } from '~/components/ui/input';
+import type { FormErrors } from '~/types';
 
 export default function ForgotPassword() {
 	return (
@@ -17,7 +18,7 @@ export default function ForgotPassword() {
 
 					<CardContent>
 						<Form route="password_resets.store">
-							{({ errors, processing }) => (
+							{({ errors, processing }: { errors: FormErrors; processing: boolean }) => (
 								<FieldGroup>
 									<Field data-invalid={errors.email ? true : undefined}>
 										<FieldLabel htmlFor="email">Email</FieldLabel>

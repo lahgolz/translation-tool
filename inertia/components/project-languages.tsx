@@ -26,6 +26,7 @@ import {
 	sortProjectLanguages,
 	type LanguageOption,
 } from '~/lib/languages';
+import type { FormErrors } from '~/types';
 
 export function ProjectLanguages({ project }: { project: Data.Projects.Project }) {
 	const [selectedLanguage, setSelectedLanguage] = useState<LanguageOption | null>(null);
@@ -48,7 +49,7 @@ export function ProjectLanguages({ project }: { project: Data.Projects.Project }
 				options={{ preserveState: true, preserveScroll: true }}
 				onSuccess={() => setSelectedLanguage(null)}
 			>
-				{({ errors, processing }) => (
+				{({ errors, processing }: { errors: FormErrors; processing: boolean }) => (
 					<FieldGroup>
 						<Field data-invalid={errors.language ? true : undefined}>
 							<FieldLabel htmlFor="language">Add a language</FieldLabel>

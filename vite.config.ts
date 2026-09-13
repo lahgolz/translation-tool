@@ -1,4 +1,3 @@
-import inertia from '@adonisjs/inertia/vite';
 import adonisjs from '@adonisjs/vite/client';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
@@ -8,8 +7,11 @@ export default defineConfig({
 	plugins: [
 		react(),
 		tailwindcss(),
-		inertia({ ssr: { enabled: true, entrypoint: 'inertia/ssr.tsx' } }),
-		adonisjs({ entrypoints: ['inertia/app.tsx'], reload: ['resources/views/**/*.edge'] }),
+		adonisjs({
+			entryPoints: ['inertia/app.tsx'],
+			serverEntryPoints: ['inertia/ssr.tsx'],
+			reload: ['resources/views/**/*.edge'],
+		}),
 	],
 
 	/**

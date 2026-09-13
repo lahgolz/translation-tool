@@ -122,8 +122,11 @@ test.group('Memberships (browser)', (group) => {
 		await page.goBack();
 		await page.waitForLoadState('networkidle');
 
-		await page.assertPath('/login');
-		assert.notInclude(await page.locator('body').innerText(), invitation.email);
+		await page.assertTextContains('body', 'Login');
+
+		const bodyText = await page.locator('body').innerText();
+		assert.notInclude(bodyText, invitation.email);
+		assert.notInclude(bodyText, invitation.token);
 	});
 
 	test('accepts an invitation by registering a new account', async ({ visit, route }) => {

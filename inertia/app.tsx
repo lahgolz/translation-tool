@@ -1,9 +1,9 @@
 import { resolvePageComponent } from '@adonisjs/inertia/helpers';
 import { TuyauProvider } from '@adonisjs/inertia/react';
-import { createInertiaApp } from '@inertiajs/react';
+import { createInertiaApp, type ResolvedComponent } from '@inertiajs/react';
 import { ModalStackProvider } from 'adonis-inertia-modal/react';
 import type { ReactElement } from 'react';
-import { createRoot } from 'react-dom/client';
+import { hydrateRoot } from 'react-dom/client';
 
 import type { Data } from '#generated/data';
 
@@ -19,14 +19,18 @@ const appName: string = import.meta.env.VITE_APP_NAME ?? 'AdonisJS';
 
 void createInertiaApp({
 	title: (title) => (title ? `${title} - ${appName}` : appName),
-	resolve: async (name) =>
-		resolvePageComponent(
+	resolve: async (name) => {
+		const module = await resolvePageComponent<{ default: ResolvedComponent }>(
 			`./pages/${name}.tsx`,
-			import.meta.glob('./pages/**/*.tsx'),
+			import.meta.glob<{ default: ResolvedComponent }>('./pages/**/*.tsx'),
 			(page: ReactElement<Data.SharedProps>) => <Layout>{page}</Layout>,
-		),
+		);
+
+		return module.default;
+	},
 	setup({ el: element, App, props }) {
-		createRoot(element).render(
+		hydrateRoot(
+			element,
 			<TuyauProvider client={client}>
 				<ModalStackProvider>
 					<ThemeProvider>

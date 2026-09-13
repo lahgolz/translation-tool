@@ -8,7 +8,7 @@ import { Button } from '~/components/ui/button';
 import { Field, FieldError, FieldGroup, FieldLabel } from '~/components/ui/field';
 import { Input } from '~/components/ui/input';
 import { Textarea } from '~/components/ui/textarea';
-import type { InertiaProps } from '~/types';
+import type { FormErrors, InertiaProps } from '~/types';
 
 type PageProps = InertiaProps<{ project: Data.Projects.Project }>;
 
@@ -17,7 +17,7 @@ export default function KeysCreate({ project }: PageProps) {
 		<Modal closeButton={false}>
 			{({ close }) => (
 				<Form route="projects.keys.store" routeParams={{ slug: project.slug }}>
-					{({ errors, processing }) => (
+					{({ errors, processing }: { errors: FormErrors; processing: boolean }) => (
 						<div className="flex flex-col gap-6">
 							<div>
 								<h2 className="font-heading leading-none font-medium">New key</h2>
