@@ -1,10 +1,9 @@
 'use client';
 
 import { Select as SelectPrimitive } from '@base-ui/react/select';
+import { cn } from 'cn';
 import { ChevronDownIcon, CheckIcon, ChevronUpIcon } from 'lucide-react';
 import * as React from 'react';
-
-import { cn } from '~/lib/utils';
 
 const Select = SelectPrimitive.Root;
 
@@ -50,13 +49,11 @@ function SelectContent({
 	align = 'center',
 	alignOffset = 0,
 	alignItemWithTrigger = true,
-	container,
 	...props
 }: SelectPrimitive.Popup.Props &
-	Pick<SelectPrimitive.Positioner.Props, 'align' | 'alignOffset' | 'side' | 'sideOffset' | 'alignItemWithTrigger'> &
-	Pick<SelectPrimitive.Portal.Props, 'container'>) {
+	Pick<SelectPrimitive.Positioner.Props, 'align' | 'alignOffset' | 'side' | 'sideOffset' | 'alignItemWithTrigger'>) {
 	return (
-		<SelectPrimitive.Portal container={container}>
+		<SelectPrimitive.Portal>
 			<SelectPrimitive.Positioner
 				side={side}
 				sideOffset={sideOffset}
