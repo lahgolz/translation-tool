@@ -236,6 +236,30 @@ test.group('SourceItemService', (group) => {
 		assert.equal(enTranslation.text, 'Sign in');
 	});
 
+	test('creates the new source translation when updating after a default language change', async ({ assert }) => {
+		const project = await ProjectFactory.create();
+		const actor = await UserFactory.create();
+		await project.related('languages').create({ languageCode: 'fr' });
+
+		const sourceItem = await sourceItemService.createKey(
+			project,
+			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			actor,
+		);
+
+		await projectService.setDefaultLanguage(project, 'fr');
+		await project.refresh();
+
+		const sourceTranslation = await sourceItemService.updateSourceText(project, sourceItem, 'Log in', actor, {
+			minorChange: false,
+		});
+
+		assert.equal(sourceTranslation.languageCode, 'fr');
+		assert.equal(sourceTranslation.text, 'Log in');
+		assert.equal(sourceTranslation.versionNumber, 1);
+		assert.equal(sourceTranslation.lastSourceVersionSeen, 1);
+	});
+
 	test('changing the project default language to an already-translated language makes it the source', async ({
 		assert,
 	}) => {

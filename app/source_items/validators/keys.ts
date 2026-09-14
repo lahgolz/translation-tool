@@ -14,7 +14,7 @@ export const createKeyValidator = vine.withMetaData<{ projectId: number }>().cre
 export const updateKeyValidator = vine.withMetaData<{ projectId: number; ignoreSourceItemId: number }>().create({
 	namespace: vine.string().trim().maxLength(120).optional().nullable(),
 	keyName: vine.string().trim().minLength(1).maxLength(200).use(uniqueKeyNameRule()),
-	sourceText: vine.string().trim().minLength(1),
+	sourceText: vine.string().trim().minLength(1).optional(),
 	description: vine.string().trim().maxLength(2000).optional().nullable(),
 	tags: vine.string().trim().maxLength(600).optional().nullable(),
 	characterLimit: vine.number().positive().max(10_000).optional().nullable(),

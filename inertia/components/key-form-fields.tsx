@@ -14,6 +14,7 @@ export function KeyFormFields({
 	canRename,
 	canEditMetadata,
 	canSave,
+	showSourceText = true,
 }: {
 	keyItem: Data.SourceItems.Key;
 	errors: FormErrors;
@@ -22,6 +23,7 @@ export function KeyFormFields({
 	canRename: boolean;
 	canEditMetadata: boolean;
 	canSave: boolean;
+	showSourceText?: boolean;
 }) {
 	return (
 		<FieldGroup>
@@ -31,6 +33,7 @@ export function KeyFormFields({
 				readOnly={readOnly}
 				canRename={canRename}
 				canEditMetadata={canEditMetadata}
+				showSourceText={showSourceText}
 			/>
 
 			<KeyMetadataFields keyItem={keyItem} errors={errors} readOnly={readOnly} canEditMetadata={canEditMetadata} />

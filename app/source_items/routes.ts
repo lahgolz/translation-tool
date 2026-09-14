@@ -28,11 +28,32 @@ const restoreKeyAcl = {
 	scope: 'project' as const,
 	redirectTo: 'projects.translations.index',
 };
+const updateTranslationAcl = {
+	permission: ['translation.update', 'source_item.update'],
+	scope: 'project' as const,
+	redirectTo: 'projects.translations.index',
+};
 
 router
 	.group(() => {
 		router
 			.group(() => {
+				router
+					.get('/:id/translations/:language/edit', [
+						async () => import('./controllers/translations_controller.ts'),
+						'edit',
+					])
+					.as('translations.edit')
+					.use(middleware.acl(viewKeys));
+
+				router
+					.put('/:id/translations/:language', [
+						async () => import('./controllers/translations_controller.ts'),
+						'update',
+					])
+					.as('translations.update')
+					.use(middleware.acl(updateTranslationAcl));
+
 				router
 					.get('/create', [async () => import('./controllers/keys_controller.ts'), 'create'])
 					.as('create')

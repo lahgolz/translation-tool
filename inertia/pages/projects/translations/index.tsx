@@ -33,6 +33,8 @@ type PageProps = InertiaProps<{
 	canCreate: boolean;
 	canTrash: boolean;
 	canRestore: boolean;
+	canEditSource: boolean;
+	editableLanguageCodes: string[];
 }>;
 
 const STATE_TABS: { value: KeyState; label: string }[] = [
@@ -65,6 +67,8 @@ export default function TranslationsIndex({
 	canCreate,
 	canTrash,
 	canRestore,
+	canEditSource,
+	editableLanguageCodes,
 }: PageProps) {
 	const showActions = canTrash || canRestore;
 	const languageQs = languages.join(',');
@@ -179,11 +183,55 @@ export default function TranslationsIndex({
 									</ModalLink>
 								</TableCell>
 
-								{languages.map((code) => (
-									<TableCell key={code} className="text-muted-foreground align-top break-words whitespace-normal">
-										{key.translations.find((translation) => translation.languageCode === code)?.text ?? '—'}
-									</TableCell>
-								))}
+								{languages.map((code) => {
+									const translation = key.translations.find((item) => item.languageCode === code);
+									const canEdit =
+										state === 'active' &&
+										(code === project.defaultLanguage ? canEditSource : editableLanguageCodes.includes(code));
+
+									const content = (
+										<span className="flex flex-col gap-1">
+											<span>{translation?.text ?? '—'}</span>
+
+											{translation?.state === 'outdated' && (
+												<Badge variant="outline" className="w-fit text-xs">
+													Outdated
+												</Badge>
+											)}
+										</span>
+									);
+
+									return (
+										<TableCell
+											key={code}
+											className="text-muted-foreground relative p-0 align-top break-words whitespace-normal"
+										>
+											{canEdit ? (
+												<>
+													<div aria-hidden="true" className="p-2">
+														{content}
+													</div>
+													<ModalLink
+														href={urlFor(
+															'projects.keys.translations.edit',
+															{
+																slug: project.slug,
+																id: key.id,
+																language: code,
+															},
+															{ qs: { languages: languageQs } },
+														)}
+														className="hover:bg-muted/50 absolute inset-0 p-2"
+													>
+														{content}
+													</ModalLink>
+												</>
+											) : (
+												<div className="p-2">{content}</div>
+											)}
+										</TableCell>
+									);
+								})}
 
 								{showActions && (
 									<TableCell className="text-right align-top">

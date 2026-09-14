@@ -13,6 +13,9 @@ export default class KeyTranslationsTransformer extends BaseTransformer<SourceIt
 			translations: this.resource.translations.map((translation) => ({
 				languageCode: translation.languageCode,
 				text: translation.text,
+				state: translation.state,
+				versionNumber: translation.versionNumber,
+				lastSourceVersionSeen: translation.lastSourceVersionSeen,
 			})),
 		};
 	}

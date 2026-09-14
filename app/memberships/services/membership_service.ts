@@ -45,7 +45,9 @@ export class MembershipService {
 		transaction?: TransactionClientContract,
 	): Promise<Membership> {
 		if (!transaction) {
-			return database.transaction(async (trx) => this.create(user, project, grant, trx));
+			return database.transaction(async (databaseTransaction) =>
+				this.create(user, project, grant, databaseTransaction),
+			);
 		}
 
 		const membership = await Membership.create(
@@ -64,7 +66,7 @@ export class MembershipService {
 		transaction?: TransactionClientContract,
 	): Promise<Membership> {
 		if (!transaction) {
-			return database.transaction(async (trx) => this.update(membership, grant, trx));
+			return database.transaction(async (databaseTransaction) => this.update(membership, grant, databaseTransaction));
 		}
 
 		membership.useTransaction(transaction);
@@ -84,7 +86,9 @@ export class MembershipService {
 		transaction?: TransactionClientContract,
 	): Promise<Membership> {
 		if (!transaction) {
-			return database.transaction(async (trx) => this.createOrUpdate(user, project, grant, trx));
+			return database.transaction(async (databaseTransaction) =>
+				this.createOrUpdate(user, project, grant, databaseTransaction),
+			);
 		}
 
 		await User.query({ client: transaction }).where('id', user.id).forUpdate().firstOrFail();
@@ -95,10 +99,10 @@ export class MembershipService {
 	}
 
 	async remove(membership: Membership) {
-		await database.transaction(async (trx) => {
-			membership.useTransaction(trx);
+		await database.transaction(async (databaseTransaction) => {
+			membership.useTransaction(databaseTransaction);
 
-			await this.revokeStaleInvitations(membership, trx);
+			await this.revokeStaleInvitations(membership, databaseTransaction);
 			await membership.delete();
 		});
 	}

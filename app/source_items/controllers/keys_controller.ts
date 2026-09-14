@@ -126,6 +126,12 @@ export default class KeysController {
 		const user = auth.getUserOrFail();
 		const item = await this.findKey(project, params.id);
 
+		if (item.lifecycleState !== 'active') {
+			session.flash('error', 'Only active keys can be updated.');
+
+			return response.redirect().back();
+		}
+
 		const [canRename, canEditMetadata] = await Promise.all([
 			permissionResolver.can(user, 'key.rename', project),
 			permissionResolver.can(user, 'source_item.update', project),
@@ -139,16 +145,17 @@ export default class KeysController {
 		const currentSourceText = item.translations[0].text;
 		const namespace = data.namespace ?? '';
 		const tags = parseTags(data.tags);
+		const description = data.description?.trim() ?? null;
 
 		try {
-			await database.transaction(async (trx) => {
+			await database.transaction(async (databaseTransaction) => {
 				if (canRename && data.keyName !== keyMetadata.keyName) {
-					await sourceItemService.renameKey(item, data.keyName, user, trx);
+					await sourceItemService.renameKey(item, data.keyName, user, databaseTransaction);
 				}
 
 				const metadataChanged =
 					namespace !== keyMetadata.namespace ||
-					(data.description ?? null) !== keyMetadata.description ||
+					description !== keyMetadata.description ||
 					JSON.stringify(tags) !== JSON.stringify(keyMetadata.tags) ||
 					(data.characterLimit ?? null) !== keyMetadata.characterLimit;
 
@@ -157,23 +164,23 @@ export default class KeysController {
 						item,
 						{
 							namespace,
-							description: data.description,
+							description,
 							tags,
 							characterLimit: data.characterLimit ?? null,
 						},
 						user,
-						trx,
+						databaseTransaction,
 					);
 				}
 
-				if (canEditMetadata && data.sourceText !== currentSourceText) {
+				if (canEditMetadata && data.sourceText !== undefined && data.sourceText !== currentSourceText) {
 					await sourceItemService.updateSourceText(
 						project,
 						item,
 						data.sourceText,
 						user,
 						{ minorChange: data.minorChange ?? false },
-						trx,
+						databaseTransaction,
 					);
 				}
 			});

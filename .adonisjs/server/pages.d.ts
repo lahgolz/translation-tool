@@ -28,6 +28,7 @@ declare module '@adonisjs/inertia/types' {
     'projects/keys/show': ExtractProps<(typeof import('../../inertia/pages/projects/keys/show.tsx'))['default']>
     'projects/settings': ExtractProps<(typeof import('../../inertia/pages/projects/settings.tsx'))['default']>
     'projects/show': ExtractProps<(typeof import('../../inertia/pages/projects/show.tsx'))['default']>
+    'projects/translations/edit': ExtractProps<(typeof import('../../inertia/pages/projects/translations/edit.tsx'))['default']>
     'projects/translations/index': ExtractProps<(typeof import('../../inertia/pages/projects/translations/index.tsx'))['default']>
   }
 }

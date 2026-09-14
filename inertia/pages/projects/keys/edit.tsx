@@ -51,6 +51,7 @@ export default function KeysEdit({ project, keyItem, readOnly, canRename, canEdi
 								canRename={canRename}
 								canEditMetadata={canEditMetadata}
 								canSave={canSave}
+								showSourceText={false}
 							/>
 						)}
 					</Form>

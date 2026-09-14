@@ -31,6 +31,10 @@ export interface ApiDefinition {
       default: typeof routes['projects.languages.default']
     }
     keys: {
+      translations: {
+        edit: typeof routes['projects.keys.translations.edit']
+        update: typeof routes['projects.keys.translations.update']
+      }
       create: typeof routes['projects.keys.create']
       store: typeof routes['projects.keys.store']
       show: typeof routes['projects.keys.show']

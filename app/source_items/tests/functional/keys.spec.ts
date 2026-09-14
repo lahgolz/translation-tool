@@ -172,7 +172,6 @@ test.group('Keys', (group) => {
 			.withCsrfToken()
 			.form({
 				keyName: 'auth.heading',
-				sourceText: 'Sign in',
 				description: 'Login title',
 				characterLimit: '60',
 			});
@@ -210,6 +209,46 @@ test.group('Keys', (group) => {
 			.firstOrFail();
 		assert.equal(sourceTranslation.text, 'Log in');
 		assert.equal(sourceTranslation.versionNumber, 2);
+	});
+
+	test('clears key metadata fields and rejects updates to archived keys', async ({ client, assert }) => {
+		const project = await ProjectFactory.create();
+		const user = await createAuthorizedUser('developer-clear@example.com', project, [
+			'project.view',
+			'source_item.update',
+			'source_item.archive',
+		]);
+		const sourceItem = await sourceItemService.createKey(
+			project,
+			{ keyName: 'auth.title', namespace: 'auth', sourceText: 'Sign in', description: 'Login title' },
+			user,
+		);
+
+		const clearResponse = await client
+			.put(`/projects/${project.slug}/keys/${sourceItem.id}`)
+			.loginAs(user)
+			.redirects(0)
+			.withCsrfToken()
+			.form({ keyName: 'auth.title', namespace: '', description: '' });
+		clearResponse.assertHeader('location', `/projects/${project.slug}/keys/${sourceItem.id}`);
+
+		const metadata = await KeyMetadata.query().where('sourceItemId', sourceItem.id).firstOrFail();
+		assert.equal(metadata.namespace, '');
+		assert.isNull(metadata.description);
+
+		await sourceItemService.archiveKey(sourceItem, 'No longer used', user);
+
+		const archivedResponse = await client
+			.put(`/projects/${project.slug}/keys/${sourceItem.id}`)
+			.loginAs(user)
+			.redirects(0)
+			.withCsrfToken()
+			.header('referer', `/projects/${project.slug}/keys/${sourceItem.id}`)
+			.form({ keyName: 'auth.title', sourceText: 'Changed' });
+		archivedResponse.assertFlashMessage('error', 'Only active keys can be updated.');
+
+		await sourceItem.refresh();
+		assert.equal(sourceItem.lifecycleState, 'archived');
 	});
 
 	test('rejects renaming into a name that already exists as an inline field error', async ({ client }) => {

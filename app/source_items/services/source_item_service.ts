@@ -37,7 +37,9 @@ export class SourceItemService {
 		transaction?: TransactionClientContract,
 	): Promise<SourceItem> {
 		if (!transaction) {
-			return database.transaction(async (trx) => this.createKey(project, data, actor, trx));
+			return database.transaction(async (databaseTransaction) =>
+				this.createKey(project, data, actor, databaseTransaction),
+			);
 		}
 
 		const lockedProject = await this.lockProject(project.id, transaction);
@@ -123,7 +125,9 @@ export class SourceItemService {
 		transaction?: TransactionClientContract,
 	): Promise<KeyMetadata> {
 		if (!transaction) {
-			return database.transaction(async (trx) => this.renameKey(sourceItem, newKeyName, actor, trx));
+			return database.transaction(async (databaseTransaction) =>
+				this.renameKey(sourceItem, newKeyName, actor, databaseTransaction),
+			);
 		}
 
 		await this.lockProject(sourceItem.projectId, transaction);
@@ -172,27 +176,53 @@ export class SourceItemService {
 		transaction?: TransactionClientContract,
 	): Promise<Translation> {
 		if (!transaction) {
-			return database.transaction(async (trx) =>
-				this.updateSourceText(project, sourceItem, newText, actor, options, trx),
+			return database.transaction(async (databaseTransaction) =>
+				this.updateSourceText(project, sourceItem, newText, actor, options, databaseTransaction),
 			);
 		}
 
 		const lockedProject = await this.lockProject(project.id, transaction);
-		const sourceTranslation = await Translation.query({ client: transaction })
-			.where('sourceItemId', sourceItem.id)
-			.andWhere('languageCode', lockedProject.defaultLanguage)
+		const lockedSourceItem = await SourceItem.query({ client: transaction })
+			.where('id', sourceItem.id)
+			.andWhere('projectId', lockedProject.id)
+			.andWhere('type', 'key')
 			.forUpdate()
 			.firstOrFail();
 
-		const previousText = sourceTranslation.text;
-		const stateBefore = sourceTranslation.state;
-		const nextVersionNumber = sourceTranslation.versionNumber + 1;
+		if (lockedSourceItem.lifecycleState !== 'active') {
+			throw new Error('Only active keys can be updated.');
+		}
 
-		sourceTranslation.text = newText;
-		sourceTranslation.state = 'translated';
-		sourceTranslation.versionNumber = nextVersionNumber;
+		let sourceTranslation = await Translation.query({ client: transaction })
+			.where('sourceItemId', lockedSourceItem.id)
+			.andWhere('languageCode', lockedProject.defaultLanguage)
+			.forUpdate()
+			.first();
 
-		await sourceTranslation.useTransaction(transaction).save();
+		const previousText = sourceTranslation?.text ?? null;
+		const stateBefore = sourceTranslation?.state ?? null;
+		const nextVersionNumber = sourceTranslation ? sourceTranslation.versionNumber + 1 : 1;
+
+		if (sourceTranslation) {
+			sourceTranslation.text = newText;
+			sourceTranslation.state = 'translated';
+			sourceTranslation.versionNumber = nextVersionNumber;
+
+			await sourceTranslation.useTransaction(transaction).save();
+		} else {
+			sourceTranslation = await Translation.create(
+				{
+					sourceItemId: lockedSourceItem.id,
+					languageCode: lockedProject.defaultLanguage,
+					text: newText,
+					state: 'translated',
+					versionNumber: nextVersionNumber,
+					lastSourceVersionSeen: nextVersionNumber,
+					updatedBy: actor.id,
+				},
+				{ client: transaction },
+			);
+		}
 
 		await TranslationVersion.create(
 			{
@@ -215,7 +245,7 @@ export class SourceItemService {
 				actorId: actor.id,
 				eventType: 'source_item.updated',
 				entityType: 'source_item',
-				entityId: sourceItem.id,
+				entityId: lockedSourceItem.id,
 				summary: `Source text updated${options.minorChange ? ' (minor change)' : ''}`,
 				metadata: { previousText, newText, minorChange: options.minorChange },
 			},
@@ -223,7 +253,7 @@ export class SourceItemService {
 		);
 
 		if (!options.minorChange) {
-			await this.flagReviewedTranslations(sourceItem, lockedProject.defaultLanguage, actor, transaction);
+			await this.flagReviewedTranslations(lockedSourceItem, lockedProject.defaultLanguage, actor, transaction);
 		}
 
 		return sourceTranslation;
@@ -236,11 +266,9 @@ export class SourceItemService {
 		transaction?: TransactionClientContract,
 	): Promise<KeyMetadata> {
 		if (!transaction) {
-			return database.transaction(async (trx) => this.updateMetadata(sourceItem, data, actor, trx));
-		}
-
-		if (data.namespace) {
-			await this.lockProject(sourceItem.projectId, transaction);
+			return database.transaction(async (databaseTransaction) =>
+				this.updateMetadata(sourceItem, data, actor, databaseTransaction),
+			);
 		}
 
 		const keyMetadata = await KeyMetadata.query({ client: transaction })
@@ -248,7 +276,9 @@ export class SourceItemService {
 			.forUpdate()
 			.firstOrFail();
 
-		if (data.namespace && data.namespace !== keyMetadata.namespace) {
+		if (data.namespace !== undefined && data.namespace !== keyMetadata.namespace) {
+			await this.lockProject(sourceItem.projectId, transaction);
+
 			const duplicate = await this.findKeyMetadata(
 				keyMetadata.projectId,
 				data.namespace,
@@ -263,7 +293,7 @@ export class SourceItemService {
 			keyMetadata.namespace = data.namespace;
 		}
 
-		if (data.description) {
+		if (data.description !== undefined) {
 			keyMetadata.description = data.description;
 		}
 
@@ -300,7 +330,9 @@ export class SourceItemService {
 		transaction?: TransactionClientContract,
 	): Promise<SourceItem> {
 		if (!transaction) {
-			return database.transaction(async (trx) => this.archiveKey(sourceItem, reason, actor, trx));
+			return database.transaction(async (databaseTransaction) =>
+				this.archiveKey(sourceItem, reason, actor, databaseTransaction),
+			);
 		}
 
 		const item = await SourceItem.query({ client: transaction }).where('id', sourceItem.id).forUpdate().firstOrFail();
@@ -333,7 +365,7 @@ export class SourceItemService {
 
 	async trashKey(sourceItem: SourceItem, actor: User, transaction?: TransactionClientContract): Promise<SourceItem> {
 		if (!transaction) {
-			return database.transaction(async (trx) => this.trashKey(sourceItem, actor, trx));
+			return database.transaction(async (databaseTransaction) => this.trashKey(sourceItem, actor, databaseTransaction));
 		}
 
 		const item = await SourceItem.query({ client: transaction }).where('id', sourceItem.id).forUpdate().firstOrFail();
@@ -359,7 +391,7 @@ export class SourceItemService {
 
 	async restore(sourceItem: SourceItem, actor: User, transaction?: TransactionClientContract): Promise<SourceItem> {
 		if (!transaction) {
-			return database.transaction(async (trx) => this.restore(sourceItem, actor, trx));
+			return database.transaction(async (databaseTransaction) => this.restore(sourceItem, actor, databaseTransaction));
 		}
 
 		const item = await SourceItem.query({ client: transaction }).where('id', sourceItem.id).forUpdate().firstOrFail();

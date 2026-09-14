@@ -120,6 +120,18 @@ const routes = {
     tokens: [{"old":"/projects/:slug/languages/:language/default","type":0,"val":"projects","end":""},{"old":"/projects/:slug/languages/:language/default","type":1,"val":"slug","end":""},{"old":"/projects/:slug/languages/:language/default","type":0,"val":"languages","end":""},{"old":"/projects/:slug/languages/:language/default","type":1,"val":"language","end":""},{"old":"/projects/:slug/languages/:language/default","type":0,"val":"default","end":""}],
     types: placeholder as Registry['projects.languages.default']['types'],
   },
+  'projects.keys.translations.edit': {
+    methods: ["GET","HEAD"],
+    pattern: '/projects/:slug/keys/:id/translations/:language/edit',
+    tokens: [{"old":"/projects/:slug/keys/:id/translations/:language/edit","type":0,"val":"projects","end":""},{"old":"/projects/:slug/keys/:id/translations/:language/edit","type":1,"val":"slug","end":""},{"old":"/projects/:slug/keys/:id/translations/:language/edit","type":0,"val":"keys","end":""},{"old":"/projects/:slug/keys/:id/translations/:language/edit","type":1,"val":"id","end":""},{"old":"/projects/:slug/keys/:id/translations/:language/edit","type":0,"val":"translations","end":""},{"old":"/projects/:slug/keys/:id/translations/:language/edit","type":1,"val":"language","end":""},{"old":"/projects/:slug/keys/:id/translations/:language/edit","type":0,"val":"edit","end":""}],
+    types: placeholder as Registry['projects.keys.translations.edit']['types'],
+  },
+  'projects.keys.translations.update': {
+    methods: ["PUT"],
+    pattern: '/projects/:slug/keys/:id/translations/:language',
+    tokens: [{"old":"/projects/:slug/keys/:id/translations/:language","type":0,"val":"projects","end":""},{"old":"/projects/:slug/keys/:id/translations/:language","type":1,"val":"slug","end":""},{"old":"/projects/:slug/keys/:id/translations/:language","type":0,"val":"keys","end":""},{"old":"/projects/:slug/keys/:id/translations/:language","type":1,"val":"id","end":""},{"old":"/projects/:slug/keys/:id/translations/:language","type":0,"val":"translations","end":""},{"old":"/projects/:slug/keys/:id/translations/:language","type":1,"val":"language","end":""}],
+    types: placeholder as Registry['projects.keys.translations.update']['types'],
+  },
   'projects.keys.create': {
     methods: ["GET","HEAD"],
     pattern: '/projects/:slug/keys/create',

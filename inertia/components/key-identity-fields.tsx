@@ -12,12 +12,14 @@ export function KeyIdentityFields({
 	readOnly,
 	canRename,
 	canEditMetadata,
+	showSourceText = true,
 }: {
 	keyItem: Data.SourceItems.Key;
 	errors: FormErrors;
 	readOnly: boolean;
 	canRename: boolean;
 	canEditMetadata: boolean;
+	showSourceText?: boolean;
 }) {
 	const metadataDisabled = readOnly || !canEditMetadata;
 
@@ -47,24 +49,28 @@ export function KeyIdentityFields({
 				{errors.keyName && <FieldError>{errors.keyName}</FieldError>}
 			</Field>
 
-			<Field data-invalid={errors.sourceText ? true : undefined}>
-				<FieldLabel htmlFor="sourceText">Source text</FieldLabel>
-				<Textarea
-					id="sourceText"
-					name="sourceText"
-					defaultValue={keyItem.sourceText}
-					disabled={metadataDisabled}
-					aria-invalid={errors.sourceText ? true : undefined}
-				/>
-				{errors.sourceText && <FieldError>{errors.sourceText}</FieldError>}
-			</Field>
+			{showSourceText && (
+				<>
+					<Field data-invalid={errors.sourceText ? true : undefined}>
+						<FieldLabel htmlFor="sourceText">Source text</FieldLabel>
+						<Textarea
+							id="sourceText"
+							name="sourceText"
+							defaultValue={keyItem.sourceText}
+							disabled={metadataDisabled}
+							aria-invalid={errors.sourceText ? true : undefined}
+						/>
+						{errors.sourceText && <FieldError>{errors.sourceText}</FieldError>}
+					</Field>
 
-			<Field orientation="horizontal">
-				<Checkbox id="minorChange" name="minorChange" disabled={metadataDisabled} />
-				<FieldLabel htmlFor="minorChange" className="font-normal">
-					Minor change (don&apos;t flag reviewed translations for re-review)
-				</FieldLabel>
-			</Field>
+					<Field orientation="horizontal">
+						<Checkbox id="minorChange" name="minorChange" disabled={metadataDisabled} />
+						<FieldLabel htmlFor="minorChange" className="font-normal">
+							Minor change (don&apos;t flag reviewed translations for re-review)
+						</FieldLabel>
+					</Field>
+				</>
+			)}
 		</>
 	);
 }

@@ -235,6 +235,30 @@ export interface Registry {
       errorResponse: unknown
     }
   }
+  'projects.keys.translations.edit': {
+    methods: ["GET","HEAD"]
+    pattern: '/projects/:slug/keys/:id/translations/:language/edit'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue, ParamValue, ParamValue]
+      params: { slug: ParamValue; id: ParamValue; language: ParamValue }
+      query: {}
+      response: unknown
+      errorResponse: unknown
+    }
+  }
+  'projects.keys.translations.update': {
+    methods: ["PUT"]
+    pattern: '/projects/:slug/keys/:id/translations/:language'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue, ParamValue, ParamValue]
+      params: { slug: ParamValue; id: ParamValue; language: ParamValue }
+      query: {}
+      response: unknown
+      errorResponse: unknown
+    }
+  }
   'projects.keys.create': {
     methods: ["GET","HEAD"]
     pattern: '/projects/:slug/keys/create'
