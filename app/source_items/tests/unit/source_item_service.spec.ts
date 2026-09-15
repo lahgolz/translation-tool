@@ -3,14 +3,18 @@ import KeyMetadata from '#source_items/models/key_metadata';
 import SourceItem from '#source_items/models/source_item';
 import Translation from '#source_items/models/translation';
 import TranslationVersion from '#source_items/models/translation_version';
-import sourceItemService from '#source_items/services/source_item_service';
+import SourceItemService from '#source_items/services/source_item_service';
+import app from '@adonisjs/core/services/app';
 import testUtils from '@adonisjs/core/services/test_utils';
 import { test } from '@japa/runner';
 
 import { ProjectFactory } from '#database/factories/project_factory';
 import { TranslationFactory } from '#database/factories/translation_factory';
 import { UserFactory } from '#database/factories/user_factory';
-import projectService from '#projects/services/project_service';
+import ProjectService from '#projects/services/project_service';
+
+const projectService = await app.container.make(ProjectService);
+const sourceItemService = await app.container.make(SourceItemService);
 
 test.group('SourceItemService', (group) => {
 	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());

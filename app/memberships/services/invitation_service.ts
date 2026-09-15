@@ -1,3 +1,4 @@
+import { inject } from '@adonisjs/core';
 import { urlFor } from '@adonisjs/core/services/url_builder';
 import database from '@adonisjs/lucid/services/db';
 import type { QueryClientContract } from '@adonisjs/lucid/types/database';
@@ -12,16 +13,19 @@ import User from '#users/models/user';
 import InvitationNotification from '../mails/invitation_notification.ts';
 import Invitation from '../models/invitation.ts';
 import type { ResolvedGrant } from './grant_service.ts';
-import membershipService from './membership_service.ts';
+import MembershipService from './membership_service.ts';
 
 const INVITATION_TTL_DAYS = 7;
 
 export type InvitationFailure = 'not_found' | 'expired' | 'accepted' | 'wrong_account' | 'already_member';
 export type InvitationAcceptance =
-	| { success: true; invitation: Invitation; membership: Awaited<ReturnType<typeof membershipService.createOrUpdate>> }
+	| { success: true; invitation: Invitation; membership: Awaited<ReturnType<MembershipService['createOrUpdate']>> }
 	| { success: false; failure: InvitationFailure };
 
+@inject()
 export class InvitationService {
+	constructor(private membershipService: MembershipService) {}
+
 	listFor(project: Project | null) {
 		const query = Invitation.query()
 			.whereNull('acceptedAt')
@@ -119,7 +123,7 @@ export class InvitationService {
 				return { success: false, failure: failure ?? 'not_found' };
 			}
 
-			const hasAccess = await membershipService.hasAccess(user, invitation.project ?? null, transaction);
+			const hasAccess = await this.membershipService.hasAccess(user, invitation.project ?? null, transaction);
 
 			if (hasAccess) {
 				return { success: false, failure: 'already_member' };
@@ -146,7 +150,12 @@ export class InvitationService {
 				languages: invitation.languages.map((language) => language.languageCode),
 			};
 
-			const membership = await membershipService.createOrUpdate(user, invitation.project ?? null, grant, transaction);
+			const membership = await this.membershipService.createOrUpdate(
+				user,
+				invitation.project ?? null,
+				grant,
+				transaction,
+			);
 
 			invitation.acceptedAt = acceptedAt;
 
@@ -167,4 +176,4 @@ export class InvitationService {
 	}
 }
 
-export default new InvitationService();
+export default InvitationService;

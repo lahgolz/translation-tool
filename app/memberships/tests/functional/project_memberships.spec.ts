@@ -1,3 +1,4 @@
+import app from '@adonisjs/core/services/app';
 import testUtils from '@adonisjs/core/services/test_utils';
 import { Acl } from '@holoyan/adonisjs-permissions';
 import { test } from '@japa/runner';
@@ -6,9 +7,12 @@ import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
 import Invitation from '#memberships/models/invitation';
 import Membership from '#memberships/models/membership';
-import invitationService from '#memberships/services/invitation_service';
-import membershipService from '#memberships/services/membership_service';
+import InvitationService from '#memberships/services/invitation_service';
+import MembershipService from '#memberships/services/membership_service';
 import { grantMembership } from '#test-helpers/grants';
+
+const invitationService = await app.container.make(InvitationService);
+const membershipService = await app.container.make(MembershipService);
 
 async function createProjectManager(project: Awaited<ReturnType<typeof ProjectFactory.create>>) {
 	const user = await UserFactory.create();

@@ -1,5 +1,6 @@
 // oxlint-disable unbound-method
 
+import app from '@adonisjs/core/services/app';
 import hash from '@adonisjs/core/services/hash';
 import testUtils from '@adonisjs/core/services/test_utils';
 import { test } from '@japa/runner';
@@ -7,7 +8,9 @@ import { test } from '@japa/runner';
 import { grantMembership } from '#test-helpers/grants';
 import User from '#users/models/user';
 
-import passwordResetService from '../../services/password_reset_service.ts';
+import PasswordResetService from '../../services/password_reset_service.ts';
+
+const passwordResetService = await app.container.make(PasswordResetService);
 
 test.group('Password reset (browser)', (group) => {
 	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());

@@ -1,14 +1,22 @@
+import { inject } from '@adonisjs/core';
 import type { HttpContext } from '@adonisjs/core/http';
-import { Permission } from '@holoyan/adonisjs-permissions';
 
-import Role from '../models/role.ts';
-import roleService from '../services/role_service.ts';
+import RolePolicy from '../policies/role_policy.ts';
+import RoleQuery from '../queries/role_query.ts';
+import RoleService from '../services/role_service.ts';
 import PermissionTransformer from '../transformers/permission_transformer.ts';
 import { createRoleValidator } from '../validators/roles.ts';
 
+@inject()
 export default class RolesController {
+	constructor(
+		private rolePolicy: RolePolicy,
+		private roleQuery: RoleQuery,
+		private roleService: RoleService,
+	) {}
+
 	async create({ inertia }: HttpContext) {
-		const permissions = await Permission.query().orderBy('slug', 'asc');
+		const permissions = await this.roleQuery.listPermissions();
 
 		return inertia.modal(
 			'admin/roles/create',
@@ -20,7 +28,7 @@ export default class RolesController {
 	async store({ request, response, session }: HttpContext) {
 		const data = await request.validateUsing(createRoleValidator);
 
-		await roleService.createRole({
+		await this.roleService.createRole({
 			name: data.name,
 			description: data.description ?? null,
 			permissions: data.permissions,
@@ -32,13 +40,13 @@ export default class RolesController {
 	}
 
 	async destroy({ params, response, session }: HttpContext) {
-		const role = await Role.findByOrFail('slug', params.slug);
+		const role = await this.roleQuery.findBySlug(params.slug);
 
-		if (role.isSystem) {
+		if (!this.rolePolicy.canDelete(role)) {
 			return response.abort({ message: 'Default roles cannot be deleted' }, 403);
 		}
 
-		await roleService.deleteRole(role);
+		await this.roleService.deleteRole(role);
 
 		session.flash('success', 'Role deleted');
 

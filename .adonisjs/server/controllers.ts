@@ -3,4 +3,27 @@
  * DO NOT EDIT manually
  */
 
-export const controllers = {}
+export const controllers = {
+  auth: {
+    PasswordResets: () => import('#app/auth/controllers/password_resets_controller'),
+    Session: () => import('#app/auth/controllers/session_controller'),
+  },
+  memberships: {
+    Admin: () => import('#app/memberships/controllers/admin_controller'),
+    InvitationAcceptance: () => import('#app/memberships/controllers/invitation_acceptance_controller'),
+    Invitations: () => import('#app/memberships/controllers/invitations_controller'),
+    Memberships: () => import('#app/memberships/controllers/memberships_controller'),
+  },
+  permissions: {
+    Roles: () => import('#app/permissions/controllers/roles_controller'),
+  },
+  projects: {
+    ProjectLanguages: () => import('#app/projects/controllers/project_languages_controller'),
+    ProjectPictures: () => import('#app/projects/controllers/project_pictures_controller'),
+    Projects: () => import('#app/projects/controllers/projects_controller'),
+  },
+  sourceItems: {
+    Keys: () => import('#app/source_items/controllers/keys_controller'),
+    Translations: () => import('#app/source_items/controllers/translations_controller'),
+  },
+}

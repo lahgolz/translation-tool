@@ -1,13 +1,14 @@
+import { inject } from '@adonisjs/core';
 import { Acl, Permission } from '@holoyan/adonisjs-permissions';
 
 import Role from '#permissions/models/role';
-import roleService from '#permissions/services/role_service';
+import RoleService from '#permissions/services/role_service';
 import PermissionTransformer from '#permissions/transformers/permission_transformer';
 import type Project from '#projects/models/project';
 import type User from '#users/models/user';
 
 import AssignableRoleTransformer from '../transformers/assignable_role_transformer.ts';
-import permissionResolver, { LANGUAGE_SCOPED_ROLES } from './permission_resolver.ts';
+import PermissionResolver, { LANGUAGE_SCOPED_ROLES } from './permission_resolver.ts';
 
 export interface GrantInput {
 	mode: 'role' | 'permissions';
@@ -24,7 +25,13 @@ export interface ResolvedGrant {
 
 export type GrantResult = { success: true; grant: ResolvedGrant } | { success: false; error: string };
 
+@inject()
 export class GrantService {
+	constructor(
+		private roleService: RoleService,
+		private permissionResolver: PermissionResolver,
+	) {}
+
 	async resolve(project: Project | null, input: GrantInput, actor: User): Promise<GrantResult> {
 		const result =
 			input.mode === 'role' ? await this.resolveRole(project, input) : await this.resolvePermissions(input);
@@ -38,9 +45,9 @@ export class GrantService {
 
 	async grantOptions(actor: User, project: Project | null) {
 		const [roles, permissions, ceiling] = await Promise.all([
-			roleService.listAssignableRoles(),
+			this.roleService.listAssignableRoles(),
 			Permission.query().orderBy('slug', 'asc'),
-			permissionResolver.permissionSlugs(actor, project),
+			this.permissionResolver.permissionSlugs(actor, project),
 		]);
 
 		const allowedRoles = [];
@@ -63,7 +70,7 @@ export class GrantService {
 	}
 
 	private async enforceCeiling(actor: User, project: Project | null, grant: ResolvedGrant): Promise<GrantResult> {
-		const ceiling = await permissionResolver.permissionSlugs(actor, project);
+		const ceiling = await this.permissionResolver.permissionSlugs(actor, project);
 		const granted = await this.permissionSlugsOf(grant);
 
 		if (!this.withinCeiling(ceiling, [...granted])) {
@@ -150,4 +157,4 @@ export class GrantService {
 	}
 }
 
-export default new GrantService();
+export default GrantService;

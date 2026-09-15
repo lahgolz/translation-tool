@@ -1,11 +1,8 @@
-import { errors } from '@adonisjs/auth';
+import { inject } from '@adonisjs/core';
 import type { HttpContext } from '@adonisjs/core/http';
-import limiter from '@adonisjs/limiter/services/main';
 
-import User from '#users/models/user';
-
-import invitationService, { type InvitationFailure } from '../services/invitation_service.ts';
-import membershipService from '../services/membership_service.ts';
+import InvitationAcceptanceService from '../services/invitation_acceptance_service.ts';
+import InvitationService, { type InvitationFailure } from '../services/invitation_service.ts';
 import { loginForInvitationValidator, registerForInvitationValidator } from '../validators/memberships.ts';
 
 const FAILURE_MESSAGES: Record<InvitationFailure, string> = {
@@ -16,36 +13,36 @@ const FAILURE_MESSAGES: Record<InvitationFailure, string> = {
 	already_member: 'You already have access — this invitation is no longer needed.',
 };
 
+@inject()
 export default class InvitationAcceptanceController {
-	async show({ params, auth, inertia }: HttpContext) {
-		const invitation = await invitationService.findByToken(params.token);
-		const user = auth.user ?? null;
-		let failure = invitationService.statusOf(invitation, user);
-		const hasAccess = user && invitation && (await membershipService.hasAccess(user, invitation.project ?? null));
+	constructor(
+		private invitationAcceptanceService: InvitationAcceptanceService,
+		private invitationService: InvitationService,
+	) {}
 
-		if (!failure && hasAccess) {
-			failure = 'already_member';
-		}
+	async show({ params, auth, inertia }: HttpContext) {
+		const invitation = await this.invitationService.findByToken(params.token);
+		const user = auth.user ?? null;
+		const failure = await this.invitationAcceptanceService.statusOf(invitation, user);
 
 		if (failure || !invitation) {
 			return inertia.render('invitations/invalid', { message: FAILURE_MESSAGES[failure ?? 'not_found'] });
 		}
 
-		const scope = invitation.project ? invitation.project.name : 'all projects';
-		const existingAccount = user ? null : await invitationService.findUserByEmail(invitation.email);
+		const existingAccount = user ? null : await this.invitationService.findUserByEmail(invitation.email);
 
 		return inertia.render('invitations/show', {
 			token: invitation.token,
 			email: invitation.email,
-			scope,
+			scope: invitation.project ? invitation.project.name : 'all projects',
 			mode: user ? 'confirm' : existingAccount ? 'login' : 'register',
 		});
 	}
 
 	async accept({ params, auth, request, response, session }: HttpContext) {
-		const invitation = await invitationService.findByToken(params.token);
+		const invitation = await this.invitationService.findByToken(params.token);
 		const user = auth.user ?? null;
-		const failure = invitationService.statusOf(invitation, user);
+		const failure = await this.invitationAcceptanceService.statusOf(invitation, user);
 
 		if (failure || !invitation) {
 			session.flash('error', FAILURE_MESSAGES[failure ?? 'not_found']);
@@ -53,7 +50,7 @@ export default class InvitationAcceptanceController {
 			return response.redirect().toRoute('invitations.show', { token: params.token });
 		}
 
-		const acceptedAs = user ?? (await this.authenticate(invitation.email, request, auth));
+		const acceptedAs = user ?? (await this.authenticate(invitation.email, request));
 
 		if (!acceptedAs) {
 			session.flash('error', 'Invalid email or password');
@@ -61,9 +58,13 @@ export default class InvitationAcceptanceController {
 			return response.redirect().back();
 		}
 
+		if (!user) {
+			await auth.use('web').login(acceptedAs);
+		}
+
 		session.put('authVersion', acceptedAs.authVersion);
 
-		const result = await invitationService.accept(params.token, acceptedAs);
+		const result = await this.invitationService.accept(params.token, acceptedAs);
 
 		if (!result.success) {
 			session.flash('error', FAILURE_MESSAGES[result.failure]);
@@ -81,42 +82,17 @@ export default class InvitationAcceptanceController {
 			: response.redirect().toRoute('projects.index');
 	}
 
-	private async authenticate(email: string, request: HttpContext['request'], auth: HttpContext['auth']) {
-		const existingAccount = await invitationService.findUserByEmail(email);
+	private async authenticate(email: string, request: HttpContext['request']) {
+		const existingAccount = await this.invitationService.findUserByEmail(email);
 
-		const user = existingAccount ? await this.loginExisting(email, request) : await this.registerNew(email, request);
+		if (existingAccount) {
+			const { password } = await request.validateUsing(loginForInvitationValidator);
 
-		if (!user) {
-			return null;
+			return this.invitationAcceptanceService.login(email, password, request.ip());
 		}
 
-		await auth.use('web').login(user);
-
-		return user;
-	}
-
-	private async loginExisting(email: string, request: HttpContext['request']) {
-		const { password } = await request.validateUsing(loginForInvitationValidator);
-
-		const loginLimiter = limiter.use({ requests: 5, duration: '1 min', blockDuration: '20 mins' });
-		const key = `invitation_login_${request.ip()}_${email}`;
-
-		try {
-			const [limitError, user] = await loginLimiter.penalize(key, async () => User.verifyCredentials(email, password));
-
-			return limitError ? null : user;
-		} catch (error) {
-			if (error instanceof errors.E_INVALID_CREDENTIALS) {
-				return null;
-			}
-
-			throw error;
-		}
-	}
-
-	private async registerNew(email: string, request: HttpContext['request']) {
 		const { name, password } = await request.validateUsing(registerForInvitationValidator);
 
-		return User.create({ email, name, password });
+		return this.invitationAcceptanceService.register(email, name, password);
 	}
 }

@@ -1,6 +1,7 @@
 import KeyMetadata from '#source_items/models/key_metadata';
 import Translation from '#source_items/models/translation';
-import sourceItemService from '#source_items/services/source_item_service';
+import SourceItemService from '#source_items/services/source_item_service';
+import app from '@adonisjs/core/services/app';
 import testUtils from '@adonisjs/core/services/test_utils';
 import { test } from '@japa/runner';
 
@@ -9,6 +10,8 @@ import { UserFactory } from '#database/factories/user_factory';
 import Project from '#projects/models/project';
 import { grantMembership } from '#test-helpers/grants';
 import User from '#users/models/user';
+
+const sourceItemService = await app.container.make(SourceItemService);
 
 async function createAuthorizedUser(email: string, project: Project, permissions: string[]) {
 	const user = await User.create({ email, password: 'secret123' });

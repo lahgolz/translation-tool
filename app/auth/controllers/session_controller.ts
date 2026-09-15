@@ -1,12 +1,13 @@
-import { errors } from '@adonisjs/auth';
+import { inject } from '@adonisjs/core';
 import type { HttpContext } from '@adonisjs/core/http';
-import limiter from '@adonisjs/limiter/services/main';
 
-import User from '#users/models/user';
-
+import SessionService from '../services/session_service.ts';
 import { loginValidator } from '../validators/user.ts';
 
+@inject()
 export default class SessionController {
+	constructor(private sessionService: SessionService) {}
+
 	async create({ inertia }: HttpContext) {
 		inertia.clearHistory();
 
@@ -15,38 +16,24 @@ export default class SessionController {
 
 	async store({ request, auth, response, session }: HttpContext) {
 		const { email, password } = await request.validateUsing(loginValidator);
+		const result = await this.sessionService.authenticate(email, password, request.ip());
 
-		const loginLimiter = limiter.use({ requests: 5, duration: '1 min', blockDuration: '20 mins' });
-		const key = `login_${request.ip()}_${email}`;
+		if (result.status === 'limited') {
+			session.flash('error', `Too many attempts. Try again in ${Math.ceil(result.availableIn / 60)} minute(s).`);
 
-		try {
-			const [limitError, user] = await loginLimiter.penalize(key, async () => User.verifyCredentials(email, password));
-
-			if (limitError) {
-				session.flash(
-					'error',
-					`Too many attempts. Try again in ${Math.ceil(limitError.response.availableIn / 60)} minute(s).`,
-				);
-				response.redirect().back();
-
-				return;
-			}
-
-			await auth.use('web').login(user);
-
-			session.put('authVersion', user.authVersion);
-		} catch (error) {
-			if (!(error instanceof errors.E_INVALID_CREDENTIALS)) {
-				throw error;
-			}
-
-			session.flash('error', 'Invalid email or password');
-			response.redirect().back();
-
-			return;
+			return response.redirect().back();
 		}
 
-		response.redirect().toRoute('projects.index');
+		if (result.status === 'invalid') {
+			session.flash('error', 'Invalid email or password');
+
+			return response.redirect().back();
+		}
+
+		await auth.use('web').login(result.user);
+		session.put('authVersion', result.user.authVersion);
+
+		return response.redirect().toRoute('projects.index');
 	}
 
 	async destroy({ auth, response }: HttpContext) {

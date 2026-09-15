@@ -18,7 +18,9 @@ async function checkKeyNameUnique(value: unknown, _options: undefined, field: Fi
 		query.andWhereNot('sourceItemId', meta.ignoreSourceItemId);
 	}
 
-	if (await query.first()) {
+	const existingKey = await query.first();
+
+	if (existingKey) {
 		field.report('A key with this name already exists in this namespace.', 'unique', field);
 	}
 }

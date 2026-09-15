@@ -1,12 +1,14 @@
+import { inject } from '@adonisjs/core';
 import { BaseTransformer } from '@adonisjs/core/transformers';
 
 import PermissionTransformer from '#permissions/transformers/permission_transformer';
 
 import type Invitation from '../models/invitation.ts';
-import invitationService from '../services/invitation_service.ts';
+import InvitationService from '../services/invitation_service.ts';
 
 export default class InvitationTransformer extends BaseTransformer<Invitation> {
-	toObject() {
+	@inject()
+	toObject(invitationService: InvitationService) {
 		return {
 			...this.pick(this.resource, ['id', 'email', 'projectId', 'expiresAt', 'createdAt']),
 			isGlobal: this.resource.isGlobal,

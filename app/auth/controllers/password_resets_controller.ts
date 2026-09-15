@@ -1,10 +1,13 @@
+import { inject } from '@adonisjs/core';
 import type { HttpContext } from '@adonisjs/core/http';
-import limiter from '@adonisjs/limiter/services/main';
 
-import passwordResetService from '../services/password_reset_service.ts';
+import PasswordResetService from '../services/password_reset_service.ts';
 import { forgotPasswordValidator, resetPasswordValidator } from '../validators/user.ts';
 
+@inject()
 export default class PasswordResetsController {
+	constructor(private passwordResetService: PasswordResetService) {}
+
 	async create({ inertia }: HttpContext) {
 		return inertia.render('auth/forgot-password', {});
 	}
@@ -12,11 +15,7 @@ export default class PasswordResetsController {
 	async store({ request, response, session }: HttpContext) {
 		const { email } = await request.validateUsing(forgotPasswordValidator);
 
-		const resetLimiter = limiter.use({ requests: 5, duration: '1 hour', blockDuration: '1 hour' });
-
-		await resetLimiter.attempt(`password_reset_${request.ip()}_${email}`, async () =>
-			passwordResetService.requestReset(email),
-		);
+		await this.passwordResetService.requestResetWithRateLimit(email, request.ip());
 
 		session.flash('success', 'If an account exists for that email, we sent a link to reset the password.');
 		response.redirect().toRoute('password_resets.create');
@@ -29,7 +28,7 @@ export default class PasswordResetsController {
 	async update({ request, response, session }: HttpContext) {
 		const { token, password } = await request.validateUsing(resetPasswordValidator);
 
-		const wasReset = await passwordResetService.resetPassword(token, password);
+		const wasReset = await this.passwordResetService.resetPassword(token, password);
 
 		if (!wasReset) {
 			session.flash('error', 'This password reset link is invalid or has expired.');

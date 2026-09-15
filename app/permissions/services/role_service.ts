@@ -18,6 +18,17 @@ export class RoleService {
 		});
 	}
 
+	async listAssignableRolesWithPermissions() {
+		const roles = await this.listAssignableRoles();
+
+		return Promise.all(
+			roles.map(async (role) => ({
+				role,
+				permissions: await Acl.role(role).permissions(),
+			})),
+		);
+	}
+
 	async createRole(data: { name: string; description: string | null; permissions: string[] }) {
 		const slug = await this.generateUniqueSlug(data.name);
 		const validPermissions = await Permission.query().whereIn('slug', data.permissions).select('slug');
@@ -51,4 +62,4 @@ export class RoleService {
 	}
 }
 
-export default new RoleService();
+export default RoleService;

@@ -1,0 +1,125 @@
+import DomainEvent from '#source_items/models/domain_event';
+import Translation from '#source_items/models/translation';
+import TranslationVersion from '#source_items/models/translation_version';
+import SourceItemService from '#source_items/services/source_item_service';
+import TranslationService from '#source_items/services/translation_service';
+import app from '@adonisjs/core/services/app';
+import testUtils from '@adonisjs/core/services/test_utils';
+import { test } from '@japa/runner';
+import { DateTime } from 'luxon';
+
+import { ProjectFactory } from '#database/factories/project_factory';
+import { UserFactory } from '#database/factories/user_factory';
+
+const sourceItemService = await app.container.make(SourceItemService);
+const translationService = await app.container.make(TranslationService);
+
+async function createSourceItem() {
+	const project = await ProjectFactory.create();
+	await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
+
+	const actor = await UserFactory.create();
+	const sourceItem = await sourceItemService.createKey(
+		project,
+		{ keyName: 'auth.title', sourceText: 'Sign in' },
+		actor,
+	);
+
+	return { actor, project, sourceItem };
+}
+
+test.group('TranslationService', (group) => {
+	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
+
+	test('does not create a version or event for an unchanged translation', async ({ assert }) => {
+		const { actor, project, sourceItem } = await createSourceItem();
+		const translation = await Translation.create({
+			sourceItemId: sourceItem.id,
+			languageCode: 'fr',
+			text: 'Se connecter',
+			state: 'translated',
+			versionNumber: 1,
+			lastSourceVersionSeen: 1,
+			updatedBy: actor.id,
+		});
+
+		const result = await translationService.update(project, sourceItem, 'fr', 'Se connecter', actor);
+
+		assert.equal(result.id, translation.id);
+		assert.equal(result.versionNumber, 1);
+		assert.lengthOf(await TranslationVersion.query().where('translationId', translation.id), 0);
+		assert.lengthOf(
+			await DomainEvent.query().where('eventType', 'translation.updated').andWhere('entityId', translation.id),
+			0,
+		);
+	});
+
+	test('clears review and approval metadata when a translation changes', async ({ assert }) => {
+		const { actor, project, sourceItem } = await createSourceItem();
+		const reviewer = await UserFactory.create();
+		const translation = await Translation.create({
+			sourceItemId: sourceItem.id,
+			languageCode: 'fr',
+			text: 'Se connecter',
+			state: 'approved',
+			versionNumber: 1,
+			lastSourceVersionSeen: 1,
+			reviewedBy: reviewer.id,
+			reviewedAt: DateTime.now().minus({ days: 1 }),
+			approvedBy: reviewer.id,
+			approvedAt: DateTime.now().minus({ days: 1 }),
+			updatedBy: reviewer.id,
+		});
+
+		await translationService.update(project, sourceItem, 'fr', 'Connectez-vous', actor);
+		await translation.refresh();
+
+		assert.equal(translation.text, 'Connectez-vous');
+		assert.equal(translation.state, 'translated');
+		assert.equal(translation.versionNumber, 2);
+		assert.isNull(translation.reviewedBy);
+		assert.isNull(translation.reviewedAt);
+		assert.isNull(translation.approvedBy);
+		assert.isNull(translation.approvedAt);
+		assert.equal(translation.updatedBy, actor.id);
+
+		const version = await TranslationVersion.query()
+			.where('translationId', translation.id)
+			.andWhere('versionNumber', 2)
+			.firstOrFail();
+		assert.equal(version.textBefore, 'Se connecter');
+		assert.equal(version.textAfter, 'Connectez-vous');
+		assert.equal(version.stateBefore, 'approved');
+		assert.equal(version.stateAfter, 'translated');
+	});
+
+	test('updates source-version tracking even when the translation text is unchanged', async ({ assert }) => {
+		const { actor, project, sourceItem } = await createSourceItem();
+		const translation = await Translation.create({
+			sourceItemId: sourceItem.id,
+			languageCode: 'fr',
+			text: 'Se connecter',
+			state: 'translated',
+			versionNumber: 1,
+			lastSourceVersionSeen: 1,
+			updatedBy: actor.id,
+		});
+
+		await sourceItemService.updateSourceText(project, sourceItem, 'Log in', actor, { minorChange: false });
+		await translationService.update(project, sourceItem, 'fr', 'Se connecter', actor);
+		await translation.refresh();
+
+		assert.equal(translation.versionNumber, 2);
+		assert.equal(translation.lastSourceVersionSeen, 2);
+		assert.equal(translation.text, 'Se connecter');
+	});
+
+	test('rejects updates to the default language', async ({ assert }) => {
+		const { actor, project, sourceItem } = await createSourceItem();
+
+		await assert.rejects(
+			async () => translationService.update(project, sourceItem, project.defaultLanguage, 'Log in', actor),
+			/The default language is managed as source text\./,
+		);
+	});
+});

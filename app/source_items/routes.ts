@@ -1,5 +1,6 @@
 import router from '@adonisjs/core/services/router';
 
+import { controllers } from '#generated/controllers';
 import { middleware } from '#start/kernel';
 
 const viewKeys = { permission: 'project.view', scope: 'project', redirectTo: 'projects.show' } as const;
@@ -39,58 +40,34 @@ router
 		router
 			.group(() => {
 				router
-					.get('/:id/translations/:language/edit', [
-						async () => import('./controllers/translations_controller.ts'),
-						'edit',
-					])
+					.get('/:id/translations/:language/edit', [controllers.sourceItems.Translations, 'edit'])
 					.as('translations.edit')
 					.use(middleware.acl(viewKeys));
 
 				router
-					.put('/:id/translations/:language', [
-						async () => import('./controllers/translations_controller.ts'),
-						'update',
-					])
+					.put('/:id/translations/:language', [controllers.sourceItems.Translations, 'update'])
 					.as('translations.update')
 					.use(middleware.acl(updateTranslationAcl));
 
-				router
-					.get('/create', [async () => import('./controllers/keys_controller.ts'), 'create'])
-					.as('create')
-					.use(middleware.acl(createKeyAcl));
+				router.get('/create', [controllers.sourceItems.Keys, 'create']).as('create').use(middleware.acl(createKeyAcl));
+
+				router.post('/', [controllers.sourceItems.Keys, 'store']).as('store').use(middleware.acl(createKeyAcl));
+
+				router.get('/:id', [controllers.sourceItems.Keys, 'show']).as('show').use(middleware.acl(viewKeys));
+
+				router.get('/:id/edit', [controllers.sourceItems.Keys, 'edit']).as('edit').use(middleware.acl(viewKeys));
+
+				router.put('/:id', [controllers.sourceItems.Keys, 'update']).as('update').use(middleware.acl(editKeyAcl));
 
 				router
-					.post('/', [async () => import('./controllers/keys_controller.ts'), 'store'])
-					.as('store')
-					.use(middleware.acl(createKeyAcl));
-
-				router
-					.get('/:id', [async () => import('./controllers/keys_controller.ts'), 'show'])
-					.as('show')
-					.use(middleware.acl(viewKeys));
-
-				router
-					.get('/:id/edit', [async () => import('./controllers/keys_controller.ts'), 'edit'])
-					.as('edit')
-					.use(middleware.acl(viewKeys));
-
-				router
-					.put('/:id', [async () => import('./controllers/keys_controller.ts'), 'update'])
-					.as('update')
-					.use(middleware.acl(editKeyAcl));
-
-				router
-					.post('/:id/archive', [async () => import('./controllers/keys_controller.ts'), 'archive'])
+					.post('/:id/archive', [controllers.sourceItems.Keys, 'archive'])
 					.as('archive')
 					.use(middleware.acl(archiveKeyAcl));
 
-				router
-					.delete('/:id', [async () => import('./controllers/keys_controller.ts'), 'trash'])
-					.as('trash')
-					.use(middleware.acl(trashKeyAcl));
+				router.delete('/:id', [controllers.sourceItems.Keys, 'trash']).as('trash').use(middleware.acl(trashKeyAcl));
 
 				router
-					.post('/:id/restore', [async () => import('./controllers/keys_controller.ts'), 'restore'])
+					.post('/:id/restore', [controllers.sourceItems.Keys, 'restore'])
 					.as('restore')
 					.use(middleware.acl(restoreKeyAcl));
 			})
@@ -99,10 +76,7 @@ router
 
 		router
 			.group(() => {
-				router
-					.get('/', [async () => import('./controllers/translations_controller.ts'), 'index'])
-					.as('index')
-					.use(middleware.acl(viewKeys));
+				router.get('/', [controllers.sourceItems.Translations, 'index']).as('index').use(middleware.acl(viewKeys));
 			})
 			.prefix(':slug/translations')
 			.as('translations');

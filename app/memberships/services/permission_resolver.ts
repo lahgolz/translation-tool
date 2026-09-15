@@ -168,4 +168,4 @@ export class PermissionResolver {
 	}
 }
 
-export default new PermissionResolver();
+export default PermissionResolver;

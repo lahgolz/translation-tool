@@ -1,12 +1,16 @@
-import sourceItemService from '#source_items/services/source_item_service';
+import SourceItemService from '#source_items/services/source_item_service';
+import app from '@adonisjs/core/services/app';
 import testUtils from '@adonisjs/core/services/test_utils';
 import drive from '@adonisjs/drive/services/main';
 import { test } from '@japa/runner';
 
 import Project from '#projects/models/project';
-import projectService from '#projects/services/project_service';
+import ProjectService from '#projects/services/project_service';
 import { grantMembership } from '#test-helpers/grants';
 import User from '#users/models/user';
+
+const projectService = await app.container.make(ProjectService);
+const sourceItemService = await app.container.make(SourceItemService);
 
 // A valid, minimal 1x1 transparent PNG. Bodyparser detects file types from the
 // magic number for image extensions, so a real PNG is required for the extname

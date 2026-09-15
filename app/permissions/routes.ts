@@ -1,21 +1,22 @@
 import router from '@adonisjs/core/services/router';
 
+import { controllers } from '#generated/controllers';
 import { middleware } from '#start/kernel';
 
 router
 	.group(() => {
 		router
-			.get('/roles/create', [async () => import('./controllers/roles_controller.ts'), 'create'])
+			.get('/roles/create', [controllers.permissions.Roles, 'create'])
 			.as('roles.create')
 			.use(middleware.acl('members.manage'));
 
 		router
-			.post('/roles', [async () => import('./controllers/roles_controller.ts'), 'store'])
+			.post('/roles', [controllers.permissions.Roles, 'store'])
 			.as('roles.store')
 			.use(middleware.acl('members.manage'));
 
 		router
-			.delete('/roles/:slug', [async () => import('./controllers/roles_controller.ts'), 'destroy'])
+			.delete('/roles/:slug', [controllers.permissions.Roles, 'destroy'])
 			.as('roles.destroy')
 			.use(middleware.acl('members.manage'));
 	})

@@ -1,15 +1,22 @@
+import { inject } from '@adonisjs/core';
 import type { HttpContext } from '@adonisjs/core/http';
-import router from '@adonisjs/core/services/router';
+import { urlFor } from '@adonisjs/core/services/url_builder';
 import type { NextFn } from '@adonisjs/core/types/http';
 
-import permissionResolver from '#memberships/services/permission_resolver';
-import Project from '#projects/models/project';
+import PermissionResolver from '#memberships/services/permission_resolver';
+import ProjectQuery from '#projects/queries/project_query';
 import type User from '#users/models/user';
 
 export type AclScope = 'global' | 'project' | 'any';
 export type AclOptions = string | { permission: string | string[]; scope: AclScope; redirectTo?: string };
 
+@inject()
 export default class AclMiddleware {
+	constructor(
+		private permissionResolver: PermissionResolver,
+		private projectQuery: ProjectQuery,
+	) {}
+
 	async handle(context: HttpContext, next: NextFn, options: AclOptions) {
 		const { permission, scope, redirectTo }: { permission: string | string[]; scope: AclScope; redirectTo?: string } =
 			typeof options === 'string' ? { permission: options, scope: 'global' } : options;
@@ -21,7 +28,9 @@ export default class AclMiddleware {
 			if (redirectTo) {
 				context.session.flash('error', "You don't have permission to do that.");
 
-				return context.response.redirect().toPath(router.makeUrl(redirectTo, context.params));
+				const buildUrl = urlFor as unknown as (routeName: string, params: Record<string, string>) => string;
+
+				return context.response.redirect().toPath(buildUrl(redirectTo, context.params));
 			}
 
 			return context.response.abort({ message: 'Forbidden' }, 403);
@@ -32,19 +41,19 @@ export default class AclMiddleware {
 
 	private async isAllowed(context: HttpContext, user: User, permission: string | string[], scope: AclScope) {
 		if (scope === 'any') {
-			return permissionResolver.canInAnyScope(user, permission);
+			return this.permissionResolver.canInAnyScope(user, permission);
 		}
 
 		if (scope === 'project') {
-			const project = await Project.findBy('slug', context.params.slug);
+			const project = await this.projectQuery.findOptionalBySlug(context.params.slug);
 
 			if (!project) {
 				return false;
 			}
 
-			return permissionResolver.can(user, permission, project);
+			return this.permissionResolver.can(user, permission, project);
 		}
 
-		return permissionResolver.can(user, permission);
+		return this.permissionResolver.can(user, permission);
 	}
 }

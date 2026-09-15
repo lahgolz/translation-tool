@@ -1,4 +1,5 @@
 import { useRouter } from '@adonisjs/inertia/react';
+import { cn } from 'cn';
 import { CloudUploadIcon, ImageIcon, Trash2Icon } from 'lucide-react';
 import { useState } from 'react';
 import Cropper, { type Area } from 'react-easy-crop';
@@ -15,7 +16,6 @@ import {
 	DialogTitle,
 } from '~/components/ui/dialog';
 import { FieldError } from '~/components/ui/field';
-import { cn } from '~/lib/utils';
 
 async function loadImage(src: string) {
 	return new Promise<HTMLImageElement>((resolve, reject) => {

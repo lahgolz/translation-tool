@@ -1,7 +1,8 @@
 import DomainEvent from '#source_items/models/domain_event';
 import Translation from '#source_items/models/translation';
 import TranslationVersion from '#source_items/models/translation_version';
-import sourceItemService from '#source_items/services/source_item_service';
+import SourceItemService from '#source_items/services/source_item_service';
+import app from '@adonisjs/core/services/app';
 import testUtils from '@adonisjs/core/services/test_utils';
 import { Acl } from '@holoyan/adonisjs-permissions';
 import { test } from '@japa/runner';
@@ -10,9 +11,12 @@ import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
 import Membership from '#memberships/models/membership';
 import Project from '#projects/models/project';
-import projectService from '#projects/services/project_service';
+import ProjectService from '#projects/services/project_service';
 import { grantMembership } from '#test-helpers/grants';
 import User from '#users/models/user';
+
+const projectService = await app.container.make(ProjectService);
+const sourceItemService = await app.container.make(SourceItemService);
 
 async function createAuthorizedUser(email: string, project: Project, permissions: string[]) {
 	const user = await User.create({ email, password: 'secret123' });

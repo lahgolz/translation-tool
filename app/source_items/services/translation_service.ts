@@ -1,3 +1,4 @@
+import { inject } from '@adonisjs/core';
 import database from '@adonisjs/lucid/services/db';
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database';
 
@@ -8,9 +9,12 @@ import KeyMetadata from '../models/key_metadata.ts';
 import SourceItem from '../models/source_item.ts';
 import Translation from '../models/translation.ts';
 import TranslationVersion from '../models/translation_version.ts';
-import domainEventService from './domain_event_service.ts';
+import DomainEventService from './domain_event_service.ts';
 
+@inject()
 export class TranslationService {
+	constructor(private domainEventService: DomainEventService) {}
+
 	async update(
 		project: Project,
 		sourceItem: SourceItem,
@@ -53,10 +57,6 @@ export class TranslationService {
 			.where('sourceItemId', sourceItem.id)
 			.forUpdate()
 			.firstOrFail();
-
-		if (keyMetadata.characterLimit !== null && text.length > keyMetadata.characterLimit) {
-			throw new Error(`The translation must be ${keyMetadata.characterLimit} characters or fewer.`);
-		}
 
 		const sourceTranslation = await Translation.query({ client: transaction })
 			.where('sourceItemId', sourceItem.id)
@@ -180,7 +180,7 @@ export class TranslationService {
 		actor: User,
 		transaction: TransactionClientContract,
 	) {
-		return domainEventService.record(
+		return this.domainEventService.record(
 			{
 				projectId: sourceItem.projectId,
 				actorId: actor.id,
@@ -195,4 +195,4 @@ export class TranslationService {
 	}
 }
 
-export default new TranslationService();
+export default TranslationService;

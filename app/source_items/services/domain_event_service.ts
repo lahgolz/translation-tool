@@ -29,4 +29,4 @@ export class DomainEventService {
 	}
 }
 
-export default new DomainEventService();
+export default DomainEventService;

@@ -143,6 +143,13 @@ export default defineConfig({
 	hooks: {
 		init: [
 			indexEntities({
+				controllers: {
+					enabled: true,
+					source: 'app',
+					glob: ['**/controllers/*_controller.ts'],
+					importAlias: '#app',
+					skipSegments: ['controllers'],
+				},
 				transformers: { enabled: true, withSharedProps: true, source: 'app', glob: ['**/transformers/*.ts'] },
 			}),
 			indexPages({ framework: 'react' }),

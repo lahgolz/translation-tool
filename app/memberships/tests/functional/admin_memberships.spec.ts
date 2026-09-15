@@ -1,3 +1,4 @@
+import app from '@adonisjs/core/services/app';
 import testUtils from '@adonisjs/core/services/test_utils';
 import mail from '@adonisjs/mail/services/main';
 import { Acl } from '@holoyan/adonisjs-permissions';
@@ -8,10 +9,13 @@ import { UserFactory } from '#database/factories/user_factory';
 import InvitationNotification from '#memberships/mails/invitation_notification';
 import Invitation from '#memberships/models/invitation';
 import Membership from '#memberships/models/membership';
-import invitationService from '#memberships/services/invitation_service';
-import membershipService from '#memberships/services/membership_service';
+import InvitationService from '#memberships/services/invitation_service';
+import MembershipService from '#memberships/services/membership_service';
 import { grantMembership } from '#test-helpers/grants';
 import User from '#users/models/user';
+
+const invitationService = await app.container.make(InvitationService);
+const membershipService = await app.container.make(MembershipService);
 
 async function createManager() {
 	const user = await User.create({ email: `manager-${Math.random()}@example.com`, password: 'secret123' });

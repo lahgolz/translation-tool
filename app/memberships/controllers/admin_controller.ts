@@ -1,33 +1,24 @@
+import { inject } from '@adonisjs/core';
 import type { HttpContext } from '@adonisjs/core/http';
-import { Acl } from '@holoyan/adonisjs-permissions';
 
-import roleService from '#permissions/services/role_service';
 import RoleTransformer from '#permissions/transformers/role_transformer';
 
-import grantService from '../services/grant_service.ts';
-import invitationService from '../services/invitation_service.ts';
-import membershipService from '../services/membership_service.ts';
+import AdminPageService from '../services/admin_page_service.ts';
 import InvitationTransformer from '../transformers/invitation_transformer.ts';
 import MembershipTransformer from '../transformers/membership_transformer.ts';
 
+@inject()
 export default class AdminController {
+	constructor(private adminPageService: AdminPageService) {}
+
 	async index({ auth, inertia }: HttpContext) {
 		const user = auth.getUserOrFail();
-		const [memberships, invitations, assignableRoles, options] = await Promise.all([
-			membershipService.listFor(null),
-			invitationService.listFor(null),
-			roleService.listAssignableRoles(),
-			grantService.grantOptions(user, null),
-		]);
-
-		const rolesWithPermissions = await Promise.all(
-			assignableRoles.map(async (role) => ({ role, permissions: await Acl.role(role).permissions() })),
-		);
+		const { memberships, invitations, roles, options } = await this.adminPageService.index(user);
 
 		return inertia.render('admin/index', {
 			memberships: MembershipTransformer.transform(memberships),
 			invitations: InvitationTransformer.transform(invitations),
-			roles: RoleTransformer.transform(rolesWithPermissions),
+			roles: RoleTransformer.transform(roles),
 			...options,
 		});
 	}

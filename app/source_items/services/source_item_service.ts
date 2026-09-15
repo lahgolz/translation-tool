@@ -1,3 +1,4 @@
+import { inject } from '@adonisjs/core';
 import database from '@adonisjs/lucid/services/db';
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database';
 import { DateTime } from 'luxon';
@@ -10,7 +11,7 @@ import SourceItem from '../models/source_item.ts';
 import Translation from '../models/translation.ts';
 import TranslationVersion from '../models/translation_version.ts';
 import { REVIEWED_TRANSLATION_STATES } from '../types.ts';
-import domainEventService from './domain_event_service.ts';
+import DomainEventService from './domain_event_service.ts';
 
 export interface CreateKeyInput {
 	keyName: string;
@@ -29,7 +30,10 @@ export interface UpdateKeyMetadataInput {
 	characterLimit?: number | null;
 }
 
+@inject()
 export class SourceItemService {
+	constructor(private domainEventService: DomainEventService) {}
+
 	async createKey(
 		project: Project,
 		data: CreateKeyInput,
@@ -102,7 +106,7 @@ export class SourceItemService {
 			{ client: transaction },
 		);
 
-		await domainEventService.record(
+		await this.domainEventService.record(
 			{
 				projectId: project.id,
 				actorId: actor.id,
@@ -151,7 +155,7 @@ export class SourceItemService {
 
 		await keyMetadata.useTransaction(transaction).save();
 
-		await domainEventService.record(
+		await this.domainEventService.record(
 			{
 				projectId: keyMetadata.projectId,
 				actorId: actor.id,
@@ -239,7 +243,7 @@ export class SourceItemService {
 			{ client: transaction },
 		);
 
-		await domainEventService.record(
+		await this.domainEventService.record(
 			{
 				projectId: lockedProject.id,
 				actorId: actor.id,
@@ -307,7 +311,7 @@ export class SourceItemService {
 
 		await keyMetadata.useTransaction(transaction).save();
 
-		await domainEventService.record(
+		await this.domainEventService.record(
 			{
 				projectId: keyMetadata.projectId,
 				actorId: actor.id,
@@ -347,7 +351,7 @@ export class SourceItemService {
 
 		await keyMetadata.useTransaction(transaction).save();
 
-		await domainEventService.record(
+		await this.domainEventService.record(
 			{
 				projectId: item.projectId,
 				actorId: actor.id,
@@ -373,7 +377,7 @@ export class SourceItemService {
 
 		await item.useTransaction(transaction).save();
 
-		await domainEventService.record(
+		await this.domainEventService.record(
 			{
 				projectId: item.projectId,
 				actorId: actor.id,
@@ -401,7 +405,7 @@ export class SourceItemService {
 
 		await item.useTransaction(transaction).save();
 
-		await domainEventService.record(
+		await this.domainEventService.record(
 			{
 				projectId: item.projectId,
 				actorId: actor.id,
@@ -476,4 +480,4 @@ export class SourceItemService {
 	}
 }
 
-export default new SourceItemService();
+export default SourceItemService;

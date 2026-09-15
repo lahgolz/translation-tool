@@ -146,4 +146,4 @@ export class ProjectService {
 	}
 }
 
-export default new ProjectService();
+export default ProjectService;

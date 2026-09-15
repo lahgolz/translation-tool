@@ -127,4 +127,4 @@ export class MembershipService {
 	}
 }
 
-export default new MembershipService();
+export default MembershipService;

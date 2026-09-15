@@ -1,5 +1,6 @@
 import router from '@adonisjs/core/services/router';
 
+import { controllers } from '#generated/controllers';
 import { middleware } from '#start/kernel';
 import { throttle } from '#start/limiter';
 
@@ -9,20 +10,18 @@ const manageProjectMembers = { permission: 'members.manage', scope: 'project', r
 router
 	.group(() => {
 		router
-			.get('/', [async () => import('./controllers/admin_controller.ts'), 'index'])
+			.get('/', [controllers.memberships.Admin, 'index'])
 			.as('index')
 			.title('Admin')
 			.use(middleware.acl(manageGlobalMembers));
 
 		router
 			.group(() => {
-				router.post('/', [async () => import('./controllers/invitations_controller.ts'), 'store']).as('store');
+				router.post('/', [controllers.memberships.Invitations, 'store']).as('store');
 
-				router
-					.post('/:id/resend', [async () => import('./controllers/invitations_controller.ts'), 'resend'])
-					.as('resend');
+				router.post('/:id/resend', [controllers.memberships.Invitations, 'resend']).as('resend');
 
-				router.delete('/:id', [async () => import('./controllers/invitations_controller.ts'), 'destroy']).as('destroy');
+				router.delete('/:id', [controllers.memberships.Invitations, 'destroy']).as('destroy');
 			})
 			.prefix('invitations')
 			.as('invitations')
@@ -30,9 +29,9 @@ router
 
 		router
 			.group(() => {
-				router.put('/:id', [async () => import('./controllers/memberships_controller.ts'), 'update']).as('update');
+				router.put('/:id', [controllers.memberships.Memberships, 'update']).as('update');
 
-				router.delete('/:id', [async () => import('./controllers/memberships_controller.ts'), 'destroy']).as('destroy');
+				router.delete('/:id', [controllers.memberships.Memberships, 'destroy']).as('destroy');
 			})
 			.prefix('memberships')
 			.as('memberships')
@@ -46,13 +45,11 @@ router
 	.group(() => {
 		router
 			.group(() => {
-				router.post('/', [async () => import('./controllers/invitations_controller.ts'), 'store']).as('store');
+				router.post('/', [controllers.memberships.Invitations, 'store']).as('store');
 
-				router
-					.post('/:id/resend', [async () => import('./controllers/invitations_controller.ts'), 'resend'])
-					.as('resend');
+				router.post('/:id/resend', [controllers.memberships.Invitations, 'resend']).as('resend');
 
-				router.delete('/:id', [async () => import('./controllers/invitations_controller.ts'), 'destroy']).as('destroy');
+				router.delete('/:id', [controllers.memberships.Invitations, 'destroy']).as('destroy');
 			})
 			.prefix(':slug/invitations')
 			.as('invitations')
@@ -60,9 +57,9 @@ router
 
 		router
 			.group(() => {
-				router.put('/:id', [async () => import('./controllers/memberships_controller.ts'), 'update']).as('update');
+				router.put('/:id', [controllers.memberships.Memberships, 'update']).as('update');
 
-				router.delete('/:id', [async () => import('./controllers/memberships_controller.ts'), 'destroy']).as('destroy');
+				router.delete('/:id', [controllers.memberships.Memberships, 'destroy']).as('destroy');
 			})
 			.prefix(':slug/memberships')
 			.as('memberships')
@@ -74,11 +71,9 @@ router
 
 router
 	.group(() => {
-		router.get('/:token', [async () => import('./controllers/invitation_acceptance_controller.ts'), 'show']).as('show');
+		router.get('/:token', [controllers.memberships.InvitationAcceptance, 'show']).as('show');
 
-		router
-			.post('/:token/accept', [async () => import('./controllers/invitation_acceptance_controller.ts'), 'accept'])
-			.as('accept');
+		router.post('/:token/accept', [controllers.memberships.InvitationAcceptance, 'accept']).as('accept');
 	})
 	.prefix('invitations')
 	.as('invitations')

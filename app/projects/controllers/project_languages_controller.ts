@@ -1,15 +1,22 @@
+import { inject } from '@adonisjs/core';
 import type { HttpContext } from '@adonisjs/core/http';
 
-import Project from '../models/project.ts';
-import projectService from '../services/project_service.ts';
+import ProjectQuery from '../queries/project_query.ts';
+import ProjectService from '../services/project_service.ts';
 import { addProjectLanguageValidator } from '../validators/project_language.ts';
 
+@inject()
 export default class ProjectLanguagesController {
+	constructor(
+		private projectQuery: ProjectQuery,
+		private projectService: ProjectService,
+	) {}
+
 	async store({ params, request, response, session }: HttpContext) {
-		const project = await Project.findByOrFail('slug', params.slug);
+		const project = await this.projectQuery.findBySlug(params.slug, false);
 		const { language } = await request.validateUsing(addProjectLanguageValidator);
 
-		const added = await projectService.addLanguage(project, language);
+		const added = await this.projectService.addLanguage(project, language);
 
 		if (added) {
 			session.flash('success', 'Language added');
@@ -21,9 +28,9 @@ export default class ProjectLanguagesController {
 	}
 
 	async destroy({ params, response, session }: HttpContext) {
-		const project = await Project.findByOrFail('slug', params.slug);
+		const project = await this.projectQuery.findBySlug(params.slug, false);
 
-		const removed = await projectService.removeLanguage(project, params.language);
+		const removed = await this.projectService.removeLanguage(project, params.language);
 
 		if (removed) {
 			session.flash('success', 'Language removed');
@@ -35,9 +42,9 @@ export default class ProjectLanguagesController {
 	}
 
 	async setDefault({ params, response, session }: HttpContext) {
-		const project = await Project.findByOrFail('slug', params.slug);
+		const project = await this.projectQuery.findBySlug(params.slug, false);
 
-		const updated = await projectService.setDefaultLanguage(project, params.language);
+		const updated = await this.projectService.setDefaultLanguage(project, params.language);
 
 		if (updated) {
 			session.flash('success', 'Default language updated');

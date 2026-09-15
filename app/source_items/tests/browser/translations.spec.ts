@@ -1,5 +1,6 @@
 // oxlint-disable unbound-method
 
+import app from '@adonisjs/core/services/app';
 import testUtils from '@adonisjs/core/services/test_utils';
 import { test } from '@japa/runner';
 
@@ -8,7 +9,9 @@ import { UserFactory } from '#database/factories/user_factory';
 import Project from '#projects/models/project';
 import { grantMembership } from '#test-helpers/grants';
 
-import sourceItemService from '../../services/source_item_service.ts';
+import SourceItemService from '../../services/source_item_service.ts';
+
+const sourceItemService = await app.container.make(SourceItemService);
 
 async function createAuthorizedUser(project: Project) {
 	const user = await UserFactory.create();

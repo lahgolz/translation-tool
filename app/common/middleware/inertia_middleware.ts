@@ -1,12 +1,18 @@
+import { inject } from '@adonisjs/core';
 import type { HttpContext } from '@adonisjs/core/http';
 import type { NextFn } from '@adonisjs/core/types/http';
 import BaseInertiaMiddleware from '@adonisjs/inertia/inertia_middleware';
 
-import permissionResolver from '#memberships/services/permission_resolver';
+import PermissionResolver from '#memberships/services/permission_resolver';
 import type User from '#users/models/user';
 import UserTransformer from '#users/transformers/user_transformer';
 
+@inject()
 export default class InertiaMiddleware extends BaseInertiaMiddleware {
+	constructor(private permissionResolver: PermissionResolver) {
+		super();
+	}
+
 	async share(context: HttpContext) {
 		/**
 		 * The share method is called everytime an Inertia page is rendered. In
@@ -44,7 +50,7 @@ export default class InertiaMiddleware extends BaseInertiaMiddleware {
 			return false;
 		}
 
-		return permissionResolver.can(user, 'members.manage');
+		return this.permissionResolver.can(user, 'members.manage');
 	}
 
 	async handle(context: HttpContext, next: NextFn) {

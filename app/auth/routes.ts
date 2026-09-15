@@ -1,40 +1,30 @@
 import router from '@adonisjs/core/services/router';
 
+import { controllers } from '#generated/controllers';
 import { middleware } from '#start/kernel';
 
 router
 	.group(() => {
 		router
 			.group(() => {
-				router.get('login', [async () => import('./controllers/session_controller.ts'), 'create']).as('create');
-				router.post('login', [async () => import('./controllers/session_controller.ts'), 'store']).as('store');
+				router.get('login', [controllers.auth.Session, 'create']).as('create');
+				router.post('login', [controllers.auth.Session, 'store']).as('store');
 			})
 			.use(middleware.guest());
 
-		router
-			.post('logout', [async () => import('./controllers/session_controller.ts'), 'destroy'])
-			.as('destroy')
-			.use(middleware.auth());
+		router.post('logout', [controllers.auth.Session, 'destroy']).as('destroy').use(middleware.auth());
 	})
 	.as('session');
 
 router
 	.group(() => {
-		router
-			.get('forgot-password', [async () => import('./controllers/password_resets_controller.ts'), 'create'])
-			.as('create');
+		router.get('forgot-password', [controllers.auth.PasswordResets, 'create']).as('create');
 
-		router
-			.post('forgot-password', [async () => import('./controllers/password_resets_controller.ts'), 'store'])
-			.as('store');
+		router.post('forgot-password', [controllers.auth.PasswordResets, 'store']).as('store');
 
-		router
-			.get('reset-password/:token', [async () => import('./controllers/password_resets_controller.ts'), 'edit'])
-			.as('edit');
+		router.get('reset-password/:token', [controllers.auth.PasswordResets, 'edit']).as('edit');
 
-		router
-			.post('reset-password', [async () => import('./controllers/password_resets_controller.ts'), 'update'])
-			.as('update');
+		router.post('reset-password', [controllers.auth.PasswordResets, 'update']).as('update');
 	})
 	.use(middleware.guest())
 	.as('password_resets');

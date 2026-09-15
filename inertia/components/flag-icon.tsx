@@ -1,7 +1,6 @@
+import { cn } from 'cn';
 import * as SquareFlags from 'country-flag-icons/react/1x1';
 import * as RectangleFlags from 'country-flag-icons/react/3x2';
-
-import { cn } from '~/lib/utils';
 
 interface FlagIconProps {
 	countryCode: string;

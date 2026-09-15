@@ -1,5 +1,6 @@
 import hash from '@adonisjs/core/services/hash';
 import { urlFor } from '@adonisjs/core/services/url_builder';
+import limiter from '@adonisjs/limiter/services/main';
 import database from '@adonisjs/lucid/services/db';
 import mail from '@adonisjs/mail/services/main';
 import { DateTime } from 'luxon';
@@ -18,6 +19,12 @@ function hashToken(rawToken: string) {
 }
 
 export class PasswordResetService {
+	async requestResetWithRateLimit(email: string, ip: string) {
+		const resetLimiter = limiter.use({ requests: 5, duration: '1 hour', blockDuration: '1 hour' });
+
+		return resetLimiter.attempt(`password_reset_${ip}_${email}`, async () => this.requestReset(email));
+	}
+
 	/**
 	 * Sends a reset email when an account exists for the given address.
 	 * Silently no-ops otherwise, so callers can respond the same way
@@ -117,4 +124,4 @@ export class PasswordResetService {
 	}
 }
 
-export default new PasswordResetService();
+export default PasswordResetService;
