@@ -1,5 +1,6 @@
 // oxlint-disable unbound-method
 
+import Translation from '#source_items/models/translation';
 import app from '@adonisjs/core/services/app';
 import testUtils from '@adonisjs/core/services/test_utils';
 import { test } from '@japa/runner';
@@ -149,7 +150,7 @@ test.group('Translations (browser)', (group) => {
 			route('projects.translations.index', { slug: project.slug }, { qs: { languages: 'en,fr' } }),
 		);
 
-		const sourceCell = indexPage.getByRole('cell', { name: 'Sign in', exact: true });
+		const sourceCell = indexPage.getByRole('cell', { name: /^Sign in/ });
 		const sourceBox = await sourceCell.boundingBox();
 		await sourceCell.click({
 			position: {
@@ -161,5 +162,60 @@ test.group('Translations (browser)', (group) => {
 		await indexPage.getByRole('button', { name: 'Save source text' }).click();
 
 		await indexPage.assertTextContains('body', 'Log in');
+	});
+
+	test('reviews and approves a translation from the editor modal', async ({ visit, route, browserContext }) => {
+		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
+
+		await visit(route('home'));
+
+		const reviewer = await UserFactory.create();
+		await grantMembership(reviewer, ['project.view', 'translation.review', 'translation.approve'], project);
+		await browserContext.loginAs(reviewer);
+
+		const actor = await UserFactory.create();
+		const sourceItem = await sourceItemService.createKey(
+			project,
+			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			actor,
+		);
+		await Translation.create({
+			sourceItemId: sourceItem.id,
+			languageCode: 'fr',
+			text: 'Se connecter',
+			state: 'translated',
+			versionNumber: 1,
+			lastSourceVersionSeen: 1,
+		});
+
+		const indexPage = await visit(
+			route('projects.translations.index', { slug: project.slug }, { qs: { languages: 'en,fr' } }),
+		);
+		const targetCell = indexPage.getByRole('cell', { name: /Se connecter/ });
+		const targetBox = await targetCell.boundingBox();
+		await targetCell.click({
+			position: {
+				x: Math.max((targetBox?.width ?? 16) - 8, 1),
+				y: Math.max((targetBox?.height ?? 16) - 8, 1),
+			},
+		});
+
+		await indexPage.getByRole('button', { name: 'Mark as reviewed' }).click();
+
+		const reviewedCell = indexPage.getByRole('cell', { name: /Se connecter/ });
+		await reviewedCell.getByLabel('Reviewed').hover();
+		await indexPage.assertTextContains('body', 'Reviewed');
+		const reviewedBox = await reviewedCell.boundingBox();
+		await reviewedCell.click({
+			position: {
+				x: Math.max((reviewedBox?.width ?? 16) - 8, 1),
+				y: Math.max((reviewedBox?.height ?? 16) - 8, 1),
+			},
+		});
+		await indexPage.getByRole('button', { name: 'Approve translation' }).click();
+		await indexPage.getByRole('button', { name: 'Close' }).click();
+		await reviewedCell.getByLabel('Approved').hover();
+		await indexPage.assertTextContains('body', 'Approved');
 	});
 });

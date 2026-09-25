@@ -13,6 +13,8 @@ const PERMISSIONS = [
 	{ slug: 'source_item.archive', title: 'Archive and restore keys' },
 	{ slug: 'source_item.delete', title: 'Trash and restore keys' },
 	{ slug: 'translation.update', title: 'Edit target-language translations' },
+	{ slug: 'translation.review', title: 'Review target-language translations' },
+	{ slug: 'translation.approve', title: 'Approve target-language translations' },
 ] as const;
 
 const DEFAULT_ROLES = [
@@ -32,7 +34,7 @@ const DEFAULT_ROLES = [
 		slug: 'reviewer',
 		title: 'Reviewer',
 		description: 'Review translations and approve change requests.',
-		permissions: ['project.view'],
+		permissions: ['project.view', 'translation.review', 'translation.approve'],
 	},
 	{
 		slug: 'developer',

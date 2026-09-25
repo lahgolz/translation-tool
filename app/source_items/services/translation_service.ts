@@ -1,6 +1,7 @@
 import { inject } from '@adonisjs/core';
 import database from '@adonisjs/lucid/services/db';
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database';
+import { DateTime } from 'luxon';
 
 import Project from '#projects/models/project';
 import User from '#users/models/user';
@@ -9,7 +10,10 @@ import KeyMetadata from '../models/key_metadata.ts';
 import SourceItem from '../models/source_item.ts';
 import Translation from '../models/translation.ts';
 import TranslationVersion from '../models/translation_version.ts';
+import type { ChangeSource, TranslationState } from '../types.ts';
 import DomainEventService from './domain_event_service.ts';
+
+type ReviewTransition = 'review' | 'approve' | 'request_changes';
 
 @inject()
 export class TranslationService {
@@ -143,6 +147,163 @@ export class TranslationService {
 		return translation;
 	}
 
+	async review(
+		project: Project,
+		sourceItem: SourceItem,
+		languageCode: string,
+		actor: User,
+		transaction?: TransactionClientContract,
+	) {
+		return this.transition(project, sourceItem, languageCode, 'review', actor, undefined, transaction);
+	}
+
+	async approve(
+		project: Project,
+		sourceItem: SourceItem,
+		languageCode: string,
+		actor: User,
+		transaction?: TransactionClientContract,
+	) {
+		return this.transition(project, sourceItem, languageCode, 'approve', actor, undefined, transaction);
+	}
+
+	async requestChanges(
+		project: Project,
+		sourceItem: SourceItem,
+		languageCode: string,
+		actor: User,
+		reason?: string,
+		transaction?: TransactionClientContract,
+	) {
+		return this.transition(project, sourceItem, languageCode, 'request_changes', actor, reason, transaction);
+	}
+
+	private async transition(
+		project: Project,
+		sourceItem: SourceItem,
+		languageCode: string,
+		transition: ReviewTransition,
+		actor: User,
+		reason: string | undefined,
+		transaction?: TransactionClientContract,
+	): Promise<Translation> {
+		if (!transaction) {
+			return database.transaction(async (databaseTransaction) =>
+				this.transition(project, sourceItem, languageCode, transition, actor, reason, databaseTransaction),
+			);
+		}
+
+		const lockedProject = await Project.query({ client: transaction })
+			.where('id', project.id)
+			.preload('languages')
+			.forUpdate()
+			.firstOrFail();
+		const lockedSourceItem = await SourceItem.query({ client: transaction })
+			.where('id', sourceItem.id)
+			.andWhere('projectId', lockedProject.id)
+			.andWhere('type', 'key')
+			.forUpdate()
+			.firstOrFail();
+
+		if (lockedSourceItem.lifecycleState !== 'active') {
+			throw new Error('Only active keys can be reviewed.');
+		}
+
+		if (!lockedProject.languages.some((language) => language.languageCode === languageCode)) {
+			throw new Error('The selected language is not active for this project.');
+		}
+
+		if (languageCode === lockedProject.defaultLanguage) {
+			throw new Error('The default language is managed as source text.');
+		}
+
+		const keyMetadata = await KeyMetadata.query({ client: transaction })
+			.where('sourceItemId', lockedSourceItem.id)
+			.firstOrFail();
+		const sourceTranslation = await Translation.query({ client: transaction })
+			.where('sourceItemId', lockedSourceItem.id)
+			.andWhere('languageCode', lockedProject.defaultLanguage)
+			.forUpdate()
+			.first();
+		const translation = await Translation.query({ client: transaction })
+			.where('sourceItemId', lockedSourceItem.id)
+			.andWhere('languageCode', languageCode)
+			.forUpdate()
+			.first();
+
+		if (!translation || translation.text.length === 0) {
+			throw new Error('Only translations with text can be reviewed.');
+		}
+
+		const currentState = translation.state as TranslationState;
+		const allowedStates: Record<ReviewTransition, TranslationState[]> = {
+			review: ['translated'],
+			approve: ['reviewed'],
+			request_changes: ['reviewed'],
+		};
+
+		if (!allowedStates[transition].includes(currentState)) {
+			throw new Error(`Cannot ${this.transitionLabel(transition)} a translation in the ${currentState} state.`);
+		}
+
+		const nextState: TranslationState =
+			transition === 'review' ? 'reviewed' : transition === 'approve' ? 'approved' : 'translated';
+		const previousState = translation.state;
+		const nextVersionNumber = translation.versionNumber + 1;
+
+		translation.state = nextState;
+		translation.versionNumber = nextVersionNumber;
+		translation.lastSourceVersionSeen = sourceTranslation?.versionNumber ?? 1;
+		translation.updatedBy = actor.id;
+
+		if (transition === 'review') {
+			translation.reviewedBy = actor.id;
+			translation.reviewedAt = DateTime.now();
+			translation.approvedBy = null;
+			translation.approvedAt = null;
+		} else if (transition === 'approve') {
+			translation.approvedBy = actor.id;
+			translation.approvedAt = DateTime.now();
+		} else {
+			translation.reviewedBy = null;
+			translation.reviewedAt = null;
+			translation.approvedBy = null;
+			translation.approvedAt = null;
+		}
+
+		await translation.useTransaction(transaction).save();
+		await this.recordVersion(
+			translation,
+			translation.text,
+			translation.text,
+			previousState,
+			nextState,
+			actor,
+			transaction,
+			'review',
+			reason ?? this.defaultTransitionReason(transition),
+		);
+		await this.domainEventService.record(
+			{
+				projectId: lockedSourceItem.projectId,
+				actorId: actor.id,
+				eventType: this.transitionEventType(transition),
+				entityType: 'translation',
+				entityId: translation.id,
+				summary: `Translation for "${keyMetadata.keyName}" ${this.transitionLabel(transition)} in ${languageCode}`,
+				metadata: {
+					languageCode,
+					previousState,
+					newState: nextState,
+					reason: reason ?? null,
+				},
+			},
+			transaction,
+		);
+
+		return translation;
+	}
+
 	private async recordVersion(
 		translation: Translation,
 		textBefore: string | null,
@@ -151,6 +312,8 @@ export class TranslationService {
 		stateAfter: string,
 		actor: User,
 		transaction: TransactionClientContract,
+		changeSource: ChangeSource = 'manual_edit',
+		reason = 'Translation updated',
 	) {
 		return TranslationVersion.create(
 			{
@@ -161,11 +324,31 @@ export class TranslationService {
 				stateBefore,
 				stateAfter,
 				changedBy: actor.id,
-				changeSource: 'manual_edit',
-				reason: 'Translation updated',
+				changeSource,
+				reason,
 			},
 			{ client: transaction },
 		);
+	}
+
+	private transitionLabel(transition: ReviewTransition) {
+		return transition === 'request_changes' ? 'request changes for' : transition === 'approve' ? 'approve' : 'review';
+	}
+
+	private defaultTransitionReason(transition: ReviewTransition) {
+		return transition === 'request_changes'
+			? 'Changes requested'
+			: transition === 'approve'
+				? 'Translation approved'
+				: 'Translation reviewed';
+	}
+
+	private transitionEventType(transition: ReviewTransition) {
+		return transition === 'request_changes'
+			? 'translation.updated'
+			: transition === 'approve'
+				? 'translation.approved'
+				: 'translation.reviewed';
 	}
 
 	private async recordEvent(

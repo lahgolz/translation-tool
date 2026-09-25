@@ -27,20 +27,20 @@ export interface Registry {
       paramsTuple: []
       params: {}
       query: {}
-      response: unknown
-      errorResponse: unknown
+      response: ExtractResponse<Awaited<ReturnType<import('#app/auth/controllers/session_controller').default['create']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/auth/controllers/session_controller').default['create']>>>
     }
   }
   'session.store': {
     methods: ["POST"]
     pattern: '/login'
     types: {
-      body: {}
+      body: ExtractBody<InferInput<(typeof import('#app/auth/validators/user').loginValidator)>>
       paramsTuple: []
       params: {}
-      query: {}
-      response: unknown
-      errorResponse: unknown
+      query: ExtractQuery<InferInput<(typeof import('#app/auth/validators/user').loginValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#app/auth/controllers/session_controller').default['store']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/auth/controllers/session_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'session.destroy': {
@@ -51,8 +51,8 @@ export interface Registry {
       paramsTuple: []
       params: {}
       query: {}
-      response: unknown
-      errorResponse: unknown
+      response: ExtractResponse<Awaited<ReturnType<import('#app/auth/controllers/session_controller').default['destroy']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/auth/controllers/session_controller').default['destroy']>>>
     }
   }
   'password_resets.create': {
@@ -63,20 +63,20 @@ export interface Registry {
       paramsTuple: []
       params: {}
       query: {}
-      response: unknown
-      errorResponse: unknown
+      response: ExtractResponse<Awaited<ReturnType<import('#app/auth/controllers/password_resets_controller').default['create']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/auth/controllers/password_resets_controller').default['create']>>>
     }
   }
   'password_resets.store': {
     methods: ["POST"]
     pattern: '/forgot-password'
     types: {
-      body: {}
+      body: ExtractBody<InferInput<(typeof import('#app/auth/validators/user').forgotPasswordValidator)>>
       paramsTuple: []
       params: {}
-      query: {}
-      response: unknown
-      errorResponse: unknown
+      query: ExtractQuery<InferInput<(typeof import('#app/auth/validators/user').forgotPasswordValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#app/auth/controllers/password_resets_controller').default['store']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/auth/controllers/password_resets_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'password_resets.edit': {
@@ -87,20 +87,20 @@ export interface Registry {
       paramsTuple: [ParamValue]
       params: { token: ParamValue }
       query: {}
-      response: unknown
-      errorResponse: unknown
+      response: ExtractResponse<Awaited<ReturnType<import('#app/auth/controllers/password_resets_controller').default['edit']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/auth/controllers/password_resets_controller').default['edit']>>>
     }
   }
   'password_resets.update': {
     methods: ["POST"]
     pattern: '/reset-password'
     types: {
-      body: {}
+      body: ExtractBody<InferInput<(typeof import('#app/auth/validators/user').resetPasswordValidator)>>
       paramsTuple: []
       params: {}
-      query: {}
-      response: unknown
-      errorResponse: unknown
+      query: ExtractQuery<InferInput<(typeof import('#app/auth/validators/user').resetPasswordValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#app/auth/controllers/password_resets_controller').default['update']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/auth/controllers/password_resets_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'projects.index': {
@@ -111,20 +111,20 @@ export interface Registry {
       paramsTuple: []
       params: {}
       query: {}
-      response: unknown
-      errorResponse: unknown
+      response: ExtractResponse<Awaited<ReturnType<import('#app/projects/controllers/projects_controller').default['index']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/projects/controllers/projects_controller').default['index']>>>
     }
   }
   'projects.store': {
     methods: ["POST"]
     pattern: '/projects'
     types: {
-      body: {}
+      body: ExtractBody<InferInput<(typeof import('#app/projects/validators/projects').createProjectValidator)>>
       paramsTuple: []
       params: {}
-      query: {}
-      response: unknown
-      errorResponse: unknown
+      query: ExtractQuery<InferInput<(typeof import('#app/projects/validators/projects').createProjectValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#app/projects/controllers/projects_controller').default['store']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/projects/controllers/projects_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'projects.create': {
@@ -135,8 +135,8 @@ export interface Registry {
       paramsTuple: []
       params: {}
       query: {}
-      response: unknown
-      errorResponse: unknown
+      response: ExtractResponse<Awaited<ReturnType<import('#app/projects/controllers/projects_controller').default['create']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/projects/controllers/projects_controller').default['create']>>>
     }
   }
   'projects.show': {
@@ -147,20 +147,20 @@ export interface Registry {
       paramsTuple: [ParamValue]
       params: { slug: ParamValue }
       query: {}
-      response: unknown
-      errorResponse: unknown
+      response: ExtractResponse<Awaited<ReturnType<import('#app/projects/controllers/projects_controller').default['show']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/projects/controllers/projects_controller').default['show']>>>
     }
   }
   'projects.update': {
     methods: ["PUT"]
     pattern: '/projects/:slug'
     types: {
-      body: {}
+      body: ExtractBody<InferInput<(typeof import('#app/projects/validators/projects').updateProjectValidator)>>
       paramsTuple: [ParamValue]
       params: { slug: ParamValue }
-      query: {}
-      response: unknown
-      errorResponse: unknown
+      query: ExtractQuery<InferInput<(typeof import('#app/projects/validators/projects').updateProjectValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#app/projects/controllers/projects_controller').default['update']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/projects/controllers/projects_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'projects.settings': {
@@ -171,20 +171,20 @@ export interface Registry {
       paramsTuple: [ParamValue]
       params: { slug: ParamValue }
       query: {}
-      response: unknown
-      errorResponse: unknown
+      response: ExtractResponse<Awaited<ReturnType<import('#app/projects/controllers/projects_controller').default['settings']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/projects/controllers/projects_controller').default['settings']>>>
     }
   }
   'projects.picture.store': {
     methods: ["POST"]
     pattern: '/projects/:slug/picture'
     types: {
-      body: {}
+      body: ExtractBody<InferInput<(typeof import('#app/projects/validators/project_picture').uploadProjectPictureValidator)>>
       paramsTuple: [ParamValue]
       params: { slug: ParamValue }
-      query: {}
-      response: unknown
-      errorResponse: unknown
+      query: ExtractQuery<InferInput<(typeof import('#app/projects/validators/project_picture').uploadProjectPictureValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#app/projects/controllers/project_pictures_controller').default['store']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/projects/controllers/project_pictures_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'projects.picture.destroy': {
@@ -195,20 +195,20 @@ export interface Registry {
       paramsTuple: [ParamValue]
       params: { slug: ParamValue }
       query: {}
-      response: unknown
-      errorResponse: unknown
+      response: ExtractResponse<Awaited<ReturnType<import('#app/projects/controllers/project_pictures_controller').default['destroy']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/projects/controllers/project_pictures_controller').default['destroy']>>>
     }
   }
   'projects.languages.store': {
     methods: ["POST"]
     pattern: '/projects/:slug/languages'
     types: {
-      body: {}
+      body: ExtractBody<InferInput<(typeof import('#app/projects/validators/project_language').addProjectLanguageValidator)>>
       paramsTuple: [ParamValue]
       params: { slug: ParamValue }
-      query: {}
-      response: unknown
-      errorResponse: unknown
+      query: ExtractQuery<InferInput<(typeof import('#app/projects/validators/project_language').addProjectLanguageValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#app/projects/controllers/project_languages_controller').default['store']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/projects/controllers/project_languages_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'projects.languages.destroy': {
@@ -219,8 +219,8 @@ export interface Registry {
       paramsTuple: [ParamValue, ParamValue]
       params: { slug: ParamValue; language: ParamValue }
       query: {}
-      response: unknown
-      errorResponse: unknown
+      response: ExtractResponse<Awaited<ReturnType<import('#app/projects/controllers/project_languages_controller').default['destroy']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/projects/controllers/project_languages_controller').default['destroy']>>>
     }
   }
   'projects.languages.default': {
@@ -231,8 +231,8 @@ export interface Registry {
       paramsTuple: [ParamValue, ParamValue]
       params: { slug: ParamValue; language: ParamValue }
       query: {}
-      response: unknown
-      errorResponse: unknown
+      response: ExtractResponse<Awaited<ReturnType<import('#app/projects/controllers/project_languages_controller').default['setDefault']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/projects/controllers/project_languages_controller').default['setDefault']>>>
     }
   }
   'projects.keys.translations.edit': {
@@ -243,20 +243,56 @@ export interface Registry {
       paramsTuple: [ParamValue, ParamValue, ParamValue]
       params: { slug: ParamValue; id: ParamValue; language: ParamValue }
       query: {}
-      response: unknown
-      errorResponse: unknown
+      response: ExtractResponse<Awaited<ReturnType<import('#app/source_items/controllers/translations_controller').default['edit']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source_items/controllers/translations_controller').default['edit']>>>
+    }
+  }
+  'projects.keys.translations.review': {
+    methods: ["POST"]
+    pattern: '/projects/:slug/keys/:id/translations/:language/review'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue, ParamValue, ParamValue]
+      params: { slug: ParamValue; id: ParamValue; language: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#app/source_items/controllers/translation_reviews_controller').default['review']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source_items/controllers/translation_reviews_controller').default['review']>>>
+    }
+  }
+  'projects.keys.translations.approve': {
+    methods: ["POST"]
+    pattern: '/projects/:slug/keys/:id/translations/:language/approve'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue, ParamValue, ParamValue]
+      params: { slug: ParamValue; id: ParamValue; language: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#app/source_items/controllers/translation_reviews_controller').default['approve']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source_items/controllers/translation_reviews_controller').default['approve']>>>
+    }
+  }
+  'projects.keys.translations.requestChanges': {
+    methods: ["POST"]
+    pattern: '/projects/:slug/keys/:id/translations/:language/request-changes'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue, ParamValue, ParamValue]
+      params: { slug: ParamValue; id: ParamValue; language: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#app/source_items/controllers/translation_reviews_controller').default['requestChanges']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source_items/controllers/translation_reviews_controller').default['requestChanges']>>>
     }
   }
   'projects.keys.translations.update': {
     methods: ["PUT"]
     pattern: '/projects/:slug/keys/:id/translations/:language'
     types: {
-      body: {}
+      body: ExtractBody<InferInput<(typeof import('#app/source_items/validators/translations').updateSourceTextValidator)>|InferInput<(typeof import('#app/source_items/validators/translations').updateTranslationValidator)>>
       paramsTuple: [ParamValue, ParamValue, ParamValue]
       params: { slug: ParamValue; id: ParamValue; language: ParamValue }
-      query: {}
-      response: unknown
-      errorResponse: unknown
+      query: ExtractQuery<InferInput<(typeof import('#app/source_items/validators/translations').updateSourceTextValidator)>|InferInput<(typeof import('#app/source_items/validators/translations').updateTranslationValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#app/source_items/controllers/translations_controller').default['update']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source_items/controllers/translations_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'projects.keys.create': {
@@ -267,20 +303,20 @@ export interface Registry {
       paramsTuple: [ParamValue]
       params: { slug: ParamValue }
       query: {}
-      response: unknown
-      errorResponse: unknown
+      response: ExtractResponse<Awaited<ReturnType<import('#app/source_items/controllers/keys_controller').default['create']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source_items/controllers/keys_controller').default['create']>>>
     }
   }
   'projects.keys.store': {
     methods: ["POST"]
     pattern: '/projects/:slug/keys'
     types: {
-      body: {}
+      body: ExtractBody<InferInput<(typeof import('#app/source_items/validators/keys').createKeyValidator)>>
       paramsTuple: [ParamValue]
       params: { slug: ParamValue }
-      query: {}
-      response: unknown
-      errorResponse: unknown
+      query: ExtractQuery<InferInput<(typeof import('#app/source_items/validators/keys').createKeyValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#app/source_items/controllers/keys_controller').default['store']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source_items/controllers/keys_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'projects.keys.show': {
@@ -291,8 +327,8 @@ export interface Registry {
       paramsTuple: [ParamValue, ParamValue]
       params: { slug: ParamValue; id: ParamValue }
       query: {}
-      response: unknown
-      errorResponse: unknown
+      response: ExtractResponse<Awaited<ReturnType<import('#app/source_items/controllers/keys_controller').default['show']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source_items/controllers/keys_controller').default['show']>>>
     }
   }
   'projects.keys.edit': {
@@ -303,32 +339,32 @@ export interface Registry {
       paramsTuple: [ParamValue, ParamValue]
       params: { slug: ParamValue; id: ParamValue }
       query: {}
-      response: unknown
-      errorResponse: unknown
+      response: ExtractResponse<Awaited<ReturnType<import('#app/source_items/controllers/keys_controller').default['edit']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source_items/controllers/keys_controller').default['edit']>>>
     }
   }
   'projects.keys.update': {
     methods: ["PUT"]
     pattern: '/projects/:slug/keys/:id'
     types: {
-      body: {}
+      body: ExtractBody<InferInput<(typeof import('#app/source_items/validators/keys').updateKeyValidator)>>
       paramsTuple: [ParamValue, ParamValue]
       params: { slug: ParamValue; id: ParamValue }
-      query: {}
-      response: unknown
-      errorResponse: unknown
+      query: ExtractQuery<InferInput<(typeof import('#app/source_items/validators/keys').updateKeyValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#app/source_items/controllers/keys_controller').default['update']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source_items/controllers/keys_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'projects.keys.archive': {
     methods: ["POST"]
     pattern: '/projects/:slug/keys/:id/archive'
     types: {
-      body: {}
+      body: ExtractBody<InferInput<(typeof import('#app/source_items/validators/keys').archiveKeyValidator)>>
       paramsTuple: [ParamValue, ParamValue]
       params: { slug: ParamValue; id: ParamValue }
-      query: {}
-      response: unknown
-      errorResponse: unknown
+      query: ExtractQuery<InferInput<(typeof import('#app/source_items/validators/keys').archiveKeyValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#app/source_items/controllers/keys_controller').default['archive']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source_items/controllers/keys_controller').default['archive']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'projects.keys.trash': {
@@ -339,8 +375,8 @@ export interface Registry {
       paramsTuple: [ParamValue, ParamValue]
       params: { slug: ParamValue; id: ParamValue }
       query: {}
-      response: unknown
-      errorResponse: unknown
+      response: ExtractResponse<Awaited<ReturnType<import('#app/source_items/controllers/keys_controller').default['trash']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source_items/controllers/keys_controller').default['trash']>>>
     }
   }
   'projects.keys.restore': {
@@ -351,8 +387,8 @@ export interface Registry {
       paramsTuple: [ParamValue, ParamValue]
       params: { slug: ParamValue; id: ParamValue }
       query: {}
-      response: unknown
-      errorResponse: unknown
+      response: ExtractResponse<Awaited<ReturnType<import('#app/source_items/controllers/keys_controller').default['restore']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source_items/controllers/keys_controller').default['restore']>>>
     }
   }
   'projects.translations.index': {
@@ -362,9 +398,9 @@ export interface Registry {
       body: {}
       paramsTuple: [ParamValue]
       params: { slug: ParamValue }
-      query: {}
-      response: unknown
-      errorResponse: unknown
+      query: ExtractQueryForGet<InferInput<(typeof import('#app/source_items/validators/translations').indexTranslationsValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#app/source_items/controllers/translations_controller').default['index']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source_items/controllers/translations_controller').default['index']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'admin.roles.create': {
@@ -375,20 +411,20 @@ export interface Registry {
       paramsTuple: []
       params: {}
       query: {}
-      response: unknown
-      errorResponse: unknown
+      response: ExtractResponse<Awaited<ReturnType<import('#app/permissions/controllers/roles_controller').default['create']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/permissions/controllers/roles_controller').default['create']>>>
     }
   }
   'admin.roles.store': {
     methods: ["POST"]
     pattern: '/admin/roles'
     types: {
-      body: {}
+      body: ExtractBody<InferInput<(typeof import('#app/permissions/validators/roles').createRoleValidator)>>
       paramsTuple: []
       params: {}
-      query: {}
-      response: unknown
-      errorResponse: unknown
+      query: ExtractQuery<InferInput<(typeof import('#app/permissions/validators/roles').createRoleValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#app/permissions/controllers/roles_controller').default['store']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/permissions/controllers/roles_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'admin.roles.destroy': {
@@ -399,8 +435,8 @@ export interface Registry {
       paramsTuple: [ParamValue]
       params: { slug: ParamValue }
       query: {}
-      response: unknown
-      errorResponse: unknown
+      response: ExtractResponse<Awaited<ReturnType<import('#app/permissions/controllers/roles_controller').default['destroy']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/permissions/controllers/roles_controller').default['destroy']>>>
     }
   }
   'admin.index': {
@@ -411,20 +447,20 @@ export interface Registry {
       paramsTuple: []
       params: {}
       query: {}
-      response: unknown
-      errorResponse: unknown
+      response: ExtractResponse<Awaited<ReturnType<import('#app/memberships/controllers/admin_controller').default['index']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/memberships/controllers/admin_controller').default['index']>>>
     }
   }
   'admin.invitations.store': {
     methods: ["POST"]
     pattern: '/admin/invitations'
     types: {
-      body: {}
+      body: ExtractBody<InferInput<(typeof import('#app/memberships/validators/memberships').inviteMemberValidator)>>
       paramsTuple: []
       params: {}
-      query: {}
-      response: unknown
-      errorResponse: unknown
+      query: ExtractQuery<InferInput<(typeof import('#app/memberships/validators/memberships').inviteMemberValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#app/memberships/controllers/invitations_controller').default['store']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/memberships/controllers/invitations_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'admin.invitations.resend': {
@@ -435,8 +471,8 @@ export interface Registry {
       paramsTuple: [ParamValue]
       params: { id: ParamValue }
       query: {}
-      response: unknown
-      errorResponse: unknown
+      response: ExtractResponse<Awaited<ReturnType<import('#app/memberships/controllers/invitations_controller').default['resend']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/memberships/controllers/invitations_controller').default['resend']>>>
     }
   }
   'admin.invitations.destroy': {
@@ -447,20 +483,20 @@ export interface Registry {
       paramsTuple: [ParamValue]
       params: { id: ParamValue }
       query: {}
-      response: unknown
-      errorResponse: unknown
+      response: ExtractResponse<Awaited<ReturnType<import('#app/memberships/controllers/invitations_controller').default['destroy']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/memberships/controllers/invitations_controller').default['destroy']>>>
     }
   }
   'admin.memberships.update': {
     methods: ["PUT"]
     pattern: '/admin/memberships/:id'
     types: {
-      body: {}
+      body: ExtractBody<InferInput<(typeof import('#app/memberships/validators/memberships').updateMembershipValidator)>>
       paramsTuple: [ParamValue]
       params: { id: ParamValue }
-      query: {}
-      response: unknown
-      errorResponse: unknown
+      query: ExtractQuery<InferInput<(typeof import('#app/memberships/validators/memberships').updateMembershipValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#app/memberships/controllers/memberships_controller').default['update']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/memberships/controllers/memberships_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'admin.memberships.destroy': {
@@ -471,20 +507,20 @@ export interface Registry {
       paramsTuple: [ParamValue]
       params: { id: ParamValue }
       query: {}
-      response: unknown
-      errorResponse: unknown
+      response: ExtractResponse<Awaited<ReturnType<import('#app/memberships/controllers/memberships_controller').default['destroy']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/memberships/controllers/memberships_controller').default['destroy']>>>
     }
   }
   'projects.invitations.store': {
     methods: ["POST"]
     pattern: '/projects/:slug/invitations'
     types: {
-      body: {}
+      body: ExtractBody<InferInput<(typeof import('#app/memberships/validators/memberships').inviteMemberValidator)>>
       paramsTuple: [ParamValue]
       params: { slug: ParamValue }
-      query: {}
-      response: unknown
-      errorResponse: unknown
+      query: ExtractQuery<InferInput<(typeof import('#app/memberships/validators/memberships').inviteMemberValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#app/memberships/controllers/invitations_controller').default['store']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/memberships/controllers/invitations_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'projects.invitations.resend': {
@@ -495,8 +531,8 @@ export interface Registry {
       paramsTuple: [ParamValue, ParamValue]
       params: { slug: ParamValue; id: ParamValue }
       query: {}
-      response: unknown
-      errorResponse: unknown
+      response: ExtractResponse<Awaited<ReturnType<import('#app/memberships/controllers/invitations_controller').default['resend']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/memberships/controllers/invitations_controller').default['resend']>>>
     }
   }
   'projects.invitations.destroy': {
@@ -507,20 +543,20 @@ export interface Registry {
       paramsTuple: [ParamValue, ParamValue]
       params: { slug: ParamValue; id: ParamValue }
       query: {}
-      response: unknown
-      errorResponse: unknown
+      response: ExtractResponse<Awaited<ReturnType<import('#app/memberships/controllers/invitations_controller').default['destroy']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/memberships/controllers/invitations_controller').default['destroy']>>>
     }
   }
   'projects.memberships.update': {
     methods: ["PUT"]
     pattern: '/projects/:slug/memberships/:id'
     types: {
-      body: {}
+      body: ExtractBody<InferInput<(typeof import('#app/memberships/validators/memberships').updateMembershipValidator)>>
       paramsTuple: [ParamValue, ParamValue]
       params: { slug: ParamValue; id: ParamValue }
-      query: {}
-      response: unknown
-      errorResponse: unknown
+      query: ExtractQuery<InferInput<(typeof import('#app/memberships/validators/memberships').updateMembershipValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#app/memberships/controllers/memberships_controller').default['update']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/memberships/controllers/memberships_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'projects.memberships.destroy': {
@@ -531,8 +567,8 @@ export interface Registry {
       paramsTuple: [ParamValue, ParamValue]
       params: { slug: ParamValue; id: ParamValue }
       query: {}
-      response: unknown
-      errorResponse: unknown
+      response: ExtractResponse<Awaited<ReturnType<import('#app/memberships/controllers/memberships_controller').default['destroy']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/memberships/controllers/memberships_controller').default['destroy']>>>
     }
   }
   'invitations.show': {
@@ -543,8 +579,8 @@ export interface Registry {
       paramsTuple: [ParamValue]
       params: { token: ParamValue }
       query: {}
-      response: unknown
-      errorResponse: unknown
+      response: ExtractResponse<Awaited<ReturnType<import('#app/memberships/controllers/invitation_acceptance_controller').default['show']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/memberships/controllers/invitation_acceptance_controller').default['show']>>>
     }
   }
   'invitations.accept': {
@@ -555,8 +591,8 @@ export interface Registry {
       paramsTuple: [ParamValue]
       params: { token: ParamValue }
       query: {}
-      response: unknown
-      errorResponse: unknown
+      response: ExtractResponse<Awaited<ReturnType<import('#app/memberships/controllers/invitation_acceptance_controller').default['accept']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/memberships/controllers/invitation_acceptance_controller').default['accept']>>>
     }
   }
 }

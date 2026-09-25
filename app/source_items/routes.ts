@@ -34,6 +34,16 @@ const updateTranslationAcl = {
 	scope: 'project' as const,
 	redirectTo: 'projects.translations.index',
 };
+const reviewTranslationAcl = {
+	permission: 'translation.review',
+	scope: 'project' as const,
+	redirectTo: 'projects.translations.index',
+};
+const approveTranslationAcl = {
+	permission: 'translation.approve',
+	scope: 'project' as const,
+	redirectTo: 'projects.translations.index',
+};
 
 router
 	.group(() => {
@@ -43,6 +53,24 @@ router
 					.get('/:id/translations/:language/edit', [controllers.sourceItems.Translations, 'edit'])
 					.as('translations.edit')
 					.use(middleware.acl(viewKeys));
+
+				router
+					.post('/:id/translations/:language/review', [controllers.sourceItems.TranslationReviews, 'review'])
+					.as('translations.review')
+					.use(middleware.acl(reviewTranslationAcl));
+
+				router
+					.post('/:id/translations/:language/approve', [controllers.sourceItems.TranslationReviews, 'approve'])
+					.as('translations.approve')
+					.use(middleware.acl(approveTranslationAcl));
+
+				router
+					.post('/:id/translations/:language/request-changes', [
+						controllers.sourceItems.TranslationReviews,
+						'requestChanges',
+					])
+					.as('translations.requestChanges')
+					.use(middleware.acl(reviewTranslationAcl));
 
 				router
 					.put('/:id/translations/:language', [controllers.sourceItems.Translations, 'update'])

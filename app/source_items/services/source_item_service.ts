@@ -435,6 +435,9 @@ export class SourceItemService {
 			.where('sourceItemId', sourceItem.id)
 			.andWhereNot('languageCode', excludeLanguageCode)
 			.whereIn('state', REVIEWED_TRANSLATION_STATES);
+		const keyMetadata = affected.length
+			? await KeyMetadata.query({ client: transaction }).where('sourceItemId', sourceItem.id).firstOrFail()
+			: null;
 
 		for (const translation of affected) {
 			const stateBefore = translation.state;
@@ -442,6 +445,7 @@ export class SourceItemService {
 
 			translation.state = 'outdated';
 			translation.versionNumber = nextVersionNumber;
+			translation.updatedBy = actor.id;
 
 			await translation.useTransaction(transaction).save();
 
@@ -458,6 +462,19 @@ export class SourceItemService {
 					reason: 'Source text changed',
 				},
 				{ client: transaction },
+			);
+
+			await this.domainEventService.record(
+				{
+					projectId: sourceItem.projectId,
+					actorId: actor.id,
+					eventType: 'translation.outdated',
+					entityType: 'translation',
+					entityId: translation.id,
+					summary: `Translation for "${keyMetadata?.keyName ?? 'key'}" became outdated in ${translation.languageCode}`,
+					metadata: { languageCode: translation.languageCode, previousState: stateBefore, newState: 'outdated' },
+				},
+				transaction,
 			);
 		}
 	}

@@ -24,6 +24,9 @@ export type ScannedRoutes = {
     'projects.languages.destroy': { paramsTuple: [ParamValue,ParamValue]; params: {'slug': ParamValue,'language': ParamValue} }
     'projects.languages.default': { paramsTuple: [ParamValue,ParamValue]; params: {'slug': ParamValue,'language': ParamValue} }
     'projects.keys.translations.edit': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'slug': ParamValue,'id': ParamValue,'language': ParamValue} }
+    'projects.keys.translations.review': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'slug': ParamValue,'id': ParamValue,'language': ParamValue} }
+    'projects.keys.translations.approve': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'slug': ParamValue,'id': ParamValue,'language': ParamValue} }
+    'projects.keys.translations.requestChanges': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'slug': ParamValue,'id': ParamValue,'language': ParamValue} }
     'projects.keys.translations.update': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'slug': ParamValue,'id': ParamValue,'language': ParamValue} }
     'projects.keys.create': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'projects.keys.store': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
@@ -95,6 +98,9 @@ export type ScannedRoutes = {
     'projects.store': { paramsTuple?: []; params?: {} }
     'projects.picture.store': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'projects.languages.store': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
+    'projects.keys.translations.review': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'slug': ParamValue,'id': ParamValue,'language': ParamValue} }
+    'projects.keys.translations.approve': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'slug': ParamValue,'id': ParamValue,'language': ParamValue} }
+    'projects.keys.translations.requestChanges': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'slug': ParamValue,'id': ParamValue,'language': ParamValue} }
     'projects.keys.store': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'projects.keys.archive': { paramsTuple: [ParamValue,ParamValue]; params: {'slug': ParamValue,'id': ParamValue} }
     'projects.keys.restore': { paramsTuple: [ParamValue,ParamValue]; params: {'slug': ParamValue,'id': ParamValue} }

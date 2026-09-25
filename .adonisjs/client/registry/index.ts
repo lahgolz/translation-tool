@@ -126,6 +126,24 @@ const routes = {
     tokens: [{"old":"/projects/:slug/keys/:id/translations/:language/edit","type":0,"val":"projects","end":""},{"old":"/projects/:slug/keys/:id/translations/:language/edit","type":1,"val":"slug","end":""},{"old":"/projects/:slug/keys/:id/translations/:language/edit","type":0,"val":"keys","end":""},{"old":"/projects/:slug/keys/:id/translations/:language/edit","type":1,"val":"id","end":""},{"old":"/projects/:slug/keys/:id/translations/:language/edit","type":0,"val":"translations","end":""},{"old":"/projects/:slug/keys/:id/translations/:language/edit","type":1,"val":"language","end":""},{"old":"/projects/:slug/keys/:id/translations/:language/edit","type":0,"val":"edit","end":""}],
     types: placeholder as Registry['projects.keys.translations.edit']['types'],
   },
+  'projects.keys.translations.review': {
+    methods: ["POST"],
+    pattern: '/projects/:slug/keys/:id/translations/:language/review',
+    tokens: [{"old":"/projects/:slug/keys/:id/translations/:language/review","type":0,"val":"projects","end":""},{"old":"/projects/:slug/keys/:id/translations/:language/review","type":1,"val":"slug","end":""},{"old":"/projects/:slug/keys/:id/translations/:language/review","type":0,"val":"keys","end":""},{"old":"/projects/:slug/keys/:id/translations/:language/review","type":1,"val":"id","end":""},{"old":"/projects/:slug/keys/:id/translations/:language/review","type":0,"val":"translations","end":""},{"old":"/projects/:slug/keys/:id/translations/:language/review","type":1,"val":"language","end":""},{"old":"/projects/:slug/keys/:id/translations/:language/review","type":0,"val":"review","end":""}],
+    types: placeholder as Registry['projects.keys.translations.review']['types'],
+  },
+  'projects.keys.translations.approve': {
+    methods: ["POST"],
+    pattern: '/projects/:slug/keys/:id/translations/:language/approve',
+    tokens: [{"old":"/projects/:slug/keys/:id/translations/:language/approve","type":0,"val":"projects","end":""},{"old":"/projects/:slug/keys/:id/translations/:language/approve","type":1,"val":"slug","end":""},{"old":"/projects/:slug/keys/:id/translations/:language/approve","type":0,"val":"keys","end":""},{"old":"/projects/:slug/keys/:id/translations/:language/approve","type":1,"val":"id","end":""},{"old":"/projects/:slug/keys/:id/translations/:language/approve","type":0,"val":"translations","end":""},{"old":"/projects/:slug/keys/:id/translations/:language/approve","type":1,"val":"language","end":""},{"old":"/projects/:slug/keys/:id/translations/:language/approve","type":0,"val":"approve","end":""}],
+    types: placeholder as Registry['projects.keys.translations.approve']['types'],
+  },
+  'projects.keys.translations.requestChanges': {
+    methods: ["POST"],
+    pattern: '/projects/:slug/keys/:id/translations/:language/request-changes',
+    tokens: [{"old":"/projects/:slug/keys/:id/translations/:language/request-changes","type":0,"val":"projects","end":""},{"old":"/projects/:slug/keys/:id/translations/:language/request-changes","type":1,"val":"slug","end":""},{"old":"/projects/:slug/keys/:id/translations/:language/request-changes","type":0,"val":"keys","end":""},{"old":"/projects/:slug/keys/:id/translations/:language/request-changes","type":1,"val":"id","end":""},{"old":"/projects/:slug/keys/:id/translations/:language/request-changes","type":0,"val":"translations","end":""},{"old":"/projects/:slug/keys/:id/translations/:language/request-changes","type":1,"val":"language","end":""},{"old":"/projects/:slug/keys/:id/translations/:language/request-changes","type":0,"val":"request-changes","end":""}],
+    types: placeholder as Registry['projects.keys.translations.requestChanges']['types'],
+  },
   'projects.keys.translations.update': {
     methods: ["PUT"],
     pattern: '/projects/:slug/keys/:id/translations/:language',

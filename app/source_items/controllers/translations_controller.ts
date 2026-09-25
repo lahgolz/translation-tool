@@ -51,6 +51,10 @@ export default class TranslationsController {
 			canEditSource: permissions.canEditSource,
 			editableLanguageCodes:
 				permissions.editableLanguageCodes ?? project.languages.map((language) => language.languageCode),
+			reviewableLanguageCodes:
+				permissions.reviewableLanguageCodes ?? project.languages.map((language) => language.languageCode),
+			approvableLanguageCodes:
+				permissions.approvableLanguageCodes ?? project.languages.map((language) => language.languageCode),
 		});
 	}
 
@@ -66,6 +70,8 @@ export default class TranslationsController {
 		const canEdit = sourceMode
 			? await this.keyPolicy.canEditSource(user, project)
 			: await this.keyPolicy.canEditTranslation(user, project, params.language);
+		const canReview = !sourceMode && (await this.keyPolicy.canReviewTranslation(user, project, params.language));
+		const canApprove = !sourceMode && (await this.keyPolicy.canApproveTranslation(user, project, params.language));
 
 		return inertia.modal(
 			'projects/translations/edit',
@@ -78,6 +84,8 @@ export default class TranslationsController {
 				readOnly: item.lifecycleState !== 'active',
 				sourceMode,
 				canEdit,
+				canReview,
+				canApprove,
 			},
 			{
 				route: 'projects.translations.index',
@@ -123,7 +131,7 @@ export default class TranslationsController {
 			} else {
 				const { text } = await request.validateUsing(updateTranslationValidator);
 
-				await this.updateTranslationAction.handle(project, item, params.language, text, user);
+				await this.updateTranslationAction.handle(project, item, params.language, text ?? '', user);
 			}
 		} catch (error) {
 			session.flash(

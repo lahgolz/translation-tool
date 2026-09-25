@@ -154,6 +154,10 @@ test.group('SourceItemService', (group) => {
 		assert.equal(version.stateAfter, 'outdated');
 		assert.equal(version.changeSource, 'source_change');
 
+		const outdatedEvents = await DomainEvent.query().where('eventType', 'translation.outdated').orderBy('id', 'asc');
+		assert.lengthOf(outdatedEvents, 2);
+		assert.equal(outdatedEvents[0]?.metadata.newState, 'outdated');
+
 		const untouchedVersions = await TranslationVersion.query().where('translationId', untranslated.id);
 		assert.lengthOf(untouchedVersions, 0);
 

@@ -122,4 +122,122 @@ test.group('TranslationService', (group) => {
 			/The default language is managed as source text\./,
 		);
 	});
+
+	test('marks a translated target as reviewed with history and an event', async ({ assert }) => {
+		const { actor, project, sourceItem } = await createSourceItem();
+		const translation = await Translation.create({
+			sourceItemId: sourceItem.id,
+			languageCode: 'fr',
+			text: 'Se connecter',
+			state: 'translated',
+			versionNumber: 1,
+			lastSourceVersionSeen: 1,
+			updatedBy: actor.id,
+		});
+
+		await translationService.review(project, sourceItem, 'fr', actor);
+		await translation.refresh();
+
+		assert.equal(translation.state, 'reviewed');
+		assert.equal(translation.reviewedBy, actor.id);
+		assert.exists(translation.reviewedAt);
+		assert.equal(translation.versionNumber, 2);
+
+		const version = await TranslationVersion.query()
+			.where('translationId', translation.id)
+			.where('versionNumber', 2)
+			.firstOrFail();
+		assert.equal(version.textBefore, 'Se connecter');
+		assert.equal(version.textAfter, 'Se connecter');
+		assert.equal(version.stateBefore, 'translated');
+		assert.equal(version.stateAfter, 'reviewed');
+		assert.equal(version.changeSource, 'review');
+
+		const event = await DomainEvent.query()
+			.where('eventType', 'translation.reviewed')
+			.andWhere('entityId', translation.id)
+			.firstOrFail();
+		assert.equal(event.metadata.newState, 'reviewed');
+	});
+
+	test('approves only reviewed translations and records the approver', async ({ assert }) => {
+		const { actor, project, sourceItem } = await createSourceItem();
+		const translation = await Translation.create({
+			sourceItemId: sourceItem.id,
+			languageCode: 'fr',
+			text: 'Se connecter',
+			state: 'reviewed',
+			versionNumber: 1,
+			lastSourceVersionSeen: 1,
+			reviewedBy: actor.id,
+			reviewedAt: DateTime.now(),
+		});
+
+		await translationService.approve(project, sourceItem, 'fr', actor);
+		await translation.refresh();
+
+		assert.equal(translation.state, 'approved');
+		assert.equal(translation.approvedBy, actor.id);
+		assert.exists(translation.approvedAt);
+		assert.equal(translation.versionNumber, 2);
+
+		const event = await DomainEvent.query()
+			.where('eventType', 'translation.approved')
+			.andWhere('entityId', translation.id)
+			.firstOrFail();
+		assert.equal(event.metadata.previousState, 'reviewed');
+	});
+
+	test('sends a reviewed translation back to translated with a reason', async ({ assert }) => {
+		const { actor, project, sourceItem } = await createSourceItem();
+		const translation = await Translation.create({
+			sourceItemId: sourceItem.id,
+			languageCode: 'fr',
+			text: 'Se connecter',
+			state: 'reviewed',
+			versionNumber: 1,
+			lastSourceVersionSeen: 1,
+			reviewedBy: actor.id,
+			reviewedAt: DateTime.now(),
+		});
+
+		await translationService.requestChanges(project, sourceItem, 'fr', actor, 'Use the formal phrasing.');
+		await translation.refresh();
+
+		assert.equal(translation.state, 'translated');
+		assert.isNull(translation.reviewedBy);
+		assert.isNull(translation.reviewedAt);
+
+		const version = await TranslationVersion.query()
+			.where('translationId', translation.id)
+			.where('versionNumber', 2)
+			.firstOrFail();
+		assert.equal(version.reason, 'Use the formal phrasing.');
+		assert.equal(version.changeSource, 'review');
+	});
+
+	test('rejects invalid review transitions and empty translations', async ({ assert }) => {
+		const { actor, project, sourceItem } = await createSourceItem();
+		const translated = await Translation.create({
+			sourceItemId: sourceItem.id,
+			languageCode: 'fr',
+			text: 'Se connecter',
+			state: 'translated',
+			versionNumber: 1,
+			lastSourceVersionSeen: 1,
+		});
+
+		await assert.rejects(
+			async () => translationService.approve(project, sourceItem, 'fr', actor),
+			/Cannot approve a translation in the translated state\./,
+		);
+
+		translated.text = '';
+		await translated.save();
+
+		await assert.rejects(
+			async () => translationService.review(project, sourceItem, 'fr', actor),
+			/Only translations with text can be reviewed\./,
+		);
+	});
 });

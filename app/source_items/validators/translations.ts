@@ -6,10 +6,14 @@ export const indexTranslationsValidator = vine.create({
 });
 
 export const updateTranslationValidator = vine.create({
-	text: vine.string().maxLength(100_000),
+	text: vine.string().maxLength(100_000).nullable(),
 });
 
 export const updateSourceTextValidator = vine.create({
 	text: vine.string().trim().minLength(1).maxLength(100_000),
 	minorChange: vine.boolean().optional(),
+});
+
+export const reviewTranslationValidator = vine.create({
+	reason: vine.string().trim().maxLength(500).optional(),
 });

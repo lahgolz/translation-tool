@@ -24,6 +24,7 @@ export const controllers = {
   },
   sourceItems: {
     Keys: () => import('#app/source_items/controllers/keys_controller'),
+    TranslationReviews: () => import('#app/source_items/controllers/translation_reviews_controller'),
     Translations: () => import('#app/source_items/controllers/translations_controller'),
   },
 }

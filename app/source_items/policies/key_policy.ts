@@ -30,6 +30,8 @@ export class KeyPolicy {
 			canTrash,
 			canEditSource,
 			editableLanguageCodes: await this.permissionResolver.languagesFor(user, 'translation.update', project),
+			reviewableLanguageCodes: await this.permissionResolver.languagesFor(user, 'translation.review', project),
+			approvableLanguageCodes: await this.permissionResolver.languagesFor(user, 'translation.approve', project),
 		};
 	}
 
@@ -60,6 +62,14 @@ export class KeyPolicy {
 
 	async canEditTranslation(user: User, project: Project, languageCode: string) {
 		return this.permissionResolver.canForLanguage(user, 'translation.update', project, languageCode);
+	}
+
+	async canReviewTranslation(user: User, project: Project, languageCode: string) {
+		return this.permissionResolver.canForLanguage(user, 'translation.review', project, languageCode);
+	}
+
+	async canApproveTranslation(user: User, project: Project, languageCode: string) {
+		return this.permissionResolver.canForLanguage(user, 'translation.approve', project, languageCode);
 	}
 }
 
