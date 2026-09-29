@@ -12,6 +12,7 @@ type TranslationReviewActionsProps = {
 	translationState: string;
 	canReview: boolean;
 	canApprove: boolean;
+	onSuccess: () => void;
 };
 
 export function TranslationReviewActions({
@@ -22,6 +23,7 @@ export function TranslationReviewActions({
 	translationState,
 	canReview,
 	canApprove,
+	onSuccess,
 }: TranslationReviewActionsProps) {
 	const canTakeAction =
 		(translationState === 'translated' && canReview) || (translationState === 'reviewed' && (canReview || canApprove));
@@ -37,6 +39,7 @@ export function TranslationReviewActions({
 					route="projects.keys.translations.review"
 					routeParams={{ slug: project.slug, id: keyItem.id, language: languageCode }}
 					qs={languages ? { languages } : undefined}
+					onSuccess={onSuccess}
 				>
 					{({ processing }: { processing: boolean }) => (
 						<Button type="submit" variant="secondary" disabled={processing}>
@@ -51,6 +54,7 @@ export function TranslationReviewActions({
 					route="projects.keys.translations.approve"
 					routeParams={{ slug: project.slug, id: keyItem.id, language: languageCode }}
 					qs={languages ? { languages } : undefined}
+					onSuccess={onSuccess}
 				>
 					{({ processing }: { processing: boolean }) => (
 						<Button type="submit" disabled={processing}>
@@ -65,6 +69,7 @@ export function TranslationReviewActions({
 					route="projects.keys.translations.requestChanges"
 					routeParams={{ slug: project.slug, id: keyItem.id, language: languageCode }}
 					qs={languages ? { languages } : undefined}
+					onSuccess={onSuccess}
 				>
 					{({ processing }: { processing: boolean }) => (
 						<Button type="submit" variant="outline" disabled={processing}>

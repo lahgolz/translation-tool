@@ -52,7 +52,11 @@ export default function TranslationEdit({
 	const translationState = translation?.state ?? 'untranslated';
 
 	return (
-		<Modal closeButton={false}>
+		<Modal
+			closeButton={false}
+			closeOnClickOutside={false}
+			panelClasses="max-h-[calc(100dvh-2rem)] min-w-0 overflow-y-auto overscroll-contain"
+		>
 			{({ close }) => (
 				<TooltipProvider>
 					<div className="flex flex-col gap-6">
@@ -75,7 +79,7 @@ export default function TranslationEdit({
 								<label className="text-sm font-medium" htmlFor="translation">
 									{fieldLabel}
 								</label>
-								<Textarea id="translation" value={text} disabled />
+								<Textarea id="translation" value={text} disabled className="max-h-[40dvh] overflow-y-auto" />
 								<p className="text-muted-foreground text-sm">
 									{readOnly
 										? `This key is ${keyItem.lifecycleState} and read-only.`
@@ -90,6 +94,7 @@ export default function TranslationEdit({
 								route="projects.keys.translations.update"
 								routeParams={{ slug: project.slug, id: keyItem.id, language: languageCode }}
 								qs={languages ? { languages } : undefined}
+								onSuccess={() => close()}
 							>
 								{({ errors, processing }: { errors: FormErrors; processing: boolean }) => (
 									<FieldGroup>
@@ -100,6 +105,7 @@ export default function TranslationEdit({
 												name="text"
 												defaultValue={text}
 												onChange={(event) => setDraftText(event.currentTarget.value)}
+												className="max-h-[40dvh] overflow-y-auto"
 												aria-invalid={errors.text ? true : undefined}
 											/>
 
@@ -116,7 +122,9 @@ export default function TranslationEdit({
 										)}
 
 										<div className="flex items-center justify-between gap-3">
-											<p className={exceedsCharacterLimit ? 'text-destructive text-xs' : 'text-muted-foreground text-xs'}>
+											<p
+												className={exceedsCharacterLimit ? 'text-destructive text-xs' : 'text-muted-foreground text-xs'}
+											>
 												{sourceMode
 													? 'Update the source text used by all translations.'
 													: exceedsCharacterLimit
@@ -142,6 +150,7 @@ export default function TranslationEdit({
 								keyItem={keyItem}
 								languageCode={languageCode}
 								languages={languages}
+								onSuccess={close}
 								translationState={translationState}
 								canReview={canReview}
 								canApprove={canApprove}

@@ -129,6 +129,7 @@ test.group('Translations (browser)', (group) => {
 		await indexPage.getByRole('button', { name: 'Save translation' }).click();
 
 		await indexPage.assertTextContains('body', 'Se connecter');
+		await indexPage.assertNotVisible('.im-dialog');
 	});
 
 	test('edits source text from the translations table', async ({ visit, route, browserContext }) => {
@@ -162,6 +163,7 @@ test.group('Translations (browser)', (group) => {
 		await indexPage.getByRole('button', { name: 'Save source text' }).click();
 
 		await indexPage.assertTextContains('body', 'Log in');
+		await indexPage.assertNotVisible('.im-dialog');
 	});
 
 	test('reviews and approves a translation from the editor modal', async ({ visit, route, browserContext }) => {
@@ -202,6 +204,7 @@ test.group('Translations (browser)', (group) => {
 		});
 
 		await indexPage.getByRole('button', { name: 'Mark as reviewed' }).click();
+		await indexPage.assertNotVisible('.im-dialog');
 
 		const reviewedCell = indexPage.getByRole('cell', { name: /Se connecter/ });
 		await reviewedCell.getByLabel('Reviewed').hover();
@@ -214,8 +217,183 @@ test.group('Translations (browser)', (group) => {
 			},
 		});
 		await indexPage.getByRole('button', { name: 'Approve translation' }).click();
-		await indexPage.getByRole('button', { name: 'Close' }).click();
+		await indexPage.assertNotVisible('.im-dialog');
 		await reviewedCell.getByLabel('Approved').hover();
 		await indexPage.assertTextContains('body', 'Approved');
+	});
+
+	test('keeps an editor open when a text selection is dragged outside the modal', async ({
+		visit,
+		route,
+		browserContext,
+		assert,
+	}) => {
+		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
+
+		await visit(route('home'));
+
+		const user = await createAuthorizedUser(project);
+		await browserContext.loginAs(user);
+
+		const actor = await UserFactory.create();
+		const sourceItem = await sourceItemService.createKey(
+			project,
+			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			actor,
+		);
+		await Translation.create({
+			sourceItemId: sourceItem.id,
+			languageCode: 'fr',
+			text: 'Se connecter',
+			state: 'translated',
+			versionNumber: 1,
+			lastSourceVersionSeen: 1,
+		});
+
+		const indexPage = await visit(
+			route('projects.translations.index', { slug: project.slug }, { qs: { languages: 'fr' } }),
+		);
+		const targetCell = indexPage.getByRole('cell', { name: /Se connecter/ });
+		const targetBox = await targetCell.boundingBox();
+		await targetCell.click({
+			position: {
+				x: Math.max((targetBox?.width ?? 16) - 8, 1),
+				y: Math.max((targetBox?.height ?? 16) - 8, 1),
+			},
+		});
+
+		const textarea = indexPage.getByLabel('Translation');
+		await textarea.fill('Unsaved draft');
+		const textareaBox = await textarea.boundingBox();
+
+		if (textareaBox === null) {
+			throw new Error('Textarea bounding box is null');
+		}
+
+		await indexPage.mouse.move(textareaBox.x + 12, textareaBox.y + 16);
+		await indexPage.mouse.down();
+		await indexPage.mouse.move(1, 1, { steps: 6 });
+		await indexPage.mouse.up();
+
+		await indexPage.assertVisible('.im-dialog');
+		assert.equal(await textarea.inputValue(), 'Unsaved draft');
+		await indexPage.getByRole('button', { name: 'Close' }).click();
+		await indexPage.assertNotVisible('.im-dialog');
+	});
+
+	test('keeps long translation content scrollable within the viewport', async ({
+		visit,
+		route,
+		browserContext,
+		assert,
+	}) => {
+		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
+
+		await visit(route('home'));
+
+		const user = await createAuthorizedUser(project);
+		await browserContext.loginAs(user);
+
+		const actor = await UserFactory.create();
+		const sourceText = 'A long source sentence that should remain readable within the translation editor. '.repeat(40);
+		const sourceItem = await sourceItemService.createKey(project, { keyName: 'auth.title', sourceText }, actor);
+		await Translation.create({
+			sourceItemId: sourceItem.id,
+			languageCode: 'fr',
+			text: 'Se connecter',
+			state: 'translated',
+			versionNumber: 1,
+			lastSourceVersionSeen: 1,
+		});
+
+		const indexPage = await visit(
+			route('projects.translations.index', { slug: project.slug }, { qs: { languages: 'fr' } }),
+		);
+		await indexPage.setViewportSize({ width: 375, height: 480 });
+		const targetCell = indexPage.getByRole('cell', { name: /Se connecter/ });
+		const targetBox = await targetCell.boundingBox();
+		await targetCell.click({
+			position: {
+				x: Math.max((targetBox?.width ?? 16) - 8, 1),
+				y: Math.max((targetBox?.height ?? 16) - 8, 1),
+			},
+		});
+
+		const textarea = indexPage.getByLabel('Translation');
+		await textarea.fill(
+			Array.from({ length: 60 }, (_, index) => `Line ${index + 1}: a long translation draft`).join('\n'),
+		);
+
+		const panelBounds = await indexPage.locator('.im-panel').boundingBox();
+
+		if (panelBounds === null) {
+			throw new Error('Panel bounding box is null');
+		}
+
+		assert.isTrue(panelBounds.x >= 0 && panelBounds.x + panelBounds.width <= 375);
+		assert.isTrue(panelBounds.y >= 0 && panelBounds.y + panelBounds.height <= 480);
+		assert.isTrue(panelBounds.height <= 448);
+		const panelIsScrollable = await indexPage.locator('.im-panel').evaluate((panel) => {
+			const element = panel as { clientHeight: number; scrollHeight: number };
+
+			return element.scrollHeight > element.clientHeight;
+		});
+		assert.isTrue(panelIsScrollable);
+		const textareaBounds = await textarea.boundingBox();
+
+		if (textareaBounds === null) {
+			throw new Error('Textarea bounding box is null');
+		}
+
+		assert.isTrue(textareaBounds.height <= 200);
+
+		const saveButton = indexPage.getByRole('button', { name: 'Save translation' });
+		await saveButton.scrollIntoViewIfNeeded();
+		assert.isTrue(await saveButton.isVisible());
+	});
+
+	test('closes the editor modal after requesting changes', async ({ visit, route, browserContext }) => {
+		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
+
+		await visit(route('home'));
+
+		const reviewer = await UserFactory.create();
+		await grantMembership(reviewer, ['project.view', 'translation.review'], project);
+		await browserContext.loginAs(reviewer);
+
+		const actor = await UserFactory.create();
+		const sourceItem = await sourceItemService.createKey(
+			project,
+			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			actor,
+		);
+		await Translation.create({
+			sourceItemId: sourceItem.id,
+			languageCode: 'fr',
+			text: 'Se connecter',
+			state: 'reviewed',
+			versionNumber: 1,
+			lastSourceVersionSeen: 1,
+		});
+
+		const indexPage = await visit(
+			route('projects.translations.index', { slug: project.slug }, { qs: { languages: 'fr' } }),
+		);
+		const targetCell = indexPage.getByRole('cell', { name: /Se connecter/ });
+		const targetBox = await targetCell.boundingBox();
+		await targetCell.click({
+			position: {
+				x: Math.max((targetBox?.width ?? 16) - 8, 1),
+				y: Math.max((targetBox?.height ?? 16) - 8, 1),
+			},
+		});
+
+		await indexPage.getByRole('button', { name: 'Send back for changes' }).click();
+		await indexPage.assertNotVisible('.im-dialog');
+		await targetCell.getByLabel('Translated').hover();
+		await indexPage.assertTextContains('body', 'Translated');
 	});
 });
