@@ -11,22 +11,14 @@ import Invitation from '#memberships/models/invitation';
 import Membership from '#memberships/models/membership';
 import InvitationService from '#memberships/services/invitation_service';
 import MembershipService from '#memberships/services/membership_service';
-import { grantMembership } from '#test-helpers/grants';
-import User from '#users/models/user';
+import { createUserWithGrants } from '#test-helpers/grants';
+import { createRole } from '#test-helpers/roles';
 
 const invitationService = await app.container.make(InvitationService);
 const membershipService = await app.container.make(MembershipService);
 
 async function createManager() {
-	const user = await User.create({ email: `manager-${Math.random()}@example.com`, password: 'secret123' });
-
-	await grantMembership(user, ['members.manage']);
-
-	return user;
-}
-
-async function createRole(slug: string, title: string) {
-	return Acl.role().create({ slug, title });
+	return createUserWithGrants(['members.manage']);
 }
 
 test.group('Admin memberships', (group) => {

@@ -5,6 +5,7 @@ import { test } from '@japa/runner';
 import { timeTravel } from '@japa/runner';
 
 import Token, { TokenType } from '#common/models/token';
+import { createTestUser, TEST_USER_PASSWORD } from '#test-helpers/users';
 import User from '#users/models/user';
 
 import ResetPasswordNotification from '../../mails/reset_password_notification.ts';
@@ -31,7 +32,7 @@ test.group('Password reset', (group) => {
 	});
 
 	test('redirects an authenticated user away from the forgot password page', async ({ client }) => {
-		const user = await User.create({ email: 'test@example.com', password: 'secret123' });
+		const user = await createTestUser();
 
 		const response = await client.get('/forgot-password').loginAs(user);
 
@@ -39,7 +40,7 @@ test.group('Password reset', (group) => {
 	});
 
 	test('redirects an authenticated user away from the reset password page', async ({ client }) => {
-		const user = await User.create({ email: 'test@example.com', password: 'secret123' });
+		const user = await createTestUser();
 
 		const response = await client.get('/reset-password/some-token').loginAs(user);
 
@@ -63,7 +64,8 @@ test.group('Password reset', (group) => {
 
 	test('rejects a forgot password request without a CSRF token', async ({ client }) => {
 		using fake = mail.fake();
-		const user = await User.create({ email: 'test@example.com', password: 'secret123' });
+
+		const user = await createTestUser();
 
 		const response = await client.post('/forgot-password').redirects(0).form({ email: user.email });
 
@@ -73,7 +75,8 @@ test.group('Password reset', (group) => {
 
 	test('sends a reset email when the account exists', async ({ client }) => {
 		using fake = mail.fake();
-		const user = await User.create({ email: 'test@example.com', password: 'secret123' });
+
+		const user = await createTestUser();
 
 		const response = await client.post('/forgot-password').redirects(0).withCsrfToken().form({ email: user.email });
 
@@ -104,7 +107,8 @@ test.group('Password reset', (group) => {
 
 	test('resets the password with a valid token', async ({ client }) => {
 		using fake = mail.fake();
-		const user = await User.create({ email: 'test@example.com', password: 'secret123' });
+
+		const user = await createTestUser();
 
 		await client.post('/forgot-password').withCsrfToken().form({ email: user.email });
 
@@ -131,7 +135,7 @@ test.group('Password reset', (group) => {
 	});
 
 	test('deletes the token so it cannot be reused', async ({ client }) => {
-		const user = await User.create({ email: 'test@example.com', password: 'secret123' });
+		const user = await createTestUser();
 		const token = await passwordResetService.generateFor(user);
 
 		await client
@@ -150,7 +154,7 @@ test.group('Password reset', (group) => {
 	});
 
 	test('rejects an expired token', async ({ client }) => {
-		const user = await User.create({ email: 'test@example.com', password: 'secret123' });
+		const user = await createTestUser();
 		const token = await passwordResetService.generateFor(user);
 
 		timeTravel('2 hours');
@@ -177,7 +181,7 @@ test.group('Password reset', (group) => {
 	});
 
 	test('atomically consumes a password reset token only once', async ({ assert }) => {
-		const user = await User.create({ email: 'concurrent-reset@example.com', password: 'secret123' });
+		const user = await createTestUser('concurrent-reset@example.com');
 		const token = await passwordResetService.generateFor(user);
 
 		const results = await Promise.all([passwordResetService.consume(token), passwordResetService.consume(token)]);
@@ -189,7 +193,7 @@ test.group('Password reset', (group) => {
 	});
 
 	test('does not leave more than one valid token when generation races', async ({ assert }) => {
-		const user = await User.create({ email: 'concurrent-generate@example.com', password: 'secret123' });
+		const user = await createTestUser('concurrent-generate@example.com');
 
 		await Promise.all([passwordResetService.generateFor(user), passwordResetService.generateFor(user)]);
 
@@ -199,7 +203,7 @@ test.group('Password reset', (group) => {
 
 	test('throttles repeated reset requests for the same recipient', async ({ client }) => {
 		using fake = mail.fake();
-		const user = await User.create({ email: 'throttle-reset@example.com', password: 'secret123' });
+		const user = await createTestUser('throttle-reset@example.com');
 
 		for (let attempt = 0; attempt < 5; attempt += 1) {
 			await client.post('/forgot-password').withCsrfToken().form({ email: user.email });
@@ -218,7 +222,7 @@ test.group('Password reset', (group) => {
 	});
 
 	test('invalidates a previous token when a new reset is requested', async ({ client }) => {
-		const user = await User.create({ email: 'test@example.com', password: 'secret123' });
+		const user = await createTestUser();
 		const firstToken = await passwordResetService.generateFor(user);
 
 		await client.post('/forgot-password').withCsrfToken().form({ email: user.email });
@@ -234,7 +238,7 @@ test.group('Password reset', (group) => {
 	});
 
 	test('the old password no longer works after a successful reset', async ({ client }) => {
-		const user = await User.create({ email: 'test@example.com', password: 'secret123' });
+		const user = await createTestUser();
 		const token = await passwordResetService.generateFor(user);
 
 		await client
@@ -246,14 +250,14 @@ test.group('Password reset', (group) => {
 			.post('/login')
 			.redirects(0)
 			.withCsrfToken()
-			.form({ email: user.email, password: 'secret123' });
+			.form({ email: user.email, password: TEST_USER_PASSWORD });
 
 		response.assertSessionMissing('auth_web');
 		response.assertFlashMessage('error', 'Invalid email or password');
 	});
 
 	test('increments the auth version on a successful reset, invalidating prior sessions', async ({ client, assert }) => {
-		const user = await User.create({ email: 'test@example.com', password: 'secret123' });
+		const user = await createTestUser();
 		const initialVersion = user.authVersion;
 		const token = await passwordResetService.generateFor(user);
 
@@ -267,7 +271,7 @@ test.group('Password reset', (group) => {
 	});
 
 	test('requires the new password to meet the minimum length', async ({ client }) => {
-		const user = await User.create({ email: 'test@example.com', password: 'secret123' });
+		const user = await createTestUser();
 		const token = await passwordResetService.generateFor(user);
 
 		const response = await client
@@ -285,7 +289,7 @@ test.group('Password reset', (group) => {
 	});
 
 	test('requires the password confirmation to match', async ({ client }) => {
-		const user = await User.create({ email: 'test@example.com', password: 'secret123' });
+		const user = await createTestUser();
 		const token = await passwordResetService.generateFor(user);
 
 		const response = await client
@@ -303,7 +307,7 @@ test.group('Password reset', (group) => {
 	});
 
 	test('rejects a reset password request without a CSRF token', async ({ client }) => {
-		const user = await User.create({ email: 'test@example.com', password: 'secret123' });
+		const user = await createTestUser();
 		const token = await passwordResetService.generateFor(user);
 
 		const response = await client
@@ -313,6 +317,6 @@ test.group('Password reset', (group) => {
 
 		response.assertStatus(302);
 
-		await User.verifyCredentials(user.email, 'secret123');
+		await User.verifyCredentials(user.email, TEST_USER_PASSWORD);
 	});
 });

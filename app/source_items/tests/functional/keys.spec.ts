@@ -7,25 +7,16 @@ import { test } from '@japa/runner';
 
 import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
-import Project from '#projects/models/project';
-import { grantMembership } from '#test-helpers/grants';
-import User from '#users/models/user';
+import { createUserWithGrants } from '#test-helpers/grants';
 
 const sourceItemService = await app.container.make(SourceItemService);
-
-async function createAuthorizedUser(email: string, project: Project, permissions: string[]) {
-	const user = await User.create({ email, password: 'secret123' });
-	await grantMembership(user, permissions, project);
-
-	return user;
-}
 
 test.group('Keys', (group) => {
 	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
 
 	test('opens the create key modal for a user with key.create', async ({ client }) => {
 		const project = await ProjectFactory.create();
-		const user = await createAuthorizedUser('developer@example.com', project, ['project.view', 'key.create']);
+		const user = await createUserWithGrants(['project.view', 'key.create'], project);
 
 		const response = await client.get(`/projects/${project.slug}/keys/create`).loginAs(user);
 
@@ -34,7 +25,7 @@ test.group('Keys', (group) => {
 
 	test('rejects the create key modal for a user without key.create', async ({ client }) => {
 		const project = await ProjectFactory.create();
-		const user = await createAuthorizedUser('viewer2@example.com', project, ['project.view']);
+		const user = await createUserWithGrants(['project.view'], project);
 
 		const response = await client.get(`/projects/${project.slug}/keys/create`).loginAs(user).redirects(0);
 
@@ -44,7 +35,7 @@ test.group('Keys', (group) => {
 
 	test('creates a key', async ({ client, assert }) => {
 		const project = await ProjectFactory.create();
-		const user = await createAuthorizedUser('developer2@example.com', project, ['project.view', 'key.create']);
+		const user = await createUserWithGrants(['project.view', 'key.create'], project);
 
 		const response = await client
 			.post(`/projects/${project.slug}/keys`)
@@ -64,7 +55,7 @@ test.group('Keys', (group) => {
 
 	test('rejects key creation for a user without the key.create permission', async ({ client }) => {
 		const project = await ProjectFactory.create();
-		const user = await createAuthorizedUser('viewer3@example.com', project, ['project.view']);
+		const user = await createUserWithGrants(['project.view'], project);
 
 		const response = await client
 			.post(`/projects/${project.slug}/keys`)
@@ -79,7 +70,7 @@ test.group('Keys', (group) => {
 
 	test('rejects a duplicate key name as an inline field error', async ({ client }) => {
 		const project = await ProjectFactory.create();
-		const user = await createAuthorizedUser('developer3@example.com', project, ['project.view', 'key.create']);
+		const user = await createUserWithGrants(['project.view', 'key.create'], project);
 		const actor = await UserFactory.create();
 		await sourceItemService.createKey(project, { keyName: 'auth.title', sourceText: 'Sign in' }, actor);
 
@@ -98,7 +89,7 @@ test.group('Keys', (group) => {
 
 	test('shows a key for an authorized user', async ({ client }) => {
 		const project = await ProjectFactory.create();
-		const user = await createAuthorizedUser('viewer4@example.com', project, ['project.view']);
+		const user = await createUserWithGrants(['project.view'], project);
 		const actor = await UserFactory.create();
 		const sourceItem = await sourceItemService.createKey(
 			project,
@@ -117,7 +108,7 @@ test.group('Keys', (group) => {
 
 	test('opens the edit key modal for an authorized user', async ({ client }) => {
 		const project = await ProjectFactory.create();
-		const user = await createAuthorizedUser('viewer8@example.com', project, ['project.view']);
+		const user = await createUserWithGrants(['project.view'], project);
 		const actor = await UserFactory.create();
 		const sourceItem = await sourceItemService.createKey(
 			project,
@@ -138,7 +129,7 @@ test.group('Keys', (group) => {
 
 	test('rejects the edit key modal for a user without the project.view permission', async ({ client }) => {
 		const project = await ProjectFactory.create();
-		const user = await User.create({ email: 'no-access-edit@example.com', password: 'secret123' });
+		const user = await UserFactory.create();
 		const actor = await UserFactory.create();
 		const sourceItem = await sourceItemService.createKey(
 			project,
@@ -156,11 +147,7 @@ test.group('Keys', (group) => {
 
 	test('renames a key and updates its metadata', async ({ client, assert }) => {
 		const project = await ProjectFactory.create();
-		const user = await createAuthorizedUser('developer4@example.com', project, [
-			'project.view',
-			'key.rename',
-			'source_item.update',
-		]);
+		const user = await createUserWithGrants(['project.view', 'key.rename', 'source_item.update'], project);
 		const actor = await UserFactory.create();
 		const sourceItem = await sourceItemService.createKey(
 			project,
@@ -189,7 +176,7 @@ test.group('Keys', (group) => {
 
 	test('updates the source text and creates a new translation version', async ({ client, assert }) => {
 		const project = await ProjectFactory.create();
-		const user = await createAuthorizedUser('developer5@example.com', project, ['project.view', 'source_item.update']);
+		const user = await createUserWithGrants(['project.view', 'source_item.update'], project);
 		const actor = await UserFactory.create();
 		const sourceItem = await sourceItemService.createKey(
 			project,
@@ -216,11 +203,7 @@ test.group('Keys', (group) => {
 
 	test('clears key metadata fields and rejects updates to archived keys', async ({ client, assert }) => {
 		const project = await ProjectFactory.create();
-		const user = await createAuthorizedUser('developer-clear@example.com', project, [
-			'project.view',
-			'source_item.update',
-			'source_item.archive',
-		]);
+		const user = await createUserWithGrants(['project.view', 'source_item.update', 'source_item.archive'], project);
 		const sourceItem = await sourceItemService.createKey(
 			project,
 			{ keyName: 'auth.title', namespace: 'auth', sourceText: 'Sign in', description: 'Login title' },
@@ -256,7 +239,7 @@ test.group('Keys', (group) => {
 
 	test('rejects renaming into a name that already exists as an inline field error', async ({ client }) => {
 		const project = await ProjectFactory.create();
-		const user = await createAuthorizedUser('developer6@example.com', project, ['project.view', 'key.rename']);
+		const user = await createUserWithGrants(['project.view', 'key.rename'], project);
 		const actor = await UserFactory.create();
 		await sourceItemService.createKey(project, { keyName: 'auth.title', sourceText: 'Sign in' }, actor);
 		const second = await sourceItemService.createKey(
@@ -280,7 +263,7 @@ test.group('Keys', (group) => {
 
 	test('rejects key updates for a user without key.rename or source_item.update', async ({ client }) => {
 		const project = await ProjectFactory.create();
-		const user = await createAuthorizedUser('viewer5@example.com', project, ['project.view']);
+		const user = await createUserWithGrants(['project.view'], project);
 		const actor = await UserFactory.create();
 		const sourceItem = await sourceItemService.createKey(
 			project,
@@ -301,7 +284,7 @@ test.group('Keys', (group) => {
 
 	test('archives a key with a reason', async ({ client, assert }) => {
 		const project = await ProjectFactory.create();
-		const user = await createAuthorizedUser('developer7@example.com', project, ['project.view', 'source_item.archive']);
+		const user = await createUserWithGrants(['project.view', 'source_item.archive'], project);
 		const actor = await UserFactory.create();
 		const sourceItem = await sourceItemService.createKey(
 			project,
@@ -324,7 +307,7 @@ test.group('Keys', (group) => {
 
 	test('requires a reason to archive a key', async ({ client }) => {
 		const project = await ProjectFactory.create();
-		const user = await createAuthorizedUser('developer8@example.com', project, ['project.view', 'source_item.archive']);
+		const user = await createUserWithGrants(['project.view', 'source_item.archive'], project);
 		const actor = await UserFactory.create();
 		const sourceItem = await sourceItemService.createKey(
 			project,
@@ -347,7 +330,7 @@ test.group('Keys', (group) => {
 
 	test('rejects archiving a key for a user without the source_item.archive permission', async ({ client }) => {
 		const project = await ProjectFactory.create();
-		const user = await createAuthorizedUser('viewer6@example.com', project, ['project.view']);
+		const user = await createUserWithGrants(['project.view'], project);
 		const actor = await UserFactory.create();
 		const sourceItem = await sourceItemService.createKey(
 			project,
@@ -368,11 +351,7 @@ test.group('Keys', (group) => {
 
 	test('trashes and restores a key', async ({ client, assert }) => {
 		const project = await ProjectFactory.create();
-		const user = await createAuthorizedUser('developer9@example.com', project, [
-			'project.view',
-			'source_item.delete',
-			'source_item.archive',
-		]);
+		const user = await createUserWithGrants(['project.view', 'source_item.delete', 'source_item.archive'], project);
 		const actor = await UserFactory.create();
 		const sourceItem = await sourceItemService.createKey(
 			project,
@@ -403,7 +382,7 @@ test.group('Keys', (group) => {
 
 	test('rejects trashing a key for a user without the source_item.delete permission', async ({ client }) => {
 		const project = await ProjectFactory.create();
-		const user = await createAuthorizedUser('viewer7@example.com', project, ['project.view']);
+		const user = await createUserWithGrants(['project.view'], project);
 		const actor = await UserFactory.create();
 		const sourceItem = await sourceItemService.createKey(
 			project,

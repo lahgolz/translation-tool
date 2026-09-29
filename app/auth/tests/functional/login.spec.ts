@@ -1,7 +1,7 @@
 import testUtils from '@adonisjs/core/services/test_utils';
 import { test } from '@japa/runner';
 
-import User from '#users/models/user';
+import { createTestUser, TEST_USER_PASSWORD } from '#test-helpers/users';
 
 test.group('Session / login', (group) => {
 	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
@@ -14,7 +14,7 @@ test.group('Session / login', (group) => {
 	});
 
 	test('redirects an authenticated user away from the login page', async ({ client }) => {
-		const user = await User.create({ email: 'test@example.com', password: 'secret123' });
+		const user = await createTestUser();
 
 		const response = await client.get('/login').loginAs(user);
 
@@ -22,13 +22,13 @@ test.group('Session / login', (group) => {
 	});
 
 	test('logs in with valid credentials', async ({ client }) => {
-		const user = await User.create({ email: 'test@example.com', password: 'secret123' });
+		const user = await createTestUser();
 
 		const response = await client
 			.post('/login')
 			.redirects(0)
 			.withCsrfToken()
-			.form({ email: 'test@example.com', password: 'secret123' });
+			.form({ email: user.email, password: TEST_USER_PASSWORD });
 
 		response.assertHeader('location', '/projects');
 		response.assertSession('auth_web', user.id);
@@ -36,7 +36,7 @@ test.group('Session / login', (group) => {
 	});
 
 	test('rejects a session carrying a stale auth version after a password reset', async ({ client }) => {
-		const user = await User.create({ email: 'test@example.com', password: 'secret123' });
+		const user = await createTestUser();
 		const staleVersion = user.authVersion;
 
 		user.authVersion += 1;
@@ -48,7 +48,7 @@ test.group('Session / login', (group) => {
 	});
 
 	test('throttles repeated failed login attempts for the same account', async ({ client }) => {
-		const user = await User.create({ email: 'throttle-login@example.com', password: 'secret123' });
+		const user = await createTestUser('throttle-login@example.com');
 
 		for (let attempt = 0; attempt < 5; attempt += 1) {
 			const failedResponse = await client
@@ -72,19 +72,19 @@ test.group('Session / login', (group) => {
 			.post('/login')
 			.redirects(0)
 			.withCsrfToken()
-			.form({ email: user.email, password: 'secret123' });
+			.form({ email: user.email, password: TEST_USER_PASSWORD });
 
 		stillBlockedResponse.assertFlashMessage('error', 'Too many attempts. Try again in 20 minute(s).');
 	});
 
 	test('rejects invalid credentials', async ({ client }) => {
-		await User.create({ email: 'test@example.com', password: 'secret123' });
+		const user = await createTestUser();
 
 		const response = await client
 			.post('/login')
 			.redirects(0)
 			.withCsrfToken()
-			.form({ email: 'test@example.com', password: 'wrong-password' });
+			.form({ email: user.email, password: 'wrong-password' });
 
 		response.assertSessionMissing('auth_web');
 		response.assertFlashMessage('error', 'Invalid email or password');
@@ -95,21 +95,21 @@ test.group('Session / login', (group) => {
 			.post('/login')
 			.redirects(0)
 			.withCsrfToken()
-			.form({ email: 'nobody@example.com', password: 'secret123' });
+			.form({ email: 'nobody@example.com', password: TEST_USER_PASSWORD });
 
 		response.assertSessionMissing('auth_web');
 		response.assertFlashMessage('error', 'Invalid email or password');
 	});
 
 	test('redirects an authenticated user submitting the login form', async ({ client }) => {
-		const user = await User.create({ email: 'test@example.com', password: 'secret123' });
+		const user = await createTestUser();
 
 		const response = await client
 			.post('/login')
 			.redirects(0)
 			.withCsrfToken()
 			.loginAs(user)
-			.form({ email: 'test@example.com', password: 'secret123' });
+			.form({ email: user.email, password: TEST_USER_PASSWORD });
 
 		response.assertHeader('location', '/');
 	});
@@ -118,7 +118,7 @@ test.group('Session / login', (group) => {
 		const response = await client
 			.post('/login')
 			.redirects(0)
-			.form({ email: 'test@example.com', password: 'secret123' });
+			.form({ email: 'test@example.com', password: TEST_USER_PASSWORD });
 
 		response.assertStatus(302);
 		response.assertSessionMissing('auth_web');
@@ -141,7 +141,7 @@ test.group('Session / login', (group) => {
 	});
 
 	test('logs out an authenticated user', async ({ client }) => {
-		const user = await User.create({ email: 'test@example.com', password: 'secret123' });
+		const user = await createTestUser();
 
 		const response = await client.post('/logout').redirects(0).withCsrfToken().loginAs(user);
 

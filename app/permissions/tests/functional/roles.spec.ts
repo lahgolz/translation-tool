@@ -2,15 +2,12 @@ import testUtils from '@adonisjs/core/services/test_utils';
 import { Acl } from '@holoyan/adonisjs-permissions';
 import { test } from '@japa/runner';
 
+import { UserFactory } from '#database/factories/user_factory';
 import Role from '#permissions/models/role';
-import { grantMembership } from '#test-helpers/grants';
-import User from '#users/models/user';
+import { createUserWithGrants } from '#test-helpers/grants';
 
-async function createAuthorizedUser(email: string) {
-	const user = await User.create({ email, password: 'secret123' });
-	await grantMembership(user, ['members.manage']);
-
-	return user;
+async function createMembersManager() {
+	return createUserWithGrants(['members.manage']);
 }
 
 async function createPermission(slug: string, title: string) {
@@ -27,7 +24,7 @@ test.group('Roles admin', (group) => {
 	});
 
 	test('rejects a user without the members.manage permission from the list', async ({ client }) => {
-		const user = await User.create({ email: 'no-access@example.com', password: 'secret123' });
+		const user = await UserFactory.create();
 
 		const response = await client.get('/admin').loginAs(user);
 
@@ -35,7 +32,7 @@ test.group('Roles admin', (group) => {
 	});
 
 	test('lists a role with its assigned permissions', async ({ client }) => {
-		const user = await createAuthorizedUser('manager@example.com');
+		const user = await createMembersManager();
 		const permission = await createPermission('project.view', 'View projects');
 		const role = await Acl.role().create({ slug: 'custom-role', title: 'Custom role' });
 
@@ -60,7 +57,7 @@ test.group('Roles admin', (group) => {
 	});
 
 	test('opens the create role modal for an authorized user', async ({ client }) => {
-		const user = await createAuthorizedUser('manager-create@example.com');
+		const user = await createMembersManager();
 
 		const response = await client.get('/admin/roles/create').loginAs(user);
 
@@ -68,7 +65,7 @@ test.group('Roles admin', (group) => {
 	});
 
 	test('rejects the create role modal for a user without the members.manage permission', async ({ client }) => {
-		const user = await User.create({ email: 'no-access-create@example.com', password: 'secret123' });
+		const user = await UserFactory.create();
 
 		const response = await client.get('/admin/roles/create').loginAs(user);
 
@@ -76,7 +73,7 @@ test.group('Roles admin', (group) => {
 	});
 
 	test('creates a custom role with the selected permissions', async ({ client, assert }) => {
-		const user = await createAuthorizedUser('manager2@example.com');
+		const user = await createMembersManager();
 
 		await createPermission('project.view', 'View projects');
 		await createPermission('project.manage', 'Manage projects');
@@ -109,7 +106,7 @@ test.group('Roles admin', (group) => {
 	});
 
 	test('only assigns permissions that exist', async ({ client, assert }) => {
-		const user = await createAuthorizedUser('manager-unknown-permission@example.com');
+		const user = await createMembersManager();
 
 		await createPermission('project.view', 'View projects');
 
@@ -130,7 +127,7 @@ test.group('Roles admin', (group) => {
 	});
 
 	test('generates a unique slug when role names collide', async ({ client, assert }) => {
-		const user = await createAuthorizedUser('manager3@example.com');
+		const user = await createMembersManager();
 		await createPermission('project.view', 'View projects');
 
 		await client
@@ -152,7 +149,7 @@ test.group('Roles admin', (group) => {
 	});
 
 	test('rejects role creation for a user without the members.manage permission', async ({ client }) => {
-		const user = await User.create({ email: 'no-access-store@example.com', password: 'secret123' });
+		const user = await UserFactory.create();
 
 		const response = await client
 			.post('/admin/roles')
@@ -165,7 +162,7 @@ test.group('Roles admin', (group) => {
 	});
 
 	test('validates role creation input', async ({ client }) => {
-		const user = await createAuthorizedUser('manager4@example.com');
+		const user = await createMembersManager();
 
 		const response = await client
 			.post('/admin/roles')
@@ -184,7 +181,7 @@ test.group('Roles admin', (group) => {
 	});
 
 	test('deletes a custom role', async ({ client, assert }) => {
-		const user = await createAuthorizedUser('manager5@example.com');
+		const user = await createMembersManager();
 		const role = await Acl.role().create({ slug: 'custom-role-2', title: 'Custom role 2' });
 
 		await Role.query().where('id', role.id).update({ isSystem: false });
@@ -198,7 +195,7 @@ test.group('Roles admin', (group) => {
 	});
 
 	test('refuses to delete a default role', async ({ client, assert }) => {
-		const user = await createAuthorizedUser('manager6@example.com');
+		const user = await createMembersManager();
 		const role = await Acl.role().create({ slug: 'system-role', title: 'System role' });
 
 		await Role.query().where('id', role.id).update({ isSystem: true });
@@ -212,7 +209,7 @@ test.group('Roles admin', (group) => {
 	});
 
 	test('rejects deleting a role for a user without the members.manage permission', async ({ client }) => {
-		const user = await User.create({ email: 'no-access-destroy@example.com', password: 'secret123' });
+		const user = await UserFactory.create();
 		const role = await Acl.role().create({ slug: 'custom-role-3', title: 'Custom role 3' });
 
 		await Role.query().where('id', role.id).update({ isSystem: false });

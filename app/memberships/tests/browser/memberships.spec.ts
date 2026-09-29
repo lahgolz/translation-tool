@@ -2,31 +2,17 @@
 
 import app from '@adonisjs/core/services/app';
 import testUtils from '@adonisjs/core/services/test_utils';
-import { Acl } from '@holoyan/adonisjs-permissions';
 import { test } from '@japa/runner';
 
 import { ProjectFactory } from '#database/factories/project_factory';
-import { UserFactory } from '#database/factories/user_factory';
 import InvitationService from '#memberships/services/invitation_service';
-import { grantMembership } from '#test-helpers/grants';
+import { createUserWithGrants } from '#test-helpers/grants';
+import { createViewerRole } from '#test-helpers/roles';
 
 const invitationService = await app.container.make(InvitationService);
 
 async function createManager() {
-	const user = await UserFactory.create();
-
-	await grantMembership(user, ['members.manage', 'project.manage', 'project.view']);
-
-	return user;
-}
-
-async function createViewerRole() {
-	const permission = await Acl.permission().create({ slug: 'project.view', title: 'View projects' });
-	const role = await Acl.role().create({ slug: 'viewer', title: 'Viewer' });
-
-	await Acl.role(role).sync([permission.slug]);
-
-	return role;
+	return createUserWithGrants(['members.manage', 'project.manage', 'project.view']);
 }
 
 test.group('Memberships (browser)', (group) => {
@@ -75,8 +61,7 @@ test.group('Memberships (browser)', (group) => {
 		await visit(route('home'));
 
 		const manager = await createManager();
-		const globalMember = await UserFactory.create();
-		await grantMembership(globalMember, ['project.view']);
+		const globalMember = await createUserWithGrants(['project.view']);
 		const project = await ProjectFactory.create();
 
 		await browserContext.loginAs(manager);

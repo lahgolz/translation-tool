@@ -1,6 +1,5 @@
 // oxlint-disable unbound-method
 
-import Translation from '#source_items/models/translation';
 import app from '@adonisjs/core/services/app';
 import testUtils from '@adonisjs/core/services/test_utils';
 import { test } from '@japa/runner';
@@ -8,16 +7,15 @@ import { test } from '@japa/runner';
 import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
 import Project from '#projects/models/project';
-import { grantMembership } from '#test-helpers/grants';
+import { createUserWithGrants } from '#test-helpers/grants';
+import { createTranslation } from '#test-helpers/translations';
 
 import SourceItemService from '../../services/source_item_service.ts';
 
 const sourceItemService = await app.container.make(SourceItemService);
 
-async function createAuthorizedUser(project: Project) {
-	const user = await UserFactory.create();
-	await grantMembership(
-		user,
+async function createEditor(project: Project) {
+	return createUserWithGrants(
 		[
 			'project.view',
 			'key.create',
@@ -29,8 +27,6 @@ async function createAuthorizedUser(project: Project) {
 		],
 		project,
 	);
-
-	return user;
 }
 
 test.group('Translations (browser)', (group) => {
@@ -42,7 +38,7 @@ test.group('Translations (browser)', (group) => {
 
 		await visit(route('home'));
 
-		const user = await createAuthorizedUser(project);
+		const user = await createEditor(project);
 		await browserContext.loginAs(user);
 
 		const actor = await UserFactory.create();
@@ -70,7 +66,7 @@ test.group('Translations (browser)', (group) => {
 
 		await visit(route('home'));
 
-		const user = await createAuthorizedUser(project);
+		const user = await createEditor(project);
 		await browserContext.loginAs(user);
 
 		const indexPage = await visit(route('projects.translations.index', { slug: project.slug }));
@@ -103,7 +99,7 @@ test.group('Translations (browser)', (group) => {
 
 		await visit(route('home'));
 
-		const user = await createAuthorizedUser(project);
+		const user = await createEditor(project);
 		await browserContext.loginAs(user);
 
 		const actor = await UserFactory.create();
@@ -138,7 +134,7 @@ test.group('Translations (browser)', (group) => {
 
 		await visit(route('home'));
 
-		const user = await createAuthorizedUser(project);
+		const user = await createEditor(project);
 		await browserContext.loginAs(user);
 
 		const actor = await UserFactory.create();
@@ -172,8 +168,7 @@ test.group('Translations (browser)', (group) => {
 
 		await visit(route('home'));
 
-		const reviewer = await UserFactory.create();
-		await grantMembership(reviewer, ['project.view', 'translation.review', 'translation.approve'], project);
+		const reviewer = await createUserWithGrants(['project.view', 'translation.review', 'translation.approve'], project);
 		await browserContext.loginAs(reviewer);
 
 		const actor = await UserFactory.create();
@@ -182,14 +177,7 @@ test.group('Translations (browser)', (group) => {
 			{ keyName: 'auth.title', sourceText: 'Sign in' },
 			actor,
 		);
-		await Translation.create({
-			sourceItemId: sourceItem.id,
-			languageCode: 'fr',
-			text: 'Se connecter',
-			state: 'translated',
-			versionNumber: 1,
-			lastSourceVersionSeen: 1,
-		});
+		await createTranslation(sourceItem);
 
 		const indexPage = await visit(
 			route('projects.translations.index', { slug: project.slug }, { qs: { languages: 'en,fr' } }),
@@ -233,7 +221,7 @@ test.group('Translations (browser)', (group) => {
 
 		await visit(route('home'));
 
-		const user = await createAuthorizedUser(project);
+		const user = await createEditor(project);
 		await browserContext.loginAs(user);
 
 		const actor = await UserFactory.create();
@@ -242,14 +230,7 @@ test.group('Translations (browser)', (group) => {
 			{ keyName: 'auth.title', sourceText: 'Sign in' },
 			actor,
 		);
-		await Translation.create({
-			sourceItemId: sourceItem.id,
-			languageCode: 'fr',
-			text: 'Se connecter',
-			state: 'translated',
-			versionNumber: 1,
-			lastSourceVersionSeen: 1,
-		});
+		await createTranslation(sourceItem);
 
 		const indexPage = await visit(
 			route('projects.translations.index', { slug: project.slug }, { qs: { languages: 'fr' } }),
@@ -293,20 +274,13 @@ test.group('Translations (browser)', (group) => {
 
 		await visit(route('home'));
 
-		const user = await createAuthorizedUser(project);
+		const user = await createEditor(project);
 		await browserContext.loginAs(user);
 
 		const actor = await UserFactory.create();
 		const sourceText = 'A long source sentence that should remain readable within the translation editor. '.repeat(40);
 		const sourceItem = await sourceItemService.createKey(project, { keyName: 'auth.title', sourceText }, actor);
-		await Translation.create({
-			sourceItemId: sourceItem.id,
-			languageCode: 'fr',
-			text: 'Se connecter',
-			state: 'translated',
-			versionNumber: 1,
-			lastSourceVersionSeen: 1,
-		});
+		await createTranslation(sourceItem);
 
 		const indexPage = await visit(
 			route('projects.translations.index', { slug: project.slug }, { qs: { languages: 'fr' } }),
@@ -360,8 +334,7 @@ test.group('Translations (browser)', (group) => {
 
 		await visit(route('home'));
 
-		const reviewer = await UserFactory.create();
-		await grantMembership(reviewer, ['project.view', 'translation.review'], project);
+		const reviewer = await createUserWithGrants(['project.view', 'translation.review'], project);
 		await browserContext.loginAs(reviewer);
 
 		const actor = await UserFactory.create();
@@ -370,14 +343,7 @@ test.group('Translations (browser)', (group) => {
 			{ keyName: 'auth.title', sourceText: 'Sign in' },
 			actor,
 		);
-		await Translation.create({
-			sourceItemId: sourceItem.id,
-			languageCode: 'fr',
-			text: 'Se connecter',
-			state: 'reviewed',
-			versionNumber: 1,
-			lastSourceVersionSeen: 1,
-		});
+		await createTranslation(sourceItem, { state: 'reviewed' });
 
 		const indexPage = await visit(
 			route('projects.translations.index', { slug: project.slug }, { qs: { languages: 'fr' } }),

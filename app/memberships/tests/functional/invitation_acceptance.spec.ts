@@ -5,23 +5,16 @@ import { test } from '@japa/runner';
 import { DateTime } from 'luxon';
 
 import { ProjectFactory } from '#database/factories/project_factory';
+import { UserFactory } from '#database/factories/user_factory';
 import Invitation from '#memberships/models/invitation';
 import Membership from '#memberships/models/membership';
 import InvitationService from '#memberships/services/invitation_service';
 import MembershipService from '#memberships/services/membership_service';
+import { createViewerRole } from '#test-helpers/roles';
 import User from '#users/models/user';
 
 const invitationService = await app.container.make(InvitationService);
 const membershipService = await app.container.make(MembershipService);
-
-async function createViewerRole() {
-	const permission = await Acl.permission().create({ slug: 'project.view', title: 'View projects' });
-	const role = await Acl.role().create({ slug: 'viewer', title: 'Viewer' });
-
-	await Acl.role(role).sync([permission.slug]);
-
-	return role;
-}
 
 test.group('Invitation acceptance', (group) => {
 	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
@@ -32,7 +25,7 @@ test.group('Invitation acceptance', (group) => {
 			email: 'new-user@example.com',
 			project: null,
 			grant: { roleId: Number(role.id), permissionIds: [], languages: [] },
-			invitedBy: await User.create({ email: 'inviter@example.com', password: 'secret123' }),
+			invitedBy: await UserFactory.create(),
 		});
 
 		const response = await client.get(`/invitations/${invitation.token}`).withInertia();
@@ -49,7 +42,7 @@ test.group('Invitation acceptance', (group) => {
 			email: 'existing@example.com',
 			project: null,
 			grant: { roleId: Number(role.id), permissionIds: [], languages: [] },
-			invitedBy: await User.create({ email: 'inviter2@example.com', password: 'secret123' }),
+			invitedBy: await UserFactory.create(),
 		});
 
 		const response = await client.get(`/invitations/${invitation.token}`).withInertia();
@@ -64,7 +57,7 @@ test.group('Invitation acceptance', (group) => {
 			email: 'already-in@example.com',
 			project: null,
 			grant: { roleId: Number(role.id), permissionIds: [], languages: [] },
-			invitedBy: await User.create({ email: 'inviter3@example.com', password: 'secret123' }),
+			invitedBy: await UserFactory.create(),
 		});
 
 		const response = await client.get(`/invitations/${invitation.token}`).loginAs(user).withInertia();
@@ -79,7 +72,7 @@ test.group('Invitation acceptance', (group) => {
 			email: 'someone-else@example.com',
 			project: null,
 			grant: { roleId: Number(role.id), permissionIds: [], languages: [] },
-			invitedBy: await User.create({ email: 'inviter-wrong-account@example.com', password: 'secret123' }),
+			invitedBy: await UserFactory.create(),
 		});
 
 		const response = await client.get(`/invitations/${invitation.token}`).loginAs(signedInUser).withInertia();
@@ -131,7 +124,7 @@ test.group('Invitation acceptance', (group) => {
 			email: 'brand-new@example.com',
 			project: null,
 			grant: { roleId: Number(role.id), permissionIds: [], languages: [] },
-			invitedBy: await User.create({ email: 'inviter4@example.com', password: 'secret123' }),
+			invitedBy: await UserFactory.create(),
 		});
 
 		const response = await client
@@ -160,7 +153,7 @@ test.group('Invitation acceptance', (group) => {
 			email: 'project-invitee@example.com',
 			project,
 			grant: { roleId: Number(role.id), permissionIds: [], languages: [] },
-			invitedBy: await User.create({ email: 'inviter5@example.com', password: 'secret123' }),
+			invitedBy: await UserFactory.create(),
 		});
 
 		const wrongPasswordResponse = await client
@@ -196,7 +189,7 @@ test.group('Invitation acceptance', (group) => {
 			email: user.email,
 			project: null,
 			grant: { roleId: Number(role.id), permissionIds: [], languages: [] },
-			invitedBy: await User.create({ email: 'inviter-concurrent@example.com', password: 'secret123' }),
+			invitedBy: await UserFactory.create(),
 		});
 
 		const results = await Promise.all([
@@ -221,7 +214,7 @@ test.group('Invitation acceptance', (group) => {
 		const viewerRole = await createViewerRole();
 		const developerRole = await Acl.role().create({ slug: 'developer', title: 'Developer' });
 		const user = await User.create({ email: 'stale-sibling@example.com', password: 'secret123' });
-		const inviter = await User.create({ email: 'inviter-stale@example.com', password: 'secret123' });
+		const inviter = await UserFactory.create();
 
 		const lowInvitation = await Invitation.create({
 			email: user.email,
@@ -254,7 +247,7 @@ test.group('Invitation acceptance', (group) => {
 	}) => {
 		const viewerRole = await createViewerRole();
 		const user = await User.create({ email: 'revoked-then-invited@example.com', password: 'secret123' });
-		const inviter = await User.create({ email: 'inviter-revoke@example.com', password: 'secret123' });
+		const inviter = await UserFactory.create();
 
 		const membership = await membershipService.create(user, null, {
 			roleId: Number(viewerRole.id),
@@ -284,7 +277,7 @@ test.group('Invitation acceptance', (group) => {
 			email: 'once-only@example.com',
 			project: null,
 			grant: { roleId: Number(role.id), permissionIds: [], languages: [] },
-			invitedBy: await User.create({ email: 'inviter6@example.com', password: 'secret123' }),
+			invitedBy: await UserFactory.create(),
 		});
 
 		await client

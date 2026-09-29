@@ -9,21 +9,15 @@ import Invitation from '#memberships/models/invitation';
 import Membership from '#memberships/models/membership';
 import InvitationService from '#memberships/services/invitation_service';
 import MembershipService from '#memberships/services/membership_service';
-import { grantMembership } from '#test-helpers/grants';
+import type Project from '#projects/models/project';
+import { createUserWithGrants, grantMembership } from '#test-helpers/grants';
+import { createRole } from '#test-helpers/roles';
 
 const invitationService = await app.container.make(InvitationService);
 const membershipService = await app.container.make(MembershipService);
 
-async function createProjectManager(project: Awaited<ReturnType<typeof ProjectFactory.create>>) {
-	const user = await UserFactory.create();
-
-	await grantMembership(user, ['members.manage'], project);
-
-	return user;
-}
-
-async function createRole(slug: string, title: string) {
-	return Acl.role().create({ slug, title });
+async function createProjectManager(project: Project) {
+	return createUserWithGrants(['members.manage'], project);
 }
 
 test.group('Project memberships', (group) => {
@@ -49,9 +43,7 @@ test.group('Project memberships', (group) => {
 		assert,
 	}) => {
 		const project = await ProjectFactory.create();
-		const settingsManager = await UserFactory.create();
-
-		await grantMembership(settingsManager, ['project.manage'], project);
+		const settingsManager = await createUserWithGrants(['project.manage'], project);
 
 		const viewerRole = await createRole('viewer', 'Viewer');
 		const projectMember = await UserFactory.create();
@@ -114,9 +106,7 @@ test.group('Project memberships', (group) => {
 		const project = await ProjectFactory.create();
 		const manager = await createProjectManager(project);
 		const viewerRole = await createRole('viewer', 'Viewer');
-		const globalMember = await UserFactory.create();
-
-		await grantMembership(globalMember, ['project.view']);
+		const globalMember = await createUserWithGrants(['project.view']);
 
 		const projectMember = await UserFactory.create();
 		const membership = await membershipService.create(projectMember, project, {
@@ -309,9 +299,7 @@ test.group('Project memberships', (group) => {
 		const project = await ProjectFactory.create();
 		const manager = await createProjectManager(project);
 		const viewerRole = await createRole('viewer', 'Viewer');
-		const globalMember = await UserFactory.create();
-
-		await grantMembership(globalMember, ['project.view']);
+		const globalMember = await createUserWithGrants(['project.view']);
 
 		const response = await client
 			.post(`/projects/${project.slug}/invitations`)

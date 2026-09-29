@@ -10,20 +10,12 @@ import { test } from '@japa/runner';
 import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
 import Membership from '#memberships/models/membership';
-import Project from '#projects/models/project';
 import ProjectService from '#projects/services/project_service';
-import { grantMembership } from '#test-helpers/grants';
-import User from '#users/models/user';
+import { createUserWithGrants } from '#test-helpers/grants';
+import { createTranslation } from '#test-helpers/translations';
 
 const projectService = await app.container.make(ProjectService);
 const sourceItemService = await app.container.make(SourceItemService);
-
-async function createAuthorizedUser(email: string, project: Project, permissions: string[]) {
-	const user = await User.create({ email, password: 'secret123' });
-	await grantMembership(user, permissions, project);
-
-	return user;
-}
 
 test.group('Translations', (group) => {
 	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
@@ -38,7 +30,7 @@ test.group('Translations', (group) => {
 
 	test('rejects a user without the project.view permission', async ({ client }) => {
 		const project = await ProjectFactory.create();
-		const user = await User.create({ email: 'no-access-tr@example.com', password: 'secret123' });
+		const user = await UserFactory.create();
 
 		const response = await client.get(`/projects/${project.slug}/translations`).loginAs(user).redirects(0);
 
@@ -48,7 +40,7 @@ test.group('Translations', (group) => {
 	test('lists active keys with translations for the requested language', async ({ client }) => {
 		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
-		const user = await createAuthorizedUser('translator1@example.com', project, ['project.view']);
+		const user = await createUserWithGrants(['project.view'], project);
 		const actor = await UserFactory.create();
 		await sourceItemService.createKey(project, { keyName: 'auth.title', sourceText: 'Sign in' }, actor);
 
@@ -69,7 +61,7 @@ test.group('Translations', (group) => {
 	test('excludes archived keys from the table', async ({ client, assert }) => {
 		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
 		await project.related('languages').createMany([{ languageCode: 'en' }]);
-		const user = await createAuthorizedUser('translator2@example.com', project, ['project.view']);
+		const user = await createUserWithGrants(['project.view'], project);
 		const actor = await UserFactory.create();
 		const sourceItem = await sourceItemService.createKey(
 			project,
@@ -91,7 +83,7 @@ test.group('Translations', (group) => {
 	test('filters keys by state', async ({ client, assert }) => {
 		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
 		await project.related('languages').createMany([{ languageCode: 'en' }]);
-		const user = await createAuthorizedUser('translator5@example.com', project, ['project.view']);
+		const user = await createUserWithGrants(['project.view'], project);
 		const actor = await UserFactory.create();
 		const sourceItem = await sourceItemService.createKey(
 			project,
@@ -113,7 +105,7 @@ test.group('Translations', (group) => {
 
 	test('defaults to active keys when no state is requested', async ({ client }) => {
 		const project = await ProjectFactory.create();
-		const user = await createAuthorizedUser('translator6@example.com', project, ['project.view']);
+		const user = await createUserWithGrants(['project.view'], project);
 
 		const response = await client.get(`/projects/${project.slug}/translations`).loginAs(user).withInertia();
 
@@ -122,7 +114,7 @@ test.group('Translations', (group) => {
 
 	test('exposes canCreate for a user with key.create', async ({ client }) => {
 		const project = await ProjectFactory.create();
-		const user = await createAuthorizedUser('translator7@example.com', project, ['project.view', 'key.create']);
+		const user = await createUserWithGrants(['project.view', 'key.create'], project);
 
 		const response = await client.get(`/projects/${project.slug}/translations`).loginAs(user).withInertia();
 
@@ -131,7 +123,7 @@ test.group('Translations', (group) => {
 
 	test('hides canCreate for a user without key.create', async ({ client }) => {
 		const project = await ProjectFactory.create();
-		const user = await createAuthorizedUser('translator8@example.com', project, ['project.view']);
+		const user = await createUserWithGrants(['project.view'], project);
 
 		const response = await client.get(`/projects/${project.slug}/translations`).loginAs(user).withInertia();
 
@@ -141,7 +133,7 @@ test.group('Translations', (group) => {
 	test('falls back to all project languages when none are requested', async ({ client }) => {
 		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
-		const user = await createAuthorizedUser('translator3@example.com', project, ['project.view']);
+		const user = await createUserWithGrants(['project.view'], project);
 
 		const response = await client.get(`/projects/${project.slug}/translations`).loginAs(user).withInertia();
 
@@ -151,7 +143,7 @@ test.group('Translations', (group) => {
 	test('ignores language codes that are not part of the project', async ({ client }) => {
 		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
-		const user = await createAuthorizedUser('translator4@example.com', project, ['project.view']);
+		const user = await createUserWithGrants(['project.view'], project);
 
 		const response = await client
 			.get(`/projects/${project.slug}/translations`)
@@ -165,10 +157,7 @@ test.group('Translations', (group) => {
 	test('creates and updates a target translation with version history', async ({ client, assert }) => {
 		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
-		const user = await createAuthorizedUser('translator-edit@example.com', project, [
-			'project.view',
-			'translation.update',
-		]);
+		const user = await createUserWithGrants(['project.view', 'translation.update'], project);
 		const sourceItem = await sourceItemService.createKey(
 			project,
 			{ keyName: 'auth.title', sourceText: 'Sign in' },
@@ -227,10 +216,7 @@ test.group('Translations', (group) => {
 	test('updates source text through the translation editor route', async ({ client, assert }) => {
 		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
-		const user = await createAuthorizedUser('source-editor@example.com', project, [
-			'project.view',
-			'source_item.update',
-		]);
+		const user = await createUserWithGrants(['project.view', 'source_item.update'], project);
 		const sourceItem = await sourceItemService.createKey(
 			project,
 			{ keyName: 'auth.title', sourceText: 'Sign in' },
@@ -263,10 +249,7 @@ test.group('Translations', (group) => {
 	test('opens and creates source text when the new default language has no translation', async ({ client, assert }) => {
 		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
-		const user = await createAuthorizedUser('source-after-language-change@example.com', project, [
-			'project.view',
-			'source_item.update',
-		]);
+		const user = await createUserWithGrants(['project.view', 'source_item.update'], project);
 		const sourceItem = await sourceItemService.createKey(
 			project,
 			{ keyName: 'auth.title', sourceText: 'Sign in' },
@@ -304,7 +287,7 @@ test.group('Translations', (group) => {
 		await project
 			.related('languages')
 			.createMany([{ languageCode: 'en' }, { languageCode: 'fr' }, { languageCode: 'de' }]);
-		const user = await User.create({ email: 'scoped-translator@example.com', password: 'secret123' });
+		const user = await UserFactory.create();
 		const role = await Acl.role().create({ slug: 'translator', title: 'Translator' });
 		await Acl.role(role).sync(['project.view', 'translation.update']);
 		const membership = await Membership.create({ userId: user.id, projectId: project.id, roleId: Number(role.id) });
@@ -341,11 +324,7 @@ test.group('Translations', (group) => {
 	test('rejects editing the source language and archived keys', async ({ client, assert }) => {
 		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
-		const user = await createAuthorizedUser('translation-guards@example.com', project, [
-			'project.view',
-			'translation.update',
-			'source_item.archive',
-		]);
+		const user = await createUserWithGrants(['project.view', 'translation.update', 'source_item.archive'], project);
 		const sourceItem = await sourceItemService.createKey(
 			project,
 			{ keyName: 'auth.title', sourceText: 'Sign in' },
@@ -379,10 +358,7 @@ test.group('Translations', (group) => {
 	test('allows translations over the key character limit', async ({ client, assert }) => {
 		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
-		const user = await createAuthorizedUser('limited-translator@example.com', project, [
-			'project.view',
-			'translation.update',
-		]);
+		const user = await createUserWithGrants(['project.view', 'translation.update'], project);
 		const sourceItem = await sourceItemService.createKey(
 			project,
 			{ keyName: 'auth.title', sourceText: 'Sign in', characterLimit: 5 },
@@ -409,24 +385,13 @@ test.group('Translations', (group) => {
 	test('reviews and approves a target translation through the action routes', async ({ client, assert }) => {
 		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
-		const reviewer = await createAuthorizedUser('reviewer-actions@example.com', project, [
-			'project.view',
-			'translation.review',
-			'translation.approve',
-		]);
+		const reviewer = await createUserWithGrants(['project.view', 'translation.review', 'translation.approve'], project);
 		const sourceItem = await sourceItemService.createKey(
 			project,
 			{ keyName: 'auth.title', sourceText: 'Sign in' },
 			reviewer,
 		);
-		const translation = await Translation.create({
-			sourceItemId: sourceItem.id,
-			languageCode: 'fr',
-			text: 'Se connecter',
-			state: 'translated',
-			versionNumber: 1,
-			lastSourceVersionSeen: 1,
-		});
+		const translation = await createTranslation(sourceItem);
 
 		const reviewResponse = await client
 			.post(`/projects/${project.slug}/keys/${sourceItem.id}/translations/fr/review`)
@@ -460,7 +425,7 @@ test.group('Translations', (group) => {
 		await project
 			.related('languages')
 			.createMany([{ languageCode: 'en' }, { languageCode: 'fr' }, { languageCode: 'de' }]);
-		const reviewer = await User.create({ email: 'scoped-reviewer@example.com', password: 'secret123' });
+		const reviewer = await UserFactory.create();
 		const role = await Acl.role().create({ slug: 'reviewer', title: 'Reviewer' });
 		await Acl.role(role).sync(['project.view', 'translation.review', 'translation.approve']);
 		const membership = await Membership.create({ userId: reviewer.id, projectId: project.id, roleId: Number(role.id) });
@@ -470,14 +435,7 @@ test.group('Translations', (group) => {
 			{ keyName: 'auth.title', sourceText: 'Sign in' },
 			reviewer,
 		);
-		const germanTranslation = await Translation.create({
-			sourceItemId: sourceItem.id,
-			languageCode: 'de',
-			text: 'Anmelden',
-			state: 'translated',
-			versionNumber: 1,
-			lastSourceVersionSeen: 1,
-		});
+		const germanTranslation = await createTranslation(sourceItem, { languageCode: 'de', text: 'Anmelden' });
 
 		const deniedResponse = await client
 			.post(`/projects/${project.slug}/keys/${sourceItem.id}/translations/de/review`)
@@ -491,10 +449,8 @@ test.group('Translations', (group) => {
 		await germanTranslation.refresh();
 		assert.equal(germanTranslation.state, 'translated');
 
-		const translator = await createAuthorizedUser('translator-no-review@example.com', project, [
-			'project.view',
-			'translation.update',
-		]);
+		const translator = await createUserWithGrants(['project.view', 'translation.update'], project);
+
 		const unauthorizedResponse = await client
 			.post(`/projects/${project.slug}/keys/${sourceItem.id}/translations/fr/review`)
 			.loginAs(translator)
@@ -506,23 +462,13 @@ test.group('Translations', (group) => {
 	test('sends a reviewed translation back to translated', async ({ client, assert }) => {
 		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
-		const reviewer = await createAuthorizedUser('reviewer-request-changes@example.com', project, [
-			'project.view',
-			'translation.review',
-		]);
+		const reviewer = await createUserWithGrants(['project.view', 'translation.review'], project);
 		const sourceItem = await sourceItemService.createKey(
 			project,
 			{ keyName: 'auth.title', sourceText: 'Sign in' },
 			reviewer,
 		);
-		const translation = await Translation.create({
-			sourceItemId: sourceItem.id,
-			languageCode: 'fr',
-			text: 'Se connecter',
-			state: 'reviewed',
-			versionNumber: 1,
-			lastSourceVersionSeen: 1,
-		});
+		const translation = await createTranslation(sourceItem, { state: 'reviewed' });
 
 		const response = await client
 			.post(`/projects/${project.slug}/keys/${sourceItem.id}/translations/fr/request-changes`)

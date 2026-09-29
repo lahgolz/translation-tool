@@ -4,27 +4,21 @@ import testUtils from '@adonisjs/core/services/test_utils';
 import drive from '@adonisjs/drive/services/main';
 import { test } from '@japa/runner';
 
+import { UserFactory } from '#database/factories/user_factory';
 import Project from '#projects/models/project';
 import ProjectService from '#projects/services/project_service';
-import { grantMembership } from '#test-helpers/grants';
-import User from '#users/models/user';
+import { PNG_BUFFER } from '#test-helpers/files';
+import { createUserWithGrants } from '#test-helpers/grants';
 
 const projectService = await app.container.make(ProjectService);
 const sourceItemService = await app.container.make(SourceItemService);
 
-// A valid, minimal 1x1 transparent PNG. Bodyparser detects file types from the
-// magic number for image extensions, so a real PNG is required for the extname
-// validation in `vine.file()` to pass.
-const PNG_BUFFER = Buffer.from(
-	'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
-	'base64',
-);
+async function createProjectManager() {
+	return createUserWithGrants(['project.view', 'project.manage']);
+}
 
-async function createAuthorizedUser(email: string) {
-	const user = await User.create({ email, password: 'secret123' });
-	await grantMembership(user, ['project.view', 'project.manage']);
-
-	return user;
+async function createProjectViewer() {
+	return createUserWithGrants(['project.view']);
 }
 
 test.group('Projects', (group) => {
@@ -37,7 +31,7 @@ test.group('Projects', (group) => {
 	});
 
 	test('rejects a user without the project.view permission from the list', async ({ client }) => {
-		const user = await User.create({ email: 'no-access@example.com', password: 'secret123' });
+		const user = await UserFactory.create();
 
 		const response = await client.get('/projects').loginAs(user);
 
@@ -45,7 +39,7 @@ test.group('Projects', (group) => {
 	});
 
 	test('lists projects for an authorized user', async ({ client }) => {
-		const user = await createAuthorizedUser('manager@example.com');
+		const user = await createProjectManager();
 		await Project.create({
 			name: 'Marketing site',
 			slug: 'marketing-site',
@@ -62,7 +56,7 @@ test.group('Projects', (group) => {
 	});
 
 	test('creates a project', async ({ client, assert }) => {
-		const user = await createAuthorizedUser('manager2@example.com');
+		const user = await createProjectManager();
 
 		const response = await client
 			.post('/projects')
@@ -79,7 +73,7 @@ test.group('Projects', (group) => {
 	});
 
 	test('creates a project with multiple languages', async ({ client, assert }) => {
-		const user = await createAuthorizedUser('manager-multi-language@example.com');
+		const user = await createProjectManager();
 
 		await client
 			.post('/projects')
@@ -106,7 +100,7 @@ test.group('Projects', (group) => {
 
 	test('creates a project with a picture', async ({ client, assert }) => {
 		using fakeDisk = drive.fake('s3');
-		const user = await createAuthorizedUser('manager-picture@example.com');
+		const user = await createProjectManager();
 
 		const response = await client
 			.post('/projects')
@@ -126,7 +120,7 @@ test.group('Projects', (group) => {
 	});
 
 	test('generates a unique slug when project names collide', async ({ client, assert }) => {
-		const user = await createAuthorizedUser('manager3@example.com');
+		const user = await createProjectManager();
 
 		await client
 			.post('/projects')
@@ -147,8 +141,7 @@ test.group('Projects', (group) => {
 	});
 
 	test('rejects project creation for a user without the project.manage permission', async ({ client }) => {
-		const user = await User.create({ email: 'viewer@example.com', password: 'secret123' });
-		await grantMembership(user, ['project.view']);
+		const user = await createProjectViewer();
 
 		const response = await client
 			.post('/projects')
@@ -161,7 +154,7 @@ test.group('Projects', (group) => {
 	});
 
 	test('validates project creation input', async ({ client }) => {
-		const user = await createAuthorizedUser('manager4@example.com');
+		const user = await createProjectManager();
 
 		const response = await client
 			.post('/projects')
@@ -181,7 +174,7 @@ test.group('Projects', (group) => {
 	});
 
 	test('requires at least one language', async ({ client }) => {
-		const user = await createAuthorizedUser('manager-no-languages@example.com');
+		const user = await createProjectManager();
 
 		const response = await client
 			.post('/projects')
@@ -197,7 +190,7 @@ test.group('Projects', (group) => {
 	});
 
 	test('rejects a default language that is not among the selected languages', async ({ client }) => {
-		const user = await createAuthorizedUser('manager-bad-default@example.com');
+		const user = await createProjectManager();
 
 		const response = await client
 			.post('/projects')
@@ -213,7 +206,7 @@ test.group('Projects', (group) => {
 	});
 
 	test('shows a project by slug', async ({ client }) => {
-		const user = await createAuthorizedUser('manager5@example.com');
+		const user = await createProjectManager();
 		await Project.create({
 			name: 'Marketing site',
 			slug: 'marketing-site',
@@ -234,7 +227,7 @@ test.group('Projects', (group) => {
 	});
 
 	test('redirects the home page to the projects list', async ({ client }) => {
-		const user = await createAuthorizedUser('manager-home@example.com');
+		const user = await createProjectManager();
 
 		const response = await client.get('/').loginAs(user).redirects(0);
 
@@ -242,7 +235,7 @@ test.group('Projects', (group) => {
 	});
 
 	test('opens the create project modal for an authorized user', async ({ client }) => {
-		const user = await createAuthorizedUser('manager-create@example.com');
+		const user = await createProjectManager();
 
 		const response = await client.get('/projects/create').loginAs(user);
 
@@ -250,8 +243,7 @@ test.group('Projects', (group) => {
 	});
 
 	test('rejects the create project modal for a user without the project.manage permission', async ({ client }) => {
-		const user = await User.create({ email: 'viewer-create@example.com', password: 'secret123' });
-		await grantMembership(user, ['project.view']);
+		const user = await createProjectViewer();
 
 		const response = await client.get('/projects/create').loginAs(user);
 
@@ -259,7 +251,7 @@ test.group('Projects', (group) => {
 	});
 
 	test('shows the settings page for an authorized user', async ({ client }) => {
-		const user = await createAuthorizedUser('manager-settings@example.com');
+		const user = await createProjectManager();
 		await Project.create({
 			name: 'Marketing site',
 			slug: 'marketing-site',
@@ -281,8 +273,7 @@ test.group('Projects', (group) => {
 	});
 
 	test('rejects the settings page for a user without the project.manage permission', async ({ client }) => {
-		const user = await User.create({ email: 'viewer-settings@example.com', password: 'secret123' });
-		await grantMembership(user, ['project.view']);
+		const user = await createProjectViewer();
 		await Project.create({
 			name: 'Marketing site',
 			slug: 'marketing-site',
@@ -296,8 +287,7 @@ test.group('Projects', (group) => {
 	});
 
 	test('gives a nonexistent slug the same response as an inaccessible one', async ({ client, assert }) => {
-		const user = await User.create({ email: 'slug-enum@example.com', password: 'secret123' });
-		await grantMembership(user, ['project.view']);
+		const user = await createProjectViewer();
 		await Project.create({ name: 'Marketing site', slug: 'marketing-site', defaultLanguage: 'en' });
 
 		const inaccessible = await client.get('/projects/marketing-site/settings').loginAs(user).redirects(0);
@@ -309,7 +299,7 @@ test.group('Projects', (group) => {
 	});
 
 	test('updates project settings', async ({ client, assert }) => {
-		const user = await createAuthorizedUser('manager6@example.com');
+		const user = await createProjectManager();
 		const project = await Project.create({
 			name: 'Marketing site',
 			slug: 'marketing-site',
@@ -331,7 +321,7 @@ test.group('Projects', (group) => {
 
 	test('uploads a project picture via the dedicated endpoint', async ({ client, assert }) => {
 		using fakeDisk = drive.fake('s3');
-		const user = await createAuthorizedUser('manager-picture2@example.com');
+		const user = await createProjectManager();
 		const project = await Project.create({
 			name: 'Marketing site',
 			slug: 'marketing-site',
@@ -354,7 +344,7 @@ test.group('Projects', (group) => {
 
 	test('replaces the existing project picture and removes the old file', async ({ client, assert }) => {
 		using fakeDisk = drive.fake('s3');
-		const user = await createAuthorizedUser('manager-picture3@example.com');
+		const user = await createProjectManager();
 		const project = await Project.create({
 			name: 'Marketing site',
 			slug: 'marketing-site',
@@ -381,7 +371,7 @@ test.group('Projects', (group) => {
 
 	test('deletes the project picture via the dedicated endpoint', async ({ client, assert }) => {
 		using fakeDisk = drive.fake('s3');
-		const user = await createAuthorizedUser('manager-picture4@example.com');
+		const user = await createProjectManager();
 		const project = await Project.create({
 			name: 'Marketing site',
 			slug: 'marketing-site',
@@ -403,8 +393,7 @@ test.group('Projects', (group) => {
 		client,
 		assert,
 	}) => {
-		const viewer = await User.create({ email: 'viewer-picture@example.com', password: 'secret123' });
-		await grantMembership(viewer, ['project.view']);
+		const viewer = await createProjectViewer();
 		const project = await Project.create({
 			name: 'Marketing site',
 			slug: 'marketing-site',
@@ -429,15 +418,14 @@ test.group('Projects', (group) => {
 		client,
 		assert,
 	}) => {
-		await createAuthorizedUser('manager7@example.com');
+		await createProjectManager();
 		const project = await Project.create({
 			name: 'Marketing site',
 			slug: 'marketing-site',
 			defaultLanguage: 'en',
 		});
 
-		const viewer = await User.create({ email: 'viewer2@example.com', password: 'secret123' });
-		await grantMembership(viewer, ['project.view']);
+		const viewer = await createProjectViewer();
 
 		const response = await client
 			.put('/projects/marketing-site')
@@ -454,7 +442,7 @@ test.group('Projects', (group) => {
 	});
 
 	test('adds a language to an existing project', async ({ client, assert }) => {
-		const user = await createAuthorizedUser('manager-add-language@example.com');
+		const user = await createProjectManager();
 		const project = await Project.create({
 			name: 'Marketing site',
 			slug: 'marketing-site',
@@ -479,7 +467,7 @@ test.group('Projects', (group) => {
 	});
 
 	test('does not duplicate a language that has already been added', async ({ client, assert }) => {
-		const user = await createAuthorizedUser('manager-dup-language@example.com');
+		const user = await createProjectManager();
 		const project = await Project.create({
 			name: 'Marketing site',
 			slug: 'marketing-site',
@@ -504,7 +492,7 @@ test.group('Projects', (group) => {
 	});
 
 	test('validates the language code format when adding a language', async ({ client }) => {
-		const user = await createAuthorizedUser('manager-bad-language@example.com');
+		const user = await createProjectManager();
 		await Project.create({
 			name: 'Marketing site',
 			slug: 'marketing-site',
@@ -525,8 +513,7 @@ test.group('Projects', (group) => {
 	});
 
 	test('rejects adding a language for a user without the project.manage permission', async ({ client, assert }) => {
-		const viewer = await User.create({ email: 'viewer-language@example.com', password: 'secret123' });
-		await grantMembership(viewer, ['project.view']);
+		const viewer = await createProjectViewer();
 		const project = await Project.create({
 			name: 'Marketing site',
 			slug: 'marketing-site',
@@ -552,7 +539,7 @@ test.group('Projects', (group) => {
 	});
 
 	test('removes a language from an existing project', async ({ client, assert }) => {
-		const user = await createAuthorizedUser('manager-remove-language@example.com');
+		const user = await createProjectManager();
 		const project = await Project.create({
 			name: 'Marketing site',
 			slug: 'marketing-site',
@@ -576,7 +563,7 @@ test.group('Projects', (group) => {
 	});
 
 	test('refuses to remove the default language', async ({ client, assert }) => {
-		const user = await createAuthorizedUser('manager-remove-default@example.com');
+		const user = await createProjectManager();
 		const project = await Project.create({
 			name: 'Marketing site',
 			slug: 'marketing-site',
@@ -600,8 +587,7 @@ test.group('Projects', (group) => {
 	});
 
 	test('rejects removing a language for a user without the project.manage permission', async ({ client, assert }) => {
-		const viewer = await User.create({ email: 'viewer-remove-language@example.com', password: 'secret123' });
-		await grantMembership(viewer, ['project.view']);
+		const viewer = await createProjectViewer();
 		const project = await Project.create({
 			name: 'Marketing site',
 			slug: 'marketing-site',
@@ -626,7 +612,7 @@ test.group('Projects', (group) => {
 	});
 
 	test('changes the default language of a project', async ({ client, assert }) => {
-		const user = await createAuthorizedUser('manager-set-default@example.com');
+		const user = await createProjectManager();
 		const project = await Project.create({
 			name: 'Marketing site',
 			slug: 'marketing-site',
@@ -647,7 +633,7 @@ test.group('Projects', (group) => {
 	});
 
 	test('refuses to set a default language that is not part of the project', async ({ client, assert }) => {
-		const user = await createAuthorizedUser('manager-set-bad-default@example.com');
+		const user = await createProjectManager();
 		const project = await Project.create({
 			name: 'Marketing site',
 			slug: 'marketing-site',
@@ -671,8 +657,7 @@ test.group('Projects', (group) => {
 		client,
 		assert,
 	}) => {
-		const viewer = await User.create({ email: 'viewer-set-default@example.com', password: 'secret123' });
-		await grantMembership(viewer, ['project.view']);
+		const viewer = await createProjectViewer();
 		const project = await Project.create({
 			name: 'Marketing site',
 			slug: 'marketing-site',
@@ -720,7 +705,7 @@ test.group('Projects', (group) => {
 		});
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
 
-		const actor = await User.create({ email: 'developer@example.com', password: 'secret123' });
+		const actor = await UserFactory.create();
 		await sourceItemService.createKey(project, { keyName: 'auth.title', sourceText: 'Sign in' }, actor);
 
 		await projectService.setDefaultLanguage(project, 'fr');

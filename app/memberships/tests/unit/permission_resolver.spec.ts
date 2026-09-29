@@ -1,10 +1,9 @@
 import testUtils from '@adonisjs/core/services/test_utils';
 import { test } from '@japa/runner';
 
-import { UserFactory } from '#database/factories/user_factory';
 import PermissionResolver, { type MembershipGrant } from '#memberships/services/permission_resolver';
 import type Project from '#projects/models/project';
-import { grantMembership } from '#test-helpers/grants';
+import { createUserWithGrants } from '#test-helpers/grants';
 import type User from '#users/models/user';
 
 const user = {} as User;
@@ -32,8 +31,7 @@ test.group('PermissionResolver', (group) => {
 	});
 
 	test('matches any requested permission across grants', async ({ assert }) => {
-		const persistedUser = await UserFactory.create();
-		await grantMembership(persistedUser, ['project.view']);
+		const persistedUser = await createUserWithGrants(['project.view']);
 
 		const resolver = resolverWith([
 			{ permissions: new Set(['project.view']), languages: null },

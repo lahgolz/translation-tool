@@ -5,18 +5,12 @@ import drive from '@adonisjs/drive/services/main';
 import { test } from '@japa/runner';
 
 import { ProjectFactory } from '#database/factories/project_factory';
-import { UserFactory } from '#database/factories/user_factory';
-import { grantMembership } from '#test-helpers/grants';
+import { PNG_BUFFER } from '#test-helpers/files';
+import { createUserWithGrants } from '#test-helpers/grants';
 
-async function createAuthorizedUser() {
-	const user = await UserFactory.create();
-	await grantMembership(user, ['project.view', 'project.manage']);
-
-	return user;
+async function createProjectManager() {
+	return createUserWithGrants(['project.view', 'project.manage']);
 }
-
-const PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4////fwAJ+wP9KobjigAAAABJRU5ErkJggg==';
-const PNG_BUFFER = Buffer.from(PNG_BASE64, 'base64');
 
 test.group('Projects (browser)', (group) => {
 	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
@@ -24,7 +18,7 @@ test.group('Projects (browser)', (group) => {
 	test('creates a project and switches to it from the list', async ({ visit, route, browserContext }) => {
 		await visit(route('home'));
 
-		const user = await createAuthorizedUser();
+		const user = await createProjectManager();
 
 		await browserContext.loginAs(user);
 
@@ -49,7 +43,7 @@ test.group('Projects (browser)', (group) => {
 	test('disables project creation until a language is added', async ({ visit, route, browserContext, assert }) => {
 		await visit(route('home'));
 
-		const user = await createAuthorizedUser();
+		const user = await createProjectManager();
 
 		await browserContext.loginAs(user);
 
@@ -72,7 +66,7 @@ test.group('Projects (browser)', (group) => {
 
 		await visit(route('home'));
 
-		const user = await createAuthorizedUser();
+		const user = await createProjectManager();
 
 		await browserContext.loginAs(user);
 
@@ -92,7 +86,7 @@ test.group('Projects (browser)', (group) => {
 	test('opens project settings from the list card dropdown', async ({ visit, route, browserContext }) => {
 		await visit(route('home'));
 
-		const user = await createAuthorizedUser();
+		const user = await createProjectManager();
 		await ProjectFactory.merge({ name: 'Marketing site', slug: 'marketing-site', defaultLanguage: 'en' }).create();
 
 		await browserContext.loginAs(user);
@@ -111,7 +105,7 @@ test.group('Projects (browser)', (group) => {
 	});
 
 	test('opens project settings from the show page', async ({ visit, route, browserContext }) => {
-		const user = await createAuthorizedUser();
+		const user = await createProjectManager();
 		await ProjectFactory.merge({ name: 'Marketing site', slug: 'marketing-site', defaultLanguage: 'en' }).create();
 
 		await visit(route('home'));
@@ -126,7 +120,7 @@ test.group('Projects (browser)', (group) => {
 
 	test('uploads a project picture through the picture dialog', async ({ visit, route, browserContext }) => {
 		using _ = drive.fake('s3');
-		const user = await createAuthorizedUser();
+		const user = await createProjectManager();
 		await ProjectFactory.merge({ name: 'Marketing site', slug: 'marketing-site', defaultLanguage: 'en' }).create();
 
 		await visit(route('home'));
@@ -145,7 +139,7 @@ test.group('Projects (browser)', (group) => {
 	});
 
 	test('adds a language to a project from the settings page', async ({ visit, route, browserContext }) => {
-		const user = await createAuthorizedUser();
+		const user = await createProjectManager();
 		await ProjectFactory.merge({ name: 'Marketing site', slug: 'marketing-site', defaultLanguage: 'en' }).create();
 
 		await visit(route('home'));
@@ -163,7 +157,7 @@ test.group('Projects (browser)', (group) => {
 	});
 
 	test('removes a language from a project after confirming', async ({ visit, route, browserContext }) => {
-		const user = await createAuthorizedUser();
+		const user = await createProjectManager();
 		const project = await ProjectFactory.merge({
 			name: 'Marketing site',
 			slug: 'marketing-site',
@@ -185,7 +179,7 @@ test.group('Projects (browser)', (group) => {
 	});
 
 	test('sets a language as the default for a project', async ({ visit, route, browserContext }) => {
-		const user = await createAuthorizedUser();
+		const user = await createProjectManager();
 		const project = await ProjectFactory.merge({
 			name: 'Marketing site',
 			slug: 'marketing-site',
@@ -206,7 +200,7 @@ test.group('Projects (browser)', (group) => {
 	});
 
 	test('cannot remove the default language', async ({ visit, route, browserContext }) => {
-		const user = await createAuthorizedUser();
+		const user = await createProjectManager();
 		const project = await ProjectFactory.merge({
 			name: 'Marketing site',
 			slug: 'marketing-site',
@@ -227,7 +221,7 @@ test.group('Projects (browser)', (group) => {
 
 	test('deletes a project picture through the picture dialog', async ({ visit, route, browserContext }) => {
 		using _ = drive.fake('s3');
-		const user = await createAuthorizedUser();
+		const user = await createProjectManager();
 		await ProjectFactory.merge({
 			name: 'Marketing site',
 			slug: 'marketing-site',

@@ -6,11 +6,11 @@ import { test } from '@japa/runner';
 import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
 import GrantService from '#memberships/services/grant_service';
-import { grantMembership } from '#test-helpers/grants';
+import { createUserWithGrants, grantMembership } from '#test-helpers/grants';
 
 const grantService = await app.container.make(GrantService);
 
-async function createRole(slug: string, permissions: string[] = []) {
+async function createRoleWithPermissions(slug: string, permissions: string[] = []) {
 	const role = await Acl.role().create({ slug, title: slug });
 	await Acl.role(role).sync(permissions);
 
@@ -22,7 +22,7 @@ test.group('GrantService', (group) => {
 
 	test('rejects the administrator role', async ({ assert }) => {
 		const actor = await UserFactory.create();
-		const adminRole = await createRole('admin');
+		const adminRole = await createRoleWithPermissions('admin');
 
 		const result = await grantService.resolve(null, { mode: 'role', roleId: Number(adminRole.id) }, actor);
 
@@ -33,10 +33,9 @@ test.group('GrantService', (group) => {
 		const project = await ProjectFactory.create();
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
 
-		const actor = await UserFactory.create();
-		await grantMembership(actor, ['project.view', 'translation.update'], project);
+		const actor = await createUserWithGrants(['project.view', 'translation.update'], project);
 
-		const translatorRole = await createRole('translator', ['project.view', 'translation.update']);
+		const translatorRole = await createRoleWithPermissions('translator', ['project.view', 'translation.update']);
 
 		const missingLanguage = await grantService.resolve(
 			project,
@@ -70,10 +69,9 @@ test.group('GrantService', (group) => {
 	});
 
 	test('ignores language selections for global roles', async ({ assert }) => {
-		const actor = await UserFactory.create();
-		await grantMembership(actor, ['project.view'], null);
+		const actor = await createUserWithGrants(['project.view'], null);
 
-		const viewerRole = await createRole('viewer', ['project.view']);
+		const viewerRole = await createRoleWithPermissions('viewer', ['project.view']);
 
 		const result = await grantService.resolve(
 			null,
@@ -106,8 +104,7 @@ test.group('GrantService', (group) => {
 	});
 
 	test('rejects a grant above the actor permission ceiling', async ({ assert }) => {
-		const actor = await UserFactory.create();
-		await grantMembership(actor, ['project.view'], null);
+		const actor = await createUserWithGrants(['project.view'], null);
 		const manageable = await Acl.permission().create({ slug: 'project.manage', title: 'Manage projects' });
 
 		const result = await grantService.resolve(null, { mode: 'permissions', permissions: ['project.manage'] }, actor);

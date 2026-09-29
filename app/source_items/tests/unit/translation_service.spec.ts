@@ -1,5 +1,4 @@
 import DomainEvent from '#source_items/models/domain_event';
-import Translation from '#source_items/models/translation';
 import TranslationVersion from '#source_items/models/translation_version';
 import SourceItemService from '#source_items/services/source_item_service';
 import TranslationService from '#source_items/services/translation_service';
@@ -10,6 +9,7 @@ import { DateTime } from 'luxon';
 
 import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
+import { createTranslation } from '#test-helpers/translations';
 
 const sourceItemService = await app.container.make(SourceItemService);
 const translationService = await app.container.make(TranslationService);
@@ -33,15 +33,7 @@ test.group('TranslationService', (group) => {
 
 	test('does not create a version or event for an unchanged translation', async ({ assert }) => {
 		const { actor, project, sourceItem } = await createSourceItem();
-		const translation = await Translation.create({
-			sourceItemId: sourceItem.id,
-			languageCode: 'fr',
-			text: 'Se connecter',
-			state: 'translated',
-			versionNumber: 1,
-			lastSourceVersionSeen: 1,
-			updatedBy: actor.id,
-		});
+		const translation = await createTranslation(sourceItem, { updatedBy: actor.id });
 
 		const result = await translationService.update(project, sourceItem, 'fr', 'Se connecter', actor);
 
@@ -57,13 +49,8 @@ test.group('TranslationService', (group) => {
 	test('clears review and approval metadata when a translation changes', async ({ assert }) => {
 		const { actor, project, sourceItem } = await createSourceItem();
 		const reviewer = await UserFactory.create();
-		const translation = await Translation.create({
-			sourceItemId: sourceItem.id,
-			languageCode: 'fr',
-			text: 'Se connecter',
+		const translation = await createTranslation(sourceItem, {
 			state: 'approved',
-			versionNumber: 1,
-			lastSourceVersionSeen: 1,
 			reviewedBy: reviewer.id,
 			reviewedAt: DateTime.now().minus({ days: 1 }),
 			approvedBy: reviewer.id,
@@ -95,15 +82,7 @@ test.group('TranslationService', (group) => {
 
 	test('updates source-version tracking even when the translation text is unchanged', async ({ assert }) => {
 		const { actor, project, sourceItem } = await createSourceItem();
-		const translation = await Translation.create({
-			sourceItemId: sourceItem.id,
-			languageCode: 'fr',
-			text: 'Se connecter',
-			state: 'translated',
-			versionNumber: 1,
-			lastSourceVersionSeen: 1,
-			updatedBy: actor.id,
-		});
+		const translation = await createTranslation(sourceItem, { updatedBy: actor.id });
 
 		await sourceItemService.updateSourceText(project, sourceItem, 'Log in', actor, { minorChange: false });
 		await translationService.update(project, sourceItem, 'fr', 'Se connecter', actor);
@@ -125,15 +104,7 @@ test.group('TranslationService', (group) => {
 
 	test('marks a translated target as reviewed with history and an event', async ({ assert }) => {
 		const { actor, project, sourceItem } = await createSourceItem();
-		const translation = await Translation.create({
-			sourceItemId: sourceItem.id,
-			languageCode: 'fr',
-			text: 'Se connecter',
-			state: 'translated',
-			versionNumber: 1,
-			lastSourceVersionSeen: 1,
-			updatedBy: actor.id,
-		});
+		const translation = await createTranslation(sourceItem, { updatedBy: actor.id });
 
 		await translationService.review(project, sourceItem, 'fr', actor);
 		await translation.refresh();
@@ -162,13 +133,8 @@ test.group('TranslationService', (group) => {
 
 	test('approves only reviewed translations and records the approver', async ({ assert }) => {
 		const { actor, project, sourceItem } = await createSourceItem();
-		const translation = await Translation.create({
-			sourceItemId: sourceItem.id,
-			languageCode: 'fr',
-			text: 'Se connecter',
+		const translation = await createTranslation(sourceItem, {
 			state: 'reviewed',
-			versionNumber: 1,
-			lastSourceVersionSeen: 1,
 			reviewedBy: actor.id,
 			reviewedAt: DateTime.now(),
 		});
@@ -190,13 +156,8 @@ test.group('TranslationService', (group) => {
 
 	test('sends a reviewed translation back to translated with a reason', async ({ assert }) => {
 		const { actor, project, sourceItem } = await createSourceItem();
-		const translation = await Translation.create({
-			sourceItemId: sourceItem.id,
-			languageCode: 'fr',
-			text: 'Se connecter',
+		const translation = await createTranslation(sourceItem, {
 			state: 'reviewed',
-			versionNumber: 1,
-			lastSourceVersionSeen: 1,
 			reviewedBy: actor.id,
 			reviewedAt: DateTime.now(),
 		});
@@ -218,14 +179,7 @@ test.group('TranslationService', (group) => {
 
 	test('rejects invalid review transitions and empty translations', async ({ assert }) => {
 		const { actor, project, sourceItem } = await createSourceItem();
-		const translated = await Translation.create({
-			sourceItemId: sourceItem.id,
-			languageCode: 'fr',
-			text: 'Se connecter',
-			state: 'translated',
-			versionNumber: 1,
-			lastSourceVersionSeen: 1,
-		});
+		const translated = await createTranslation(sourceItem);
 
 		await assert.rejects(
 			async () => translationService.approve(project, sourceItem, 'fr', actor),
