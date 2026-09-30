@@ -1,3 +1,4 @@
+import { inject } from '@adonisjs/core';
 import database from '@adonisjs/lucid/services/db';
 import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database';
 
@@ -6,9 +7,12 @@ import User from '#users/models/user';
 
 import Invitation from '../models/invitation.ts';
 import Membership from '../models/membership.ts';
-import type { ResolvedGrant } from './grant_service.ts';
+import GrantService, { type GrantInput, type ResolvedGrant } from './grant_service.ts';
 
+@inject()
 export class MembershipService {
+	constructor(private grantService: GrantService) {}
+
 	listFor(project: Project | null) {
 		const query = Membership.query()
 			.preload('user')
@@ -77,6 +81,18 @@ export class MembershipService {
 		await this.revokeStaleInvitations(membership, transaction);
 
 		return membership;
+	}
+
+	async updateFromInput(membership: Membership, project: Project | null, data: GrantInput, actor: User) {
+		const result = await this.grantService.resolve(project, data, actor);
+
+		if (!result.success) {
+			return result;
+		}
+
+		await this.update(membership, result.grant);
+
+		return result;
 	}
 
 	async createOrUpdate(

@@ -13,7 +13,7 @@ import TranslationVersion from '../models/translation_version.ts';
 import type { ChangeSource, TranslationState } from '../types.ts';
 import DomainEventService from './domain_event_service.ts';
 
-type ReviewTransition = 'review' | 'approve' | 'request_changes';
+export type ReviewDecision = 'review' | 'approve' | 'request_changes';
 
 @inject()
 export class TranslationService {
@@ -147,6 +147,26 @@ export class TranslationService {
 		return translation;
 	}
 
+	async reviewDecision(
+		project: Project,
+		sourceItem: SourceItem,
+		languageCode: string,
+		decision: ReviewDecision,
+		actor: User,
+		reason?: string,
+	) {
+		switch (decision) {
+			case 'review':
+				return this.review(project, sourceItem, languageCode, actor);
+			case 'approve':
+				return this.approve(project, sourceItem, languageCode, actor);
+			case 'request_changes':
+				return this.requestChanges(project, sourceItem, languageCode, actor, reason);
+			default:
+				throw new Error(`Invalid review decision: ${decision as string}`);
+		}
+	}
+
 	async review(
 		project: Project,
 		sourceItem: SourceItem,
@@ -182,7 +202,7 @@ export class TranslationService {
 		project: Project,
 		sourceItem: SourceItem,
 		languageCode: string,
-		transition: ReviewTransition,
+		transition: ReviewDecision,
 		actor: User,
 		reason: string | undefined,
 		transaction?: TransactionClientContract,
@@ -236,7 +256,7 @@ export class TranslationService {
 		}
 
 		const currentState = translation.state as TranslationState;
-		const allowedStates: Record<ReviewTransition, TranslationState[]> = {
+		const allowedStates: Record<ReviewDecision, TranslationState[]> = {
 			review: ['translated'],
 			approve: ['reviewed'],
 			request_changes: ['reviewed'],
@@ -331,11 +351,11 @@ export class TranslationService {
 		);
 	}
 
-	private transitionLabel(transition: ReviewTransition) {
+	private transitionLabel(transition: ReviewDecision) {
 		return transition === 'request_changes' ? 'request changes for' : transition === 'approve' ? 'approve' : 'review';
 	}
 
-	private defaultTransitionReason(transition: ReviewTransition) {
+	private defaultTransitionReason(transition: ReviewDecision) {
 		return transition === 'request_changes'
 			? 'Changes requested'
 			: transition === 'approve'
@@ -343,7 +363,7 @@ export class TranslationService {
 				: 'Translation reviewed';
 	}
 
-	private transitionEventType(transition: ReviewTransition) {
+	private transitionEventType(transition: ReviewDecision) {
 		return transition === 'request_changes'
 			? 'translation.updated'
 			: transition === 'approve'

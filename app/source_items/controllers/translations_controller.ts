@@ -5,10 +5,10 @@ import { urlFor } from '@adonisjs/core/services/url_builder';
 import ProjectQuery from '#projects/queries/project_query';
 import ProjectTransformer from '#projects/transformers/project_transformer';
 
-import UpdateSourceTextAction from '../actions/update_source_text_action.ts';
-import UpdateTranslationAction from '../actions/update_translation_action.ts';
 import KeyPolicy from '../policies/key_policy.ts';
 import SourceItemQuery from '../queries/source_item_query.ts';
+import SourceItemService from '../services/source_item_service.ts';
+import TranslationService from '../services/translation_service.ts';
 import KeyTransformer from '../transformers/key_transformer.ts';
 import KeyTranslationsTransformer from '../transformers/key_translations_transformer.ts';
 import TranslationTransformer from '../transformers/translation_transformer.ts';
@@ -22,8 +22,8 @@ import {
 export default class TranslationsController {
 	constructor(
 		private projectQuery: ProjectQuery,
-		private updateSourceTextAction: UpdateSourceTextAction,
-		private updateTranslationAction: UpdateTranslationAction,
+		private sourceItemService: SourceItemService,
+		private translationService: TranslationService,
 		private keyPolicy: KeyPolicy,
 		private sourceItemQuery: SourceItemQuery,
 	) {}
@@ -126,12 +126,14 @@ export default class TranslationsController {
 				const { text, minorChange } = await request.validateUsing(updateSourceTextValidator);
 
 				if (text !== (item.translations.at(0)?.text ?? '')) {
-					await this.updateSourceTextAction.handle(project, item, text, user, minorChange ?? false);
+					await this.sourceItemService.updateSourceText(project, item, text, user, {
+						minorChange: minorChange ?? false,
+					});
 				}
 			} else {
 				const { text } = await request.validateUsing(updateTranslationValidator);
 
-				await this.updateTranslationAction.handle(project, item, params.language, text ?? '', user);
+				await this.translationService.update(project, item, params.language, text ?? '', user);
 			}
 		} catch (error) {
 			session.flash(

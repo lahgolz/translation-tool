@@ -10,17 +10,28 @@ import KeyMetadata from '../models/key_metadata.ts';
 import SourceItem from '../models/source_item.ts';
 import Translation from '../models/translation.ts';
 import TranslationVersion from '../models/translation_version.ts';
+import type { KeyPermissions } from '../policies/key_policy.ts';
 import { REVIEWED_TRANSLATION_STATES } from '../types.ts';
 import DomainEventService from './domain_event_service.ts';
 
 export interface CreateKeyInput {
 	keyName: string;
-	namespace?: string;
+	namespace?: string | null;
 	sourceText: string;
 	description?: string | null;
-	tags?: string[];
+	tags?: string | null;
 	characterLimit?: number | null;
 	context?: string | null;
+}
+
+export interface UpdateKeyInput {
+	keyName: string;
+	namespace?: string | null;
+	sourceText?: string;
+	description?: string | null;
+	tags?: string | null;
+	characterLimit?: number | null;
+	minorChange?: boolean;
 }
 
 export interface UpdateKeyMetadataInput {
@@ -33,6 +44,17 @@ export interface UpdateKeyMetadataInput {
 @inject()
 export class SourceItemService {
 	constructor(private domainEventService: DomainEventService) {}
+
+	private parseTags(input?: string | null): string[] {
+		if (!input) {
+			return [];
+		}
+
+		return input
+			.split(',')
+			.map((tag) => tag.trim())
+			.filter(Boolean);
+	}
 
 	async createKey(
 		project: Project,
@@ -73,7 +95,7 @@ export class SourceItemService {
 				keyName: data.keyName,
 				namespace,
 				description: data.description ?? null,
-				tags: data.tags ?? [],
+				tags: this.parseTags(data.tags),
 				characterLimit: data.characterLimit ?? null,
 			},
 			{ client: transaction },
@@ -120,6 +142,56 @@ export class SourceItemService {
 		);
 
 		return sourceItem;
+	}
+
+	async updateKey(
+		project: Project,
+		sourceItem: SourceItem,
+		data: UpdateKeyInput,
+		actor: User,
+		permissions: Pick<KeyPermissions, 'canRename' | 'canEditMetadata'>,
+	): Promise<void> {
+		if (sourceItem.lifecycleState !== 'active') {
+			throw new Error('Only active keys can be updated.');
+		}
+
+		const keyMetadata = sourceItem.keyMetadata;
+		const currentSourceText = sourceItem.translations[0]?.text;
+		const namespace = data.namespace ?? '';
+		const tags = this.parseTags(data.tags);
+		const description = data.description?.trim() ?? null;
+
+		await database.transaction(async (transaction) => {
+			if (permissions.canRename && data.keyName !== keyMetadata.keyName) {
+				await this.renameKey(sourceItem, data.keyName, actor, transaction);
+			}
+
+			const metadataChanged =
+				namespace !== keyMetadata.namespace ||
+				description !== keyMetadata.description ||
+				JSON.stringify(tags) !== JSON.stringify(keyMetadata.tags) ||
+				(data.characterLimit ?? null) !== keyMetadata.characterLimit;
+
+			if (permissions.canEditMetadata && metadataChanged) {
+				await this.updateMetadata(
+					sourceItem,
+					{ namespace, description, tags, characterLimit: data.characterLimit ?? null },
+					actor,
+					transaction,
+				);
+			}
+
+			if (permissions.canEditMetadata && data.sourceText !== undefined && data.sourceText !== currentSourceText) {
+				await this.updateSourceText(
+					project,
+					sourceItem,
+					data.sourceText,
+					actor,
+					{ minorChange: data.minorChange ?? false },
+					transaction,
+				);
+			}
+		});
 	}
 
 	async renameKey(

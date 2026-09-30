@@ -3,7 +3,6 @@ import type { HttpContext } from '@adonisjs/core/http';
 
 import ProjectQuery from '#projects/queries/project_query';
 
-import InviteMemberAction from '../actions/invite_member_action.ts';
 import InvitationQuery from '../queries/invitation_query.ts';
 import InvitationService from '../services/invitation_service.ts';
 import { inviteMemberValidator } from '../validators/memberships.ts';
@@ -12,7 +11,6 @@ import { inviteMemberValidator } from '../validators/memberships.ts';
 export default class InvitationsController {
 	constructor(
 		private projectQuery: ProjectQuery,
-		private inviteMemberAction: InviteMemberAction,
 		private invitationQuery: InvitationQuery,
 		private invitationService: InvitationService,
 	) {}
@@ -21,7 +19,7 @@ export default class InvitationsController {
 		const user = auth.getUserOrFail();
 		const project = await this.projectQuery.findOptionalBySlug(params.slug);
 		const data = await request.validateUsing(inviteMemberValidator);
-		const result = await this.inviteMemberAction.handle(project, data, user);
+		const result = await this.invitationService.invite(project, data, user);
 
 		if (!result.success) {
 			session.flash('error', result.error);

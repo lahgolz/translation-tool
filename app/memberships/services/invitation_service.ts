@@ -12,10 +12,15 @@ import User from '#users/models/user';
 
 import InvitationNotification from '../mails/invitation_notification.ts';
 import Invitation from '../models/invitation.ts';
-import type { ResolvedGrant } from './grant_service.ts';
+import GrantService, { type GrantInput, type ResolvedGrant } from './grant_service.ts';
 import MembershipService from './membership_service.ts';
 
 const INVITATION_TTL_DAYS = 7;
+
+export type InviteMemberInput = GrantInput & {
+	email: string;
+	delivery: 'email' | 'link';
+};
 
 export type InvitationFailure = 'not_found' | 'expired' | 'accepted' | 'wrong_account' | 'already_member';
 export type InvitationAcceptance =
@@ -24,7 +29,10 @@ export type InvitationAcceptance =
 
 @inject()
 export class InvitationService {
-	constructor(private membershipService: MembershipService) {}
+	constructor(
+		private membershipService: MembershipService,
+		private grantService: GrantService,
+	) {}
 
 	listFor(project: Project | null) {
 		const query = Invitation.query()
@@ -36,6 +44,34 @@ export class InvitationService {
 			.orderBy('createdAt', 'desc');
 
 		return project ? query.where('projectId', project.id) : query.whereNull('projectId');
+	}
+
+	async invite(project: Project | null, data: InviteMemberInput, actor: User) {
+		const invitedUser = await this.findUserByEmail(data.email);
+		const hasAccess = invitedUser ? await this.membershipService.hasAccess(invitedUser, project) : false;
+
+		if (hasAccess) {
+			return {
+				success: false,
+				error: project
+					? 'This person is already a member of this project'
+					: 'This person is already a member of all projects',
+			};
+		}
+
+		const result = await this.grantService.resolve(project, data, actor);
+
+		if (!result.success) {
+			return result;
+		}
+
+		const invitation = await this.create({ email: data.email, project, grant: result.grant, invitedBy: actor });
+
+		if (data.delivery === 'email') {
+			await this.sendEmail(invitation);
+		}
+
+		return { success: true as const, invitation, delivery: data.delivery };
 	}
 
 	async create(input: { email: string; project: Project | null; grant: ResolvedGrant; invitedBy: User }) {

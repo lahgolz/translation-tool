@@ -4,9 +4,10 @@ import { urlFor } from '@adonisjs/core/services/url_builder';
 
 import ProjectQuery from '#projects/queries/project_query';
 
-import ReviewTranslationAction, { type ReviewDecision } from '../actions/review_translation_action.ts';
 import KeyPolicy from '../policies/key_policy.ts';
 import SourceItemQuery from '../queries/source_item_query.ts';
+import type { ReviewDecision } from '../services/translation_service.ts';
+import TranslationService from '../services/translation_service.ts';
 import { reviewTranslationValidator } from '../validators/translations.ts';
 
 @inject()
@@ -15,7 +16,7 @@ export default class TranslationReviewsController {
 		private projectQuery: ProjectQuery,
 		private sourceItemQuery: SourceItemQuery,
 		private keyPolicy: KeyPolicy,
-		private reviewTranslationAction: ReviewTranslationAction,
+		private translationService: TranslationService,
 	) {}
 
 	async review(context: HttpContext) {
@@ -47,7 +48,7 @@ export default class TranslationReviewsController {
 		try {
 			const { reason } = decision === 'request_changes' ? await request.validateUsing(reviewTranslationValidator) : {};
 
-			await this.reviewTranslationAction.handle(project, sourceItem, languageCode, decision, user, reason);
+			await this.translationService.reviewDecision(project, sourceItem, languageCode, decision, user, reason);
 		} catch (error) {
 			session.flash('error', error instanceof Error ? error.message : 'Could not update translation review state.');
 

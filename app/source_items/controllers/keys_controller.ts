@@ -4,13 +4,9 @@ import type { HttpContext } from '@adonisjs/core/http';
 import ProjectQuery from '#projects/queries/project_query';
 import ProjectTransformer from '#projects/transformers/project_transformer';
 
-import ArchiveKeyAction from '../actions/archive_key_action.ts';
-import CreateKeyAction from '../actions/create_key_action.ts';
-import RestoreKeyAction from '../actions/restore_key_action.ts';
-import TrashKeyAction from '../actions/trash_key_action.ts';
-import UpdateKeyAction from '../actions/update_key_action.ts';
 import KeyPolicy from '../policies/key_policy.ts';
 import SourceItemQuery from '../queries/source_item_query.ts';
+import SourceItemService from '../services/source_item_service.ts';
 import KeyTransformer from '../transformers/key_transformer.ts';
 import { archiveKeyValidator, createKeyValidator, updateKeyValidator } from '../validators/keys.ts';
 
@@ -18,11 +14,7 @@ import { archiveKeyValidator, createKeyValidator, updateKeyValidator } from '../
 export default class KeysController {
 	constructor(
 		private projectQuery: ProjectQuery,
-		private archiveKeyAction: ArchiveKeyAction,
-		private createKeyAction: CreateKeyAction,
-		private restoreKeyAction: RestoreKeyAction,
-		private trashKeyAction: TrashKeyAction,
-		private updateKeyAction: UpdateKeyAction,
+		private sourceItemService: SourceItemService,
 		private keyPolicy: KeyPolicy,
 		private sourceItemQuery: SourceItemQuery,
 	) {}
@@ -43,7 +35,7 @@ export default class KeysController {
 		const data = await request.validateUsing(createKeyValidator, { meta: { projectId: project.id } });
 
 		try {
-			const sourceItem = await this.createKeyAction.handle(project, data, user);
+			const sourceItem = await this.sourceItemService.createKey(project, data, user);
 
 			session.flash('success', 'Key created');
 
@@ -108,7 +100,7 @@ export default class KeysController {
 		});
 
 		try {
-			await this.updateKeyAction.handle(project, item, data, user, permissions);
+			await this.sourceItemService.updateKey(project, item, data, user, permissions);
 		} catch (error) {
 			session.flash('error', error instanceof Error ? error.message : 'Could not update key');
 
@@ -126,7 +118,7 @@ export default class KeysController {
 		const item = await this.sourceItemQuery.findKey(project, params.id);
 		const { reason } = await request.validateUsing(archiveKeyValidator);
 
-		await this.archiveKeyAction.handle(item, reason, user);
+		await this.sourceItemService.archiveKey(item, reason, user);
 
 		session.flash('success', 'Key archived');
 
@@ -138,7 +130,7 @@ export default class KeysController {
 		const project = await this.projectQuery.findBySlug(params.slug, false);
 		const item = await this.sourceItemQuery.findKey(project, params.id);
 
-		await this.trashKeyAction.handle(item, user);
+		await this.sourceItemService.trashKey(item, user);
 
 		session.flash('success', 'Key moved to trash');
 
@@ -150,7 +142,7 @@ export default class KeysController {
 		const project = await this.projectQuery.findBySlug(params.slug, false);
 		const item = await this.sourceItemQuery.findKey(project, params.id);
 
-		await this.restoreKeyAction.handle(item, user);
+		await this.sourceItemService.restore(item, user);
 
 		session.flash('success', 'Key restored');
 

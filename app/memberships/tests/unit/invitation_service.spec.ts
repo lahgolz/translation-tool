@@ -1,11 +1,13 @@
+import app from '@adonisjs/core/services/app';
 import { test } from '@japa/runner';
 import { DateTime } from 'luxon';
 
-import Invitation from '#memberships/models/invitation';
-import InvitationService from '#memberships/services/invitation_service';
 import type User from '#users/models/user';
 
-const invitationService = new InvitationService({} as never);
+import Invitation from '../../models/invitation.ts';
+import InvitationService from '../../services/invitation_service.ts';
+
+const invitationService = await app.container.make(InvitationService);
 
 function makeInvitation(overrides: Partial<Invitation> = {}) {
 	const invitation = new Invitation();

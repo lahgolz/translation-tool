@@ -3,7 +3,6 @@ import type { HttpContext } from '@adonisjs/core/http';
 
 import ProjectQuery from '#projects/queries/project_query';
 
-import UpdateMembershipAction from '../actions/update_membership_action.ts';
 import MembershipQuery from '../queries/membership_query.ts';
 import MembershipService from '../services/membership_service.ts';
 import { updateMembershipValidator } from '../validators/memberships.ts';
@@ -12,7 +11,6 @@ import { updateMembershipValidator } from '../validators/memberships.ts';
 export default class MembershipsController {
 	constructor(
 		private projectQuery: ProjectQuery,
-		private updateMembershipAction: UpdateMembershipAction,
 		private membershipQuery: MembershipQuery,
 		private membershipService: MembershipService,
 	) {}
@@ -22,7 +20,7 @@ export default class MembershipsController {
 		const project = await this.projectQuery.findOptionalBySlug(params.slug);
 		const membership = await this.membershipQuery.findInScope(params.id, project);
 		const data = await request.validateUsing(updateMembershipValidator);
-		const result = await this.updateMembershipAction.handle(membership, project, data, user);
+		const result = await this.membershipService.updateFromInput(membership, project, data, user);
 
 		if (!result.success) {
 			session.flash('error', result.error);
