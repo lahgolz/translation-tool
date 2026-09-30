@@ -50,7 +50,7 @@ test.group('Keys', (group) => {
 			.firstOrFail();
 		assert.equal(keyMetadata.characterLimit, 40);
 
-		response.assertHeader('location', `/projects/${project.slug}/keys/${keyMetadata.sourceItemId}`);
+		response.assertHeader('location', `/projects/${project.slug}/translations`);
 	});
 
 	test('rejects key creation for a user without the key.create permission', async ({ client }) => {
@@ -84,25 +84,6 @@ test.group('Keys', (group) => {
 
 		response.assertInertiaPropsContains({
 			errors: { keyName: 'A key with this name already exists in this namespace.' },
-		});
-	});
-
-	test('shows a key for an authorized user', async ({ client }) => {
-		const project = await ProjectFactory.create();
-		const user = await createUserWithGrants(['project.view'], project);
-		const actor = await UserFactory.create();
-		const sourceItem = await sourceItemService.createKey(
-			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in' },
-			actor,
-		);
-
-		const response = await client.get(`/projects/${project.slug}/keys/${sourceItem.id}`).loginAs(user).withInertia();
-
-		response.assertStatus(200);
-		response.assertInertiaComponent('projects/keys/show');
-		response.assertInertiaPropsContains({
-			keyItem: { keyName: 'auth.title', sourceText: 'Sign in' },
 		});
 	});
 
@@ -166,7 +147,7 @@ test.group('Keys', (group) => {
 				characterLimit: '60',
 			});
 
-		response.assertHeader('location', `/projects/${project.slug}/keys/${sourceItem.id}`);
+		response.assertHeader('location', `/projects/${project.slug}/translations`);
 
 		const keyMetadata = await KeyMetadata.query().where('sourceItemId', sourceItem.id).firstOrFail();
 		assert.equal(keyMetadata.keyName, 'auth.heading');
@@ -191,7 +172,7 @@ test.group('Keys', (group) => {
 			.withCsrfToken()
 			.form({ keyName: 'auth.title', sourceText: 'Log in' });
 
-		response.assertHeader('location', `/projects/${project.slug}/keys/${sourceItem.id}`);
+		response.assertHeader('location', `/projects/${project.slug}/translations`);
 
 		const sourceTranslation = await Translation.query()
 			.where('sourceItemId', sourceItem.id)
@@ -216,7 +197,7 @@ test.group('Keys', (group) => {
 			.redirects(0)
 			.withCsrfToken()
 			.form({ keyName: 'auth.title', namespace: '', description: '' });
-		clearResponse.assertHeader('location', `/projects/${project.slug}/keys/${sourceItem.id}`);
+		clearResponse.assertHeader('location', `/projects/${project.slug}/translations`);
 
 		const metadata = await KeyMetadata.query().where('sourceItemId', sourceItem.id).firstOrFail();
 		assert.equal(metadata.namespace, '');
@@ -229,7 +210,7 @@ test.group('Keys', (group) => {
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken()
-			.header('referer', `/projects/${project.slug}/keys/${sourceItem.id}`)
+			.header('referer', `/projects/${project.slug}/translations`)
 			.form({ keyName: 'auth.title', sourceText: 'Changed' });
 		archivedResponse.assertFlashMessage('error', 'Only active keys can be updated.');
 
@@ -253,7 +234,7 @@ test.group('Keys', (group) => {
 			.loginAs(user)
 			.withInertia()
 			.withCsrfToken()
-			.header('referer', `/projects/${project.slug}/keys/${second.id}`)
+			.header('referer', `/projects/${project.slug}/translations`)
 			.form({ keyName: 'auth.title', sourceText: 'Welcome back' });
 
 		response.assertInertiaPropsContains({
@@ -320,7 +301,7 @@ test.group('Keys', (group) => {
 			.loginAs(user)
 			.withInertia()
 			.withCsrfToken()
-			.header('referer', `/projects/${project.slug}/keys/${sourceItem.id}`)
+			.header('referer', `/projects/${project.slug}/translations`)
 			.form({ reason: '' });
 
 		response.assertInertiaPropsContains({

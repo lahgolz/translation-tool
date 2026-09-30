@@ -162,12 +162,6 @@ const routes = {
     tokens: [{"old":"/projects/:slug/keys","type":0,"val":"projects","end":""},{"old":"/projects/:slug/keys","type":1,"val":"slug","end":""},{"old":"/projects/:slug/keys","type":0,"val":"keys","end":""}],
     types: placeholder as Registry['projects.keys.store']['types'],
   },
-  'projects.keys.show': {
-    methods: ["GET","HEAD"],
-    pattern: '/projects/:slug/keys/:id',
-    tokens: [{"old":"/projects/:slug/keys/:id","type":0,"val":"projects","end":""},{"old":"/projects/:slug/keys/:id","type":1,"val":"slug","end":""},{"old":"/projects/:slug/keys/:id","type":0,"val":"keys","end":""},{"old":"/projects/:slug/keys/:id","type":1,"val":"id","end":""}],
-    types: placeholder as Registry['projects.keys.show']['types'],
-  },
   'projects.keys.edit': {
     methods: ["GET","HEAD"],
     pattern: '/projects/:slug/keys/:id/edit',

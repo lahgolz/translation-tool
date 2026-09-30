@@ -30,7 +30,6 @@ export type ScannedRoutes = {
     'projects.keys.translations.update': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'slug': ParamValue,'id': ParamValue,'language': ParamValue} }
     'projects.keys.create': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'projects.keys.store': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
-    'projects.keys.show': { paramsTuple: [ParamValue,ParamValue]; params: {'slug': ParamValue,'id': ParamValue} }
     'projects.keys.edit': { paramsTuple: [ParamValue,ParamValue]; params: {'slug': ParamValue,'id': ParamValue} }
     'projects.keys.update': { paramsTuple: [ParamValue,ParamValue]; params: {'slug': ParamValue,'id': ParamValue} }
     'projects.keys.archive': { paramsTuple: [ParamValue,ParamValue]; params: {'slug': ParamValue,'id': ParamValue} }
@@ -65,7 +64,6 @@ export type ScannedRoutes = {
     'projects.settings': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'projects.keys.translations.edit': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'slug': ParamValue,'id': ParamValue,'language': ParamValue} }
     'projects.keys.create': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
-    'projects.keys.show': { paramsTuple: [ParamValue,ParamValue]; params: {'slug': ParamValue,'id': ParamValue} }
     'projects.keys.edit': { paramsTuple: [ParamValue,ParamValue]; params: {'slug': ParamValue,'id': ParamValue} }
     'projects.translations.index': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'admin.roles.create': { paramsTuple?: []; params?: {} }
@@ -83,7 +81,6 @@ export type ScannedRoutes = {
     'projects.settings': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'projects.keys.translations.edit': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'slug': ParamValue,'id': ParamValue,'language': ParamValue} }
     'projects.keys.create': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
-    'projects.keys.show': { paramsTuple: [ParamValue,ParamValue]; params: {'slug': ParamValue,'id': ParamValue} }
     'projects.keys.edit': { paramsTuple: [ParamValue,ParamValue]; params: {'slug': ParamValue,'id': ParamValue} }
     'projects.translations.index': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'admin.roles.create': { paramsTuple?: []; params?: {} }

@@ -40,7 +40,6 @@ export interface ApiDefinition {
       }
       create: typeof routes['projects.keys.create']
       store: typeof routes['projects.keys.store']
-      show: typeof routes['projects.keys.show']
       edit: typeof routes['projects.keys.edit']
       update: typeof routes['projects.keys.update']
       archive: typeof routes['projects.keys.archive']

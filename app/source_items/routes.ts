@@ -81,8 +81,6 @@ router
 
 				router.post('/', [controllers.sourceItems.Keys, 'store']).as('store').use(middleware.acl(createKeyAcl));
 
-				router.get('/:id', [controllers.sourceItems.Keys, 'show']).as('show').use(middleware.acl(viewKeys));
-
 				router.get('/:id/edit', [controllers.sourceItems.Keys, 'edit']).as('edit').use(middleware.acl(viewKeys));
 
 				router.put('/:id', [controllers.sourceItems.Keys, 'update']).as('update').use(middleware.acl(editKeyAcl));

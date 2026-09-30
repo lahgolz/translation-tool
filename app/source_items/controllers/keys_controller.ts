@@ -35,35 +35,16 @@ export default class KeysController {
 		const data = await request.validateUsing(createKeyValidator, { meta: { projectId: project.id } });
 
 		try {
-			const sourceItem = await this.sourceItemService.createKey(project, data, user);
+			await this.sourceItemService.createKey(project, data, user);
 
 			session.flash('success', 'Key created');
 
-			return response.redirect().toRoute('projects.keys.show', { slug: project.slug, id: sourceItem.id });
+			return response.redirect().toRoute('projects.translations.index', { slug: project.slug });
 		} catch (error) {
 			session.flash('error', error instanceof Error ? error.message : 'Could not create key');
 
 			return response.redirect().back();
 		}
-	}
-
-	async show({ params, auth, inertia, breadcrumbs }: HttpContext) {
-		const user = auth.getUserOrFail();
-		const project = await this.projectQuery.findBySlug(params.slug);
-		const item = await this.sourceItemQuery.findKey(project, params.id);
-		const permissions = await this.keyPolicy.permissions(user, project);
-
-		breadcrumbs.add(project.name, `/projects/${project.slug}`);
-		breadcrumbs.add('Translations', `/projects/${project.slug}/translations`);
-		breadcrumbs.add(item.keyMetadata.keyName, `/projects/${project.slug}/keys/${item.id}`);
-
-		return inertia.render('projects/keys/show', {
-			project: ProjectTransformer.transform(project),
-			keyItem: KeyTransformer.transform(item),
-			readOnly: item.lifecycleState !== 'active',
-			breadcrumbs: breadcrumbs.get(),
-			...permissions,
-		});
 	}
 
 	async edit({ params, request, auth, inertia }: HttpContext) {
@@ -109,7 +90,7 @@ export default class KeysController {
 
 		session.flash('success', 'Key updated');
 
-		return response.redirect().toRoute('projects.keys.show', { slug: project.slug, id: item.id });
+		return response.redirect().toRoute('projects.translations.index', { slug: project.slug });
 	}
 
 	async archive({ params, request, auth, response, session }: HttpContext) {

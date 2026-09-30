@@ -60,7 +60,7 @@ test.group('Translations (browser)', (group) => {
 		await showPage.assertTextContains('body', 'auth.heading');
 	});
 
-	test('creates, archives, and restores a key from the translations page', async ({ visit, route, browserContext }) => {
+	test('creates a key from the translations page', async ({ visit, route, browserContext }) => {
 		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
 		await project.related('languages').create({ languageCode: 'en' });
 
@@ -76,20 +76,6 @@ test.group('Translations (browser)', (group) => {
 		await indexPage.getByLabel('Source text').fill('Sign in');
 		await indexPage.getByRole('button', { name: 'Create key' }).click();
 
-		await indexPage.assertTextContains('body', 'auth.title');
-
-		await indexPage.getByRole('button', { name: 'Archive' }).click();
-		await indexPage.getByLabel('Reason').fill('No longer used');
-		await indexPage.getByRole('button', { name: 'Archive key' }).click();
-
-		await indexPage.assertTextContains('body', 'archived');
-
-		await indexPage.goto(route('projects.translations.index', { slug: project.slug }, { qs: { state: 'archived' } }));
-		await indexPage.assertTextContains('body', 'auth.title');
-
-		await indexPage.getByRole('button', { name: 'Restore' }).click();
-
-		await indexPage.goto(route('projects.translations.index', { slug: project.slug }));
 		await indexPage.assertTextContains('body', 'auth.title');
 	});
 

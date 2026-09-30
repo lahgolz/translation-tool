@@ -319,18 +319,6 @@ export interface Registry {
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source_items/controllers/keys_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
-  'projects.keys.show': {
-    methods: ["GET","HEAD"]
-    pattern: '/projects/:slug/keys/:id'
-    types: {
-      body: {}
-      paramsTuple: [ParamValue, ParamValue]
-      params: { slug: ParamValue; id: ParamValue }
-      query: {}
-      response: ExtractResponse<Awaited<ReturnType<import('#app/source_items/controllers/keys_controller').default['show']>>>
-      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source_items/controllers/keys_controller').default['show']>>>
-    }
-  }
   'projects.keys.edit': {
     methods: ["GET","HEAD"]
     pattern: '/projects/:slug/keys/:id/edit'
