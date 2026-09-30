@@ -1,5 +1,6 @@
 import { Link } from '@adonisjs/inertia/react';
 import { ModalLink } from 'adonis-inertia-modal/react';
+import { cn } from 'cn';
 import { Fragment } from 'react';
 
 import type { Data } from '#generated/data';
@@ -22,7 +23,6 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '~/components/u
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '~/components/ui/table';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import { findLanguage } from '~/lib/languages';
-import { cn } from 'cn';
 import type { InertiaProps } from '~/types';
 
 type KeyState = 'active' | 'archived' | 'trashed';
@@ -241,7 +241,6 @@ export default function TranslationsIndex({
 												)}
 											</TableCell>
 										);
-
 									})}
 
 									{showActions && (

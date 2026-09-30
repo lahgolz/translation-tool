@@ -18,7 +18,7 @@ export function TranslationStateIndicator({ state, className }: Props) {
 					<span
 						aria-label={label}
 						className={cn(
-							'block h-4 w-1 cursor-help rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
+							'focus-visible:ring-ring block h-4 w-1 cursor-help rounded-full outline-none focus-visible:ring-2 focus-visible:ring-offset-2',
 							translationStateIndicatorColorClass(state),
 							className,
 						)}
