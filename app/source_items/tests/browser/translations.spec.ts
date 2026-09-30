@@ -204,7 +204,7 @@ test.group('Translations (browser)', (group) => {
 				y: Math.max((reviewedBox?.height ?? 16) - 8, 1),
 			},
 		});
-		await indexPage.getByRole('button', { name: 'Approve translation' }).click();
+		await indexPage.getByRole('button', { name: 'Approve' }).click();
 		await indexPage.assertNotVisible('.im-dialog');
 		await reviewedCell.getByLabel('Approved').hover();
 		await indexPage.assertTextContains('body', 'Approved');
@@ -357,7 +357,7 @@ test.group('Translations (browser)', (group) => {
 			},
 		});
 
-		await indexPage.getByRole('button', { name: 'Send back for changes' }).click();
+		await indexPage.getByRole('button', { name: 'Request changes' }).click();
 		await indexPage.assertNotVisible('.im-dialog');
 		await targetCell.getByLabel('Translated').hover();
 		await indexPage.assertTextContains('body', 'Translated');

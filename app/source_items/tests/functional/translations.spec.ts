@@ -484,4 +484,73 @@ test.group('Translations', (group) => {
 		const version = await TranslationVersion.query().where('translationId', translation.id).firstOrFail();
 		assert.equal(version.reason, 'Use the formal phrasing.');
 	});
+
+	test('reviews and approves source text without changing target translations', async ({ client, assert }) => {
+		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
+		const reviewer = await createUserWithGrants(['project.view', 'translation.review', 'translation.approve'], project);
+		const sourceItem = await sourceItemService.createKey(
+			project,
+			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			reviewer,
+		);
+		const target = await createTranslation(sourceItem);
+		const source = await Translation.query()
+			.where('sourceItemId', sourceItem.id)
+			.andWhere('languageCode', 'en')
+			.firstOrFail();
+
+		const reviewResponse = await client
+			.post(`/projects/${project.slug}/keys/${sourceItem.id}/translations/en/review`)
+			.loginAs(reviewer)
+			.redirects(0)
+			.withCsrfToken()
+			.header('referer', `/projects/${project.slug}/translations`);
+		reviewResponse.assertFlashMessage('success', 'Source text marked as reviewed');
+
+		const approveResponse = await client
+			.post(`/projects/${project.slug}/keys/${sourceItem.id}/translations/en/approve`)
+			.loginAs(reviewer)
+			.redirects(0)
+			.withCsrfToken()
+			.header('referer', `/projects/${project.slug}/translations`);
+		approveResponse.assertFlashMessage('success', 'Source text approved');
+
+		await source.refresh();
+		assert.equal(source.state, 'approved');
+		assert.equal(source.approvedBy, reviewer.id);
+
+		await target.refresh();
+		assert.equal(target.state, 'translated');
+		assert.equal(target.versionNumber, 1);
+	});
+
+	test('rejects source review from a reviewer assigned only to other languages', async ({ client, assert }) => {
+		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
+		const reviewer = await UserFactory.create();
+		const role = await Acl.role().create({ slug: 'reviewer', title: 'Reviewer' });
+		await Acl.role(role).sync(['project.view', 'translation.review']);
+		const membership = await Membership.create({ userId: reviewer.id, projectId: project.id, roleId: Number(role.id) });
+		await membership.related('languages').create({ languageCode: 'fr' });
+		const sourceItem = await sourceItemService.createKey(
+			project,
+			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			reviewer,
+		);
+
+		const response = await client
+			.post(`/projects/${project.slug}/keys/${sourceItem.id}/translations/en/review`)
+			.loginAs(reviewer)
+			.redirects(0)
+			.withCsrfToken()
+			.header('referer', `/projects/${project.slug}/translations`);
+		response.assertFlashMessage('error', "You don't have permission to review this language.");
+
+		const source = await Translation.query()
+			.where('sourceItemId', sourceItem.id)
+			.andWhere('languageCode', 'en')
+			.firstOrFail();
+		assert.equal(source.state, 'translated');
+	});
 });

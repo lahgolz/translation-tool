@@ -196,10 +196,8 @@ export default function TranslationsIndex({
 										const canEdit =
 											state === 'active' &&
 											(code === project.defaultLanguage ? canEditSource : editableLanguageCodes.includes(code));
-										const canReview =
-											state === 'active' && code !== project.defaultLanguage && reviewableLanguageCodes.includes(code);
-										const canApprove =
-											state === 'active' && code !== project.defaultLanguage && approvableLanguageCodes.includes(code);
+										const canReview = state === 'active' && reviewableLanguageCodes.includes(code);
+										const canApprove = state === 'active' && approvableLanguageCodes.includes(code);
 										const canOpen = canEdit || canReview || canApprove;
 										const translationState = translation?.state;
 
@@ -208,7 +206,7 @@ export default function TranslationsIndex({
 										return (
 											<TableCell
 												key={code}
-												className="text-muted-foreground relative p-0 align-top break-words whitespace-normal"
+												className="text-muted-foreground relative p-0 align-top wrap-break-word whitespace-normal"
 											>
 												{canOpen ? (
 													<>

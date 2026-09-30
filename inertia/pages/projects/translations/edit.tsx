@@ -46,7 +46,7 @@ export default function TranslationEdit({
 	const languageLabel = language ? formatLanguageLabel(language) : languageCode;
 	const disabled = readOnly || !canEdit;
 	const fieldLabel = sourceMode ? 'Source text' : 'Translation';
-	const canReviewActions = !sourceMode && !readOnly && Boolean(translation?.text);
+	const canReviewActions = !readOnly && Boolean(translation?.text);
 	const exceedsCharacterLimit =
 		!sourceMode && keyItem.characterLimit !== null && draftText.length > keyItem.characterLimit;
 	const translationState = translation?.state ?? 'untranslated';
@@ -69,10 +69,12 @@ export default function TranslationEdit({
 							</div>
 						</div>
 
-						<div className="bg-muted rounded-md p-4 text-sm">
-							<div className="text-muted-foreground mb-1 text-xs font-medium uppercase">Source text</div>
-							<div>{keyItem.sourceText}</div>
-						</div>
+						{!sourceMode && (
+							<div className="bg-muted rounded-md p-4 text-sm">
+								<div className="text-muted-foreground mb-1 text-xs font-medium uppercase">Source text</div>
+								<div>{keyItem.sourceText}</div>
+							</div>
+						)}
 
 						{disabled ? (
 							<div className="flex flex-col gap-2">
@@ -84,7 +86,7 @@ export default function TranslationEdit({
 									{readOnly
 										? `This key is ${keyItem.lifecycleState} and read-only.`
 										: canReview || canApprove
-											? 'You can review this translation but do not have permission to edit it.'
+											? 'You can review but you do not have permission to edit it.'
 											: 'You do not have permission to edit this language.'}
 								</p>
 							</div>
@@ -125,11 +127,9 @@ export default function TranslationEdit({
 											<p
 												className={exceedsCharacterLimit ? 'text-destructive text-xs' : 'text-muted-foreground text-xs'}
 											>
-												{sourceMode
-													? 'Update the source text used by all translations.'
-													: exceedsCharacterLimit
-														? `This translation is ${draftText.length - (keyItem.characterLimit ?? 0)} characters over the limit.`
-														: 'Leave blank to mark this translation as untranslated.'}
+												{!sourceMode && exceedsCharacterLimit
+													? `This translation is ${draftText.length - (keyItem.characterLimit ?? 0)} characters over the limit.`
+													: ''}
 												{!sourceMode &&
 													keyItem.characterLimit !== null &&
 													` Maximum ${keyItem.characterLimit} characters.`}

@@ -58,7 +58,7 @@ export function TranslationReviewActions({
 				>
 					{({ processing }: { processing: boolean }) => (
 						<Button type="submit" disabled={processing}>
-							Approve translation
+							Approve
 						</Button>
 					)}
 				</Form>
@@ -73,7 +73,7 @@ export function TranslationReviewActions({
 				>
 					{({ processing }: { processing: boolean }) => (
 						<Button type="submit" variant="outline" disabled={processing}>
-							Send back for changes
+							Request changes
 						</Button>
 					)}
 				</Form>

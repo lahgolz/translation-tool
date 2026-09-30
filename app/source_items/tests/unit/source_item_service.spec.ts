@@ -7,6 +7,7 @@ import SourceItemService from '#source_items/services/source_item_service';
 import app from '@adonisjs/core/services/app';
 import testUtils from '@adonisjs/core/services/test_utils';
 import { test } from '@japa/runner';
+import { DateTime } from 'luxon';
 
 import { ProjectFactory } from '#database/factories/project_factory';
 import { TranslationFactory } from '#database/factories/translation_factory';
@@ -215,6 +216,45 @@ test.group('SourceItemService', (group) => {
 
 		await sourceTranslation.refresh();
 		assert.equal(sourceTranslation.state, 'translated');
+	});
+
+	test('editing reviewed or approved source text requires review again and keeps the decision in history', async ({
+		assert,
+	}) => {
+		const project = await ProjectFactory.create();
+		const actor = await UserFactory.create();
+		const sourceItem = await sourceItemService.createKey(
+			project,
+			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			actor,
+		);
+		const sourceTranslation = await Translation.query()
+			.where('sourceItemId', sourceItem.id)
+			.andWhere('languageCode', project.defaultLanguage)
+			.firstOrFail();
+
+		sourceTranslation.state = 'approved';
+		sourceTranslation.reviewedBy = actor.id;
+		sourceTranslation.reviewedAt = DateTime.now();
+		sourceTranslation.approvedBy = actor.id;
+		sourceTranslation.approvedAt = DateTime.now();
+		await sourceTranslation.save();
+
+		await sourceItemService.updateSourceText(project, sourceItem, 'Sign in.', actor, { minorChange: true });
+		await sourceTranslation.refresh();
+
+		assert.equal(sourceTranslation.state, 'translated');
+		assert.isNull(sourceTranslation.reviewedBy);
+		assert.isNull(sourceTranslation.reviewedAt);
+		assert.isNull(sourceTranslation.approvedBy);
+		assert.isNull(sourceTranslation.approvedAt);
+
+		const version = await TranslationVersion.query()
+			.where('translationId', sourceTranslation.id)
+			.andWhere('versionNumber', sourceTranslation.versionNumber)
+			.firstOrFail();
+		assert.equal(version.stateBefore, 'approved');
+		assert.equal(version.stateAfter, 'translated');
 	});
 
 	test('changing the project default language derives a new source with no data mutation', async ({ assert }) => {

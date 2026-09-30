@@ -233,10 +233,8 @@ export class TranslationService {
 			throw new Error('The selected language is not active for this project.');
 		}
 
-		if (languageCode === lockedProject.defaultLanguage) {
-			throw new Error('The default language is managed as source text.');
-		}
-
+		const isSource = languageCode === lockedProject.defaultLanguage;
+		const subject = isSource ? 'source text' : 'translation';
 		const keyMetadata = await KeyMetadata.query({ client: transaction })
 			.where('sourceItemId', lockedSourceItem.id)
 			.firstOrFail();
@@ -263,7 +261,7 @@ export class TranslationService {
 		};
 
 		if (!allowedStates[transition].includes(currentState)) {
-			throw new Error(`Cannot ${this.transitionLabel(transition)} a translation in the ${currentState} state.`);
+			throw new Error(`Cannot ${this.transitionLabel(transition)} a ${subject} in the ${currentState} state.`);
 		}
 
 		const nextState: TranslationState =
@@ -273,8 +271,11 @@ export class TranslationService {
 
 		translation.state = nextState;
 		translation.versionNumber = nextVersionNumber;
-		translation.lastSourceVersionSeen = sourceTranslation?.versionNumber ?? 1;
 		translation.updatedBy = actor.id;
+
+		if (!isSource) {
+			translation.lastSourceVersionSeen = sourceTranslation?.versionNumber ?? 1;
+		}
 
 		if (transition === 'review') {
 			translation.reviewedBy = actor.id;
@@ -310,7 +311,9 @@ export class TranslationService {
 				eventType: this.transitionEventType(transition),
 				entityType: 'translation',
 				entityId: translation.id,
-				summary: `Translation for "${keyMetadata.keyName}" ${this.transitionLabel(transition)} in ${languageCode}`,
+				summary: isSource
+					? `Source text for "${keyMetadata.keyName}" ${this.transitionLabel(transition)}`
+					: `Translation for "${keyMetadata.keyName}" ${this.transitionLabel(transition)} in ${languageCode}`,
 				metadata: {
 					languageCode,
 					previousState,

@@ -55,13 +55,15 @@ export default class TranslationReviewsController {
 			return response.redirect().back();
 		}
 
+		const subject = languageCode === project.defaultLanguage ? 'Source text' : 'Translation';
+
 		session.flash(
 			'success',
 			decision === 'approve'
-				? 'Translation approved'
+				? `${subject} approved`
 				: decision === 'request_changes'
 					? 'Changes requested'
-					: 'Translation marked as reviewed',
+					: `${subject} marked as reviewed`,
 		);
 
 		const languages = request.qs().languages;

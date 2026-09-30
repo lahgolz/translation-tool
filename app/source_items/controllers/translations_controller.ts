@@ -70,8 +70,8 @@ export default class TranslationsController {
 		const canEdit = sourceMode
 			? await this.keyPolicy.canEditSource(user, project)
 			: await this.keyPolicy.canEditTranslation(user, project, params.language);
-		const canReview = !sourceMode && (await this.keyPolicy.canReviewTranslation(user, project, params.language));
-		const canApprove = !sourceMode && (await this.keyPolicy.canApproveTranslation(user, project, params.language));
+		const canReview = await this.keyPolicy.canReviewTranslation(user, project, params.language);
+		const canApprove = await this.keyPolicy.canApproveTranslation(user, project, params.language);
 
 		return inertia.modal(
 			'projects/translations/edit',

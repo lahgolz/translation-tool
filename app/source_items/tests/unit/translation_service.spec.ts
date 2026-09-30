@@ -1,4 +1,5 @@
 import DomainEvent from '#source_items/models/domain_event';
+import Translation from '#source_items/models/translation';
 import TranslationVersion from '#source_items/models/translation_version';
 import SourceItemService from '#source_items/services/source_item_service';
 import TranslationService from '#source_items/services/translation_service';
@@ -99,6 +100,72 @@ test.group('TranslationService', (group) => {
 		await assert.rejects(
 			async () => translationService.update(project, sourceItem, project.defaultLanguage, 'Log in', actor),
 			/The default language is managed as source text\./,
+		);
+	});
+
+	test('reviews and approves source text without touching target translations', async ({ assert }) => {
+		const { actor, project, sourceItem } = await createSourceItem();
+		const target = await createTranslation(sourceItem, { updatedBy: actor.id });
+		const source = await Translation.query()
+			.where('sourceItemId', sourceItem.id)
+			.andWhere('languageCode', project.defaultLanguage)
+			.firstOrFail();
+
+		await translationService.review(project, sourceItem, project.defaultLanguage, actor);
+		await source.refresh();
+
+		assert.equal(source.state, 'reviewed');
+		assert.equal(source.reviewedBy, actor.id);
+		assert.equal(source.versionNumber, 2);
+
+		await translationService.approve(project, sourceItem, project.defaultLanguage, actor);
+		await source.refresh();
+
+		assert.equal(source.state, 'approved');
+		assert.equal(source.approvedBy, actor.id);
+
+		const version = await TranslationVersion.query()
+			.where('translationId', source.id)
+			.andWhere('versionNumber', 3)
+			.firstOrFail();
+		assert.equal(version.stateBefore, 'reviewed');
+		assert.equal(version.stateAfter, 'approved');
+		assert.equal(version.changeSource, 'review');
+
+		const event = await DomainEvent.query()
+			.where('eventType', 'translation.approved')
+			.andWhere('entityId', source.id)
+			.firstOrFail();
+		assert.include(event.summary, 'Source text');
+
+		await target.refresh();
+		assert.equal(target.state, 'translated');
+		assert.equal(target.versionNumber, 1);
+	});
+
+	test('sends reviewed source text back to translated', async ({ assert }) => {
+		const { actor, project, sourceItem } = await createSourceItem();
+
+		await translationService.review(project, sourceItem, project.defaultLanguage, actor);
+		const source = await translationService.requestChanges(
+			project,
+			sourceItem,
+			project.defaultLanguage,
+			actor,
+			'Typo in the text.',
+		);
+
+		assert.equal(source.state, 'translated');
+		assert.isNull(source.reviewedBy);
+		assert.isNull(source.reviewedAt);
+	});
+
+	test('rejects invalid source review transitions', async ({ assert }) => {
+		const { actor, project, sourceItem } = await createSourceItem();
+
+		await assert.rejects(
+			async () => translationService.approve(project, sourceItem, project.defaultLanguage, actor),
+			/Cannot approve a source text in the translated state\./,
 		);
 	});
 

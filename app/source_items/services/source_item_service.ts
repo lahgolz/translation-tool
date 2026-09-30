@@ -283,6 +283,10 @@ export class SourceItemService {
 			sourceTranslation.text = newText;
 			sourceTranslation.state = 'translated';
 			sourceTranslation.versionNumber = nextVersionNumber;
+			sourceTranslation.reviewedBy = null;
+			sourceTranslation.reviewedAt = null;
+			sourceTranslation.approvedBy = null;
+			sourceTranslation.approvedAt = null;
 
 			await sourceTranslation.useTransaction(transaction).save();
 		} else {
