@@ -20,7 +20,7 @@ export function KeyMetadataFields({
 
 	return (
 		<>
-			<Field data-invalid={errors.description ? true : undefined}>
+			<Field className="sm:col-span-2" data-invalid={errors.description ? true : undefined}>
 				<FieldLabel htmlFor="description">Description</FieldLabel>
 				<Textarea
 					id="description"
@@ -29,6 +29,7 @@ export function KeyMetadataFields({
 					disabled={metadataDisabled}
 					aria-invalid={errors.description ? true : undefined}
 				/>
+
 				{errors.description && <FieldError>{errors.description}</FieldError>}
 			</Field>
 
@@ -42,6 +43,7 @@ export function KeyMetadataFields({
 					placeholder="Comma-separated"
 					aria-invalid={errors.tags ? true : undefined}
 				/>
+
 				{errors.tags && <FieldError>{errors.tags}</FieldError>}
 			</Field>
 
@@ -56,6 +58,7 @@ export function KeyMetadataFields({
 					disabled={metadataDisabled}
 					aria-invalid={errors.characterLimit ? true : undefined}
 				/>
+
 				{errors.characterLimit && <FieldError>{errors.characterLimit}</FieldError>}
 			</Field>
 		</>

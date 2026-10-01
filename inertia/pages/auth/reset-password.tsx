@@ -33,6 +33,7 @@ export default function ResetPassword({ token }: Props) {
 											autoComplete="new-password"
 											aria-invalid={errors.password ? true : undefined}
 										/>
+
 										{errors.password && <FieldError>{errors.password}</FieldError>}
 									</Field>
 
@@ -45,6 +46,7 @@ export default function ResetPassword({ token }: Props) {
 											autoComplete="new-password"
 											aria-invalid={errors.password_confirmation ? true : undefined}
 										/>
+
 										{errors.password_confirmation && <FieldError>{errors.password_confirmation}</FieldError>}
 									</Field>
 

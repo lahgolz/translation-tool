@@ -20,8 +20,10 @@ import { Badge } from '~/components/ui/badge';
 import { Button } from '~/components/ui/button';
 import {
 	Dialog,
+	DialogClose,
 	DialogContent,
 	DialogDescription,
+	DialogFooter,
 	DialogHeader,
 	DialogTitle,
 	DialogTrigger,
@@ -140,7 +142,7 @@ export function MembershipRow({
 
 								<Form action={{ url: updateUrl, method: 'put' }} onSuccess={() => setEditOpen(false)}>
 									{({ errors, processing }) => (
-										<FieldGroup>
+										<FieldGroup className="gap-6">
 											<GrantFields
 												value={grant}
 												onValueChange={setGrant}
@@ -150,7 +152,10 @@ export function MembershipRow({
 												errors={errors}
 											/>
 
-											<div className="flex justify-end">
+											<DialogFooter>
+												<DialogClose render={<Button type="button" variant="outline" disabled={processing} />}>
+													Cancel
+												</DialogClose>
 												<Button
 													type="submit"
 													disabled={
@@ -160,7 +165,7 @@ export function MembershipRow({
 												>
 													Save changes
 												</Button>
-											</div>
+											</DialogFooter>
 										</FieldGroup>
 									)}
 								</Form>

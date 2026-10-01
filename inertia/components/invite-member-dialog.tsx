@@ -9,8 +9,10 @@ import { GrantFields, type GrantValue } from '~/components/grant-fields';
 import { Button } from '~/components/ui/button';
 import {
 	Dialog,
+	DialogClose,
 	DialogContent,
 	DialogDescription,
+	DialogFooter,
 	DialogHeader,
 	DialogTitle,
 	DialogTrigger,
@@ -75,7 +77,7 @@ export function InviteMemberDialog({
 				Invite user
 			</DialogTrigger>
 
-			<DialogContent>
+			<DialogContent className="sm:max-w-2xl">
 				<DialogHeader>
 					<DialogTitle>{createdUrl ? 'Invitation link created' : 'Invite user'}</DialogTitle>
 					{!createdUrl && (
@@ -88,7 +90,7 @@ export function InviteMemberDialog({
 				</DialogHeader>
 
 				{createdUrl ? (
-					<FieldGroup>
+					<FieldGroup className="gap-6">
 						<Field>
 							<FieldLabel htmlFor="created-invitation-url">Link</FieldLabel>
 							<div className="flex gap-2">
@@ -106,11 +108,11 @@ export function InviteMemberDialog({
 							</div>
 						</Field>
 
-						<div className="flex justify-end">
+						<DialogFooter>
 							<Button type="button" onClick={() => handleOpenChange(false)}>
 								Done
 							</Button>
-						</div>
+						</DialogFooter>
 					</FieldGroup>
 				) : (
 					<Form
@@ -126,7 +128,7 @@ export function InviteMemberDialog({
 						}}
 					>
 						{({ errors, processing }) => (
-							<FieldGroup>
+							<FieldGroup className="grid gap-x-4 gap-y-6 sm:grid-cols-[2fr_1fr]">
 								<Field data-invalid={errors.email ? true : undefined}>
 									<FieldLabel htmlFor="email">Email</FieldLabel>
 									<Input
@@ -166,16 +168,21 @@ export function InviteMemberDialog({
 									</Select>
 								</Field>
 
-								<GrantFields
-									value={grant}
-									onValueChange={setGrant}
-									roleOptions={roleOptions}
-									permissionOptions={permissionOptions}
-									projectLanguages={projectLanguages}
-									errors={errors}
-								/>
+								<FieldGroup className="gap-4 sm:col-span-2">
+									<GrantFields
+										value={grant}
+										onValueChange={setGrant}
+										roleOptions={roleOptions}
+										permissionOptions={permissionOptions}
+										projectLanguages={projectLanguages}
+										errors={errors}
+									/>
+								</FieldGroup>
 
-								<div className="flex justify-end">
+								<DialogFooter className="sm:col-span-2">
+									<DialogClose render={<Button type="button" variant="outline" disabled={processing} />}>
+										Cancel
+									</DialogClose>
 									<Button
 										type="submit"
 										disabled={
@@ -184,7 +191,7 @@ export function InviteMemberDialog({
 									>
 										Send invitation
 									</Button>
-								</div>
+								</DialogFooter>
 							</FieldGroup>
 						)}
 					</Form>

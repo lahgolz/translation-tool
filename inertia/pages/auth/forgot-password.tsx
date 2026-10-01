@@ -29,6 +29,7 @@ export default function ForgotPassword() {
 											autoComplete="username"
 											aria-invalid={errors.email ? true : undefined}
 										/>
+
 										{errors.email && <FieldError>{errors.email}</FieldError>}
 									</Field>
 

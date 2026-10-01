@@ -3,6 +3,7 @@ import type { Data } from '#generated/data';
 import { KeyIdentityFields } from '~/components/key-identity-fields';
 import { KeyMetadataFields } from '~/components/key-metadata-fields';
 import { Button } from '~/components/ui/button';
+import { DialogClose, DialogFooter } from '~/components/ui/dialog';
 import { FieldGroup } from '~/components/ui/field';
 import type { FormErrors } from '~/types';
 
@@ -26,7 +27,7 @@ export function KeyFormFields({
 	showSourceText?: boolean;
 }) {
 	return (
-		<FieldGroup>
+		<FieldGroup className="grid gap-x-4 gap-y-6 sm:grid-cols-2">
 			<KeyIdentityFields
 				keyItem={keyItem}
 				errors={errors}
@@ -38,13 +39,17 @@ export function KeyFormFields({
 
 			<KeyMetadataFields keyItem={keyItem} errors={errors} readOnly={readOnly} canEditMetadata={canEditMetadata} />
 
-			{canSave && (
-				<div className="flex justify-end">
+			<DialogFooter className="sm:col-span-2">
+				<DialogClose render={<Button type="button" variant="outline" disabled={processing} />}>
+					{canSave ? 'Cancel' : 'Close'}
+				</DialogClose>
+
+				{canSave && (
 					<Button type="submit" disabled={processing}>
 						Save changes
 					</Button>
-				</div>
-			)}
+				)}
+			</DialogFooter>
 		</FieldGroup>
 	);
 }

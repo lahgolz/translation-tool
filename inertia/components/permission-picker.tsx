@@ -25,7 +25,7 @@ export function PermissionPicker({ permissions, value, onValueChange }: Permissi
 	};
 
 	return (
-		<div className="flex max-h-72 flex-col gap-3 overflow-y-auto rounded-md border p-3">
+		<div className="@container/permissions flex max-h-72 flex-col gap-3 overflow-y-auto rounded-md border p-3">
 			{groups.map((group, index) => {
 				const groupSlugs = group.items.map((permission) => permission.slug);
 				const allSelected = groupSlugs.every((slug) => value.includes(slug));
@@ -40,7 +40,7 @@ export function PermissionPicker({ permissions, value, onValueChange }: Permissi
 							{group.name}
 						</Label>
 
-						<div className="ml-6 flex flex-col gap-2">
+						<div className="ml-6 grid gap-2 @md/permissions:grid-cols-2">
 							{group.items.map((permission) => (
 								<Label key={permission.id} className="font-normal">
 									<Checkbox

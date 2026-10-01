@@ -25,18 +25,6 @@ export function KeyIdentityFields({
 
 	return (
 		<>
-			<Field data-invalid={errors.namespace ? true : undefined}>
-				<FieldLabel htmlFor="namespace">Namespace</FieldLabel>
-				<Input
-					id="namespace"
-					name="namespace"
-					defaultValue={keyItem.namespace}
-					disabled={metadataDisabled}
-					aria-invalid={errors.namespace ? true : undefined}
-				/>
-				{errors.namespace && <FieldError>{errors.namespace}</FieldError>}
-			</Field>
-
 			<Field data-invalid={errors.keyName ? true : undefined}>
 				<FieldLabel htmlFor="keyName">Key name</FieldLabel>
 				<Input
@@ -46,12 +34,26 @@ export function KeyIdentityFields({
 					disabled={readOnly || !canRename}
 					aria-invalid={errors.keyName ? true : undefined}
 				/>
+
 				{errors.keyName && <FieldError>{errors.keyName}</FieldError>}
+			</Field>
+
+			<Field data-invalid={errors.namespace ? true : undefined}>
+				<FieldLabel htmlFor="namespace">Namespace</FieldLabel>
+				<Input
+					id="namespace"
+					name="namespace"
+					defaultValue={keyItem.namespace}
+					disabled={metadataDisabled}
+					aria-invalid={errors.namespace ? true : undefined}
+				/>
+
+				{errors.namespace && <FieldError>{errors.namespace}</FieldError>}
 			</Field>
 
 			{showSourceText && (
 				<>
-					<Field data-invalid={errors.sourceText ? true : undefined}>
+					<Field className="sm:col-span-2" data-invalid={errors.sourceText ? true : undefined}>
 						<FieldLabel htmlFor="sourceText">Source text</FieldLabel>
 						<Textarea
 							id="sourceText"
@@ -60,10 +62,11 @@ export function KeyIdentityFields({
 							disabled={metadataDisabled}
 							aria-invalid={errors.sourceText ? true : undefined}
 						/>
+
 						{errors.sourceText && <FieldError>{errors.sourceText}</FieldError>}
 					</Field>
 
-					<Field orientation="horizontal">
+					<Field orientation="horizontal" className="sm:col-span-2">
 						<Checkbox id="minorChange" name="minorChange" disabled={metadataDisabled} />
 						<FieldLabel htmlFor="minorChange" className="font-normal">
 							Minor change (don&apos;t flag reviewed translations for re-review)

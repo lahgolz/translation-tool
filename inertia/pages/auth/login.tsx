@@ -29,6 +29,7 @@ export default function Login() {
 											autoComplete="username"
 											aria-invalid={errors.email ? true : undefined}
 										/>
+
 										{errors.email && <FieldError>{errors.email}</FieldError>}
 									</Field>
 
@@ -41,6 +42,7 @@ export default function Login() {
 											autoComplete="current-password"
 											aria-invalid={errors.password ? true : undefined}
 										/>
+
 										{errors.password && <FieldError>{errors.password}</FieldError>}
 									</Field>
 

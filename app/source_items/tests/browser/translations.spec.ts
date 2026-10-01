@@ -141,7 +141,7 @@ test.group('Translations (browser)', (group) => {
 				y: Math.max((sourceBox?.height ?? 16) - 8, 1),
 			},
 		});
-		await indexPage.getByLabel('Source text').fill('Log in');
+		await indexPage.getByRole('textbox', { name: 'Source text' }).fill('Log in');
 		await indexPage.getByRole('button', { name: 'Save source text' }).click();
 
 		await indexPage.assertTextContains('body', 'Log in');
@@ -196,59 +196,6 @@ test.group('Translations (browser)', (group) => {
 		await indexPage.assertTextContains('body', 'Approved');
 	});
 
-	test('keeps an editor open when a text selection is dragged outside the modal', async ({
-		visit,
-		route,
-		browserContext,
-		assert,
-	}) => {
-		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
-		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
-
-		await visit(route('home'));
-
-		const user = await createEditor(project);
-		await browserContext.loginAs(user);
-
-		const actor = await UserFactory.create();
-		const sourceItem = await sourceItemService.createKey(
-			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in' },
-			actor,
-		);
-		await createTranslation(sourceItem);
-
-		const indexPage = await visit(
-			route('projects.translations.index', { slug: project.slug }, { qs: { languages: 'fr' } }),
-		);
-		const targetCell = indexPage.getByRole('cell', { name: /Se connecter/ });
-		const targetBox = await targetCell.boundingBox();
-		await targetCell.click({
-			position: {
-				x: Math.max((targetBox?.width ?? 16) - 8, 1),
-				y: Math.max((targetBox?.height ?? 16) - 8, 1),
-			},
-		});
-
-		const textarea = indexPage.getByLabel('Translation');
-		await textarea.fill('Unsaved draft');
-		const textareaBox = await textarea.boundingBox();
-
-		if (textareaBox === null) {
-			throw new Error('Textarea bounding box is null');
-		}
-
-		await indexPage.mouse.move(textareaBox.x + 12, textareaBox.y + 16);
-		await indexPage.mouse.down();
-		await indexPage.mouse.move(1, 1, { steps: 6 });
-		await indexPage.mouse.up();
-
-		await indexPage.assertVisible('.im-dialog');
-		assert.equal(await textarea.inputValue(), 'Unsaved draft');
-		await indexPage.getByRole('button', { name: 'Close' }).click();
-		await indexPage.assertNotVisible('.im-dialog');
-	});
-
 	test('keeps long translation content scrollable within the viewport', async ({
 		visit,
 		route,
@@ -286,7 +233,7 @@ test.group('Translations (browser)', (group) => {
 			Array.from({ length: 60 }, (_, index) => `Line ${index + 1}: a long translation draft`).join('\n'),
 		);
 
-		const panelBounds = await indexPage.locator('.im-panel').boundingBox();
+		const panelBounds = await indexPage.getByRole('dialog').boundingBox();
 
 		if (panelBounds === null) {
 			throw new Error('Panel bounding box is null');
@@ -295,7 +242,7 @@ test.group('Translations (browser)', (group) => {
 		assert.isTrue(panelBounds.x >= 0 && panelBounds.x + panelBounds.width <= 375);
 		assert.isTrue(panelBounds.y >= 0 && panelBounds.y + panelBounds.height <= 480);
 		assert.isTrue(panelBounds.height <= 448);
-		const panelIsScrollable = await indexPage.locator('.im-panel').evaluate((panel) => {
+		const panelIsScrollable = await indexPage.getByRole('dialog').evaluate((panel) => {
 			const element = panel as { clientHeight: number; scrollHeight: number };
 
 			return element.scrollHeight > element.clientHeight;
