@@ -32,6 +32,7 @@ const seedersConfig = {
 		'app/users/database/seeders',
 		'app/common/database/seeders',
 		'app/permissions/database/seeders',
+		'app/projects/database/seeders',
 	],
 };
 

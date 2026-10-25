@@ -49,6 +49,16 @@ router
 	.group(() => {
 		router
 			.group(() => {
+				router.get('/create', [controllers.sourceItems.Exports, 'create']).as('create');
+				router.post('/', [controllers.sourceItems.Exports, 'store']).as('store');
+			})
+			.prefix(':slug/exports')
+			.as('exports')
+			.use(middleware.acl({ permission: 'project.view', scope: 'project' }))
+			.use(middleware.acl({ permission: 'translation.export', scope: 'project' }));
+
+		router
+			.group(() => {
 				router
 					.get('/:id/translations/:language/edit', [controllers.sourceItems.Translations, 'edit'])
 					.as('translations.edit')

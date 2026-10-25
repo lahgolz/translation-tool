@@ -8,7 +8,7 @@ import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
 import Project from '#projects/models/project';
 import { createUserWithGrants } from '#test-helpers/grants';
-import { createTranslation } from '#test-helpers/translations';
+import { createFRTranslation } from '#test-helpers/translations';
 
 import SourceItemService from '../../services/source_item_service.ts';
 
@@ -163,7 +163,7 @@ test.group('Translations (browser)', (group) => {
 			{ keyName: 'auth.title', sourceText: 'Sign in' },
 			actor,
 		);
-		await createTranslation(sourceItem);
+		await createFRTranslation(sourceItem);
 
 		const indexPage = await visit(
 			route('projects.translations.index', { slug: project.slug }, { qs: { languages: 'en,fr' } }),
@@ -213,7 +213,7 @@ test.group('Translations (browser)', (group) => {
 		const actor = await UserFactory.create();
 		const sourceText = 'A long source sentence that should remain readable within the translation editor. '.repeat(40);
 		const sourceItem = await sourceItemService.createKey(project, { keyName: 'auth.title', sourceText }, actor);
-		await createTranslation(sourceItem);
+		await createFRTranslation(sourceItem);
 
 		const indexPage = await visit(
 			route('projects.translations.index', { slug: project.slug }, { qs: { languages: 'fr' } }),
@@ -276,7 +276,7 @@ test.group('Translations (browser)', (group) => {
 			{ keyName: 'auth.title', sourceText: 'Sign in' },
 			actor,
 		);
-		await createTranslation(sourceItem, { state: 'reviewed' });
+		await createFRTranslation(sourceItem, { state: 'reviewed' });
 
 		const indexPage = await visit(
 			route('projects.translations.index', { slug: project.slug }, { qs: { languages: 'fr' } }),

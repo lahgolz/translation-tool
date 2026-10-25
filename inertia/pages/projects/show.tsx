@@ -1,4 +1,5 @@
 import { Link } from '@adonisjs/inertia/react';
+import { ModalLink } from 'adonis-inertia-modal/react';
 import { SettingsIcon } from 'lucide-react';
 import { Fragment } from 'react';
 
@@ -14,7 +15,7 @@ import {
 	BreadcrumbPage,
 	BreadcrumbSeparator,
 } from '~/components/ui/breadcrumb';
-import { buttonVariants } from '~/components/ui/button';
+import { Button, buttonVariants } from '~/components/ui/button';
 import { findLanguage, formatLanguageLabel, sortProjectLanguages } from '~/lib/languages';
 import type { InertiaProps } from '~/types';
 
@@ -22,9 +23,10 @@ type PageProps = InertiaProps<{
 	project: Data.Projects.Project;
 	breadcrumbs: { title: string; url: string; name?: string }[];
 	canManageProject: boolean;
+	canExport: boolean;
 }>;
 
-export default function ProjectsShow({ project, breadcrumbs, canManageProject }: PageProps) {
+export default function ProjectsShow({ project, breadcrumbs, canManageProject, canExport }: PageProps) {
 	return (
 		<div className="mx-auto flex max-w-4xl flex-col gap-6 p-6">
 			<Breadcrumb>
@@ -58,16 +60,24 @@ export default function ProjectsShow({ project, breadcrumbs, canManageProject }:
 					</div>
 				</div>
 
-				{canManageProject && (
-					<Link
-						route="projects.settings"
-						routeParams={{ slug: project.slug }}
-						className={buttonVariants({ variant: 'outline' })}
-					>
-						<SettingsIcon data-icon="inline-start" />
-						Settings
-					</Link>
-				)}
+				<div className="flex gap-2">
+					{canExport && (
+						<ModalLink href={urlFor('projects.exports.create', { slug: project.slug })} as={Button} variant="outline">
+							Export
+						</ModalLink>
+					)}
+
+					{canManageProject && (
+						<Link
+							route="projects.settings"
+							routeParams={{ slug: project.slug }}
+							className={buttonVariants({ variant: 'outline' })}
+						>
+							<SettingsIcon data-icon="inline-start" />
+							Settings
+						</Link>
+					)}
+				</div>
 			</div>
 
 			<div className="flex flex-col gap-3">

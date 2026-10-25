@@ -120,6 +120,18 @@ const routes = {
     tokens: [{"old":"/projects/:slug/languages/:language/default","type":0,"val":"projects","end":""},{"old":"/projects/:slug/languages/:language/default","type":1,"val":"slug","end":""},{"old":"/projects/:slug/languages/:language/default","type":0,"val":"languages","end":""},{"old":"/projects/:slug/languages/:language/default","type":1,"val":"language","end":""},{"old":"/projects/:slug/languages/:language/default","type":0,"val":"default","end":""}],
     types: placeholder as Registry['projects.languages.default']['types'],
   },
+  'projects.exports.create': {
+    methods: ["GET","HEAD"],
+    pattern: '/projects/:slug/exports/create',
+    tokens: [{"old":"/projects/:slug/exports/create","type":0,"val":"projects","end":""},{"old":"/projects/:slug/exports/create","type":1,"val":"slug","end":""},{"old":"/projects/:slug/exports/create","type":0,"val":"exports","end":""},{"old":"/projects/:slug/exports/create","type":0,"val":"create","end":""}],
+    types: placeholder as Registry['projects.exports.create']['types'],
+  },
+  'projects.exports.store': {
+    methods: ["POST"],
+    pattern: '/projects/:slug/exports',
+    tokens: [{"old":"/projects/:slug/exports","type":0,"val":"projects","end":""},{"old":"/projects/:slug/exports","type":1,"val":"slug","end":""},{"old":"/projects/:slug/exports","type":0,"val":"exports","end":""}],
+    types: placeholder as Registry['projects.exports.store']['types'],
+  },
   'projects.keys.translations.edit': {
     methods: ["GET","HEAD"],
     pattern: '/projects/:slug/keys/:id/translations/:language/edit',

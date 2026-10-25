@@ -30,6 +30,10 @@ export interface ApiDefinition {
       destroy: typeof routes['projects.languages.destroy']
       default: typeof routes['projects.languages.default']
     }
+    exports: {
+      create: typeof routes['projects.exports.create']
+      store: typeof routes['projects.exports.store']
+    }
     keys: {
       translations: {
         edit: typeof routes['projects.keys.translations.edit']

@@ -105,11 +105,13 @@ export default function TranslationsIndex({
 					<p className="text-muted-foreground text-sm">Translation keys for {project.name}.</p>
 				</div>
 
-				{canCreate && (
-					<ModalLink href={`/projects/${project.slug}/keys/create`} className="ml-auto" as={Button}>
-						New key
-					</ModalLink>
-				)}
+				<div className="ml-auto flex gap-2">
+					{canCreate && (
+						<ModalLink href={`/projects/${project.slug}/keys/create`} as={Button}>
+							New key
+						</ModalLink>
+					)}
+				</div>
 			</div>
 
 			<div className="flex gap-2">
@@ -147,6 +149,7 @@ export default function TranslationsIndex({
 						<TableHeader>
 							<TableRow>
 								<TableHead className="w-56">Key</TableHead>
+
 								{languages.map((code) => {
 									const language = findLanguage(code);
 
@@ -159,6 +162,7 @@ export default function TranslationsIndex({
 										</TableHead>
 									);
 								})}
+
 								{showActions && <TableHead className="text-right">Actions</TableHead>}
 							</TableRow>
 						</TableHeader>
@@ -213,6 +217,7 @@ export default function TranslationsIndex({
 														<div aria-hidden="true" className={cn('p-2', translationState && 'pl-5')}>
 															{content}
 														</div>
+
 														<ModalLink
 															href={urlFor(
 																'projects.keys.translations.edit',
@@ -231,6 +236,7 @@ export default function TranslationsIndex({
 												) : (
 													<div className={cn('p-2', translationState && 'pl-5')}>{content}</div>
 												)}
+
 												{translationState && (
 													<TranslationStateIndicator
 														state={translationState}

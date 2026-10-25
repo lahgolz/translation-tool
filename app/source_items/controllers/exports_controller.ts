@@ -1,0 +1,52 @@
+import { inject } from '@adonisjs/core';
+import type { HttpContext } from '@adonisjs/core/http';
+
+import ProjectQuery from '#projects/queries/project_query';
+import ProjectTransformer from '#projects/transformers/project_transformer';
+
+import SourceItemQuery from '../queries/source_item_query.ts';
+import ExportService from '../services/export_service.ts';
+import ExportNamespaceTransformer from '../transformers/export_namespace_transformer.ts';
+import { exportTranslationsValidator } from '../validators/exports.ts';
+import { indexTranslationsValidator } from '../validators/translations.ts';
+
+@inject()
+export default class ExportsController {
+	constructor(
+		private projectQuery: ProjectQuery,
+		private sourceItemQuery: SourceItemQuery,
+		private exportService: ExportService,
+	) {}
+
+	async create({ params, request, inertia }: HttpContext) {
+		const { languages: requested } = await request.validateUsing(indexTranslationsValidator);
+		const project = await this.projectQuery.findBySlug(params.slug);
+		const languages = this.sourceItemQuery.languageCodes(project, requested);
+		const namespaces = await this.sourceItemQuery.exportNamespaces(project);
+
+		return inertia.modal(
+			'projects/exports/create',
+			{
+				project: ProjectTransformer.transform(project),
+				languages,
+				namespaces: ExportNamespaceTransformer.transform(namespaces),
+			},
+			{
+				route: 'projects.show',
+				params: { slug: project.slug },
+			},
+		);
+	}
+
+	async store({ params, request, response }: HttpContext) {
+		const selection = await request.validateUsing(exportTranslationsValidator);
+		const project = await this.projectQuery.findBySlug(params.slug);
+		const download = await this.exportService.download(project, selection);
+
+		return response
+			.header('Content-Type', download.contentType)
+			.header('Content-Disposition', `attachment; filename="${download.filename}"`)
+			.header('Cache-Control', 'no-store')
+			.send(download.body);
+	}
+}

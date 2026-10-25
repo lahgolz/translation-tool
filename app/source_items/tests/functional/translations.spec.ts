@@ -12,7 +12,7 @@ import { UserFactory } from '#database/factories/user_factory';
 import Membership from '#memberships/models/membership';
 import ProjectService from '#projects/services/project_service';
 import { createUserWithGrants } from '#test-helpers/grants';
-import { createTranslation } from '#test-helpers/translations';
+import { createFRTranslation } from '#test-helpers/translations';
 
 const projectService = await app.container.make(ProjectService);
 const sourceItemService = await app.container.make(SourceItemService);
@@ -391,7 +391,7 @@ test.group('Translations', (group) => {
 			{ keyName: 'auth.title', sourceText: 'Sign in' },
 			reviewer,
 		);
-		const translation = await createTranslation(sourceItem);
+		const translation = await createFRTranslation(sourceItem);
 
 		const reviewResponse = await client
 			.post(`/projects/${project.slug}/keys/${sourceItem.id}/translations/fr/review`)
@@ -435,7 +435,7 @@ test.group('Translations', (group) => {
 			{ keyName: 'auth.title', sourceText: 'Sign in' },
 			reviewer,
 		);
-		const germanTranslation = await createTranslation(sourceItem, { languageCode: 'de', text: 'Anmelden' });
+		const germanTranslation = await createFRTranslation(sourceItem, { languageCode: 'de', text: 'Anmelden' });
 
 		const deniedResponse = await client
 			.post(`/projects/${project.slug}/keys/${sourceItem.id}/translations/de/review`)
@@ -468,7 +468,7 @@ test.group('Translations', (group) => {
 			{ keyName: 'auth.title', sourceText: 'Sign in' },
 			reviewer,
 		);
-		const translation = await createTranslation(sourceItem, { state: 'reviewed' });
+		const translation = await createFRTranslation(sourceItem, { state: 'reviewed' });
 
 		const response = await client
 			.post(`/projects/${project.slug}/keys/${sourceItem.id}/translations/fr/request-changes`)
@@ -494,7 +494,7 @@ test.group('Translations', (group) => {
 			{ keyName: 'auth.title', sourceText: 'Sign in' },
 			reviewer,
 		);
-		const target = await createTranslation(sourceItem);
+		const target = await createFRTranslation(sourceItem);
 		const source = await Translation.query()
 			.where('sourceItemId', sourceItem.id)
 			.andWhere('languageCode', 'en')

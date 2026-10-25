@@ -12,6 +12,7 @@ import type MembershipsMembershipTransformer from '#transformers/memberships/tra
 import type PermissionsPermissionTransformer from '#transformers/permissions/transformers/permission_transformer'
 import type PermissionsRoleTransformer from '#transformers/permissions/transformers/role_transformer'
 import type ProjectsProjectTransformer from '#transformers/projects/transformers/project_transformer'
+import type SourceItemsExportNamespaceTransformer from '#transformers/source_items/transformers/export_namespace_transformer'
 import type SourceItemsKeyTransformer from '#transformers/source_items/transformers/key_transformer'
 import type SourceItemsKeyTranslationsTransformer from '#transformers/source_items/transformers/key_translations_transformer'
 import type SourceItemsTranslationTransformer from '#transformers/source_items/transformers/translation_transformer'
@@ -50,6 +51,10 @@ export namespace Data {
     }
   }
   export namespace SourceItems {
+    export type ExportNamespace = InferData<SourceItemsExportNamespaceTransformer>
+    export namespace ExportNamespace {
+      export type Variants = InferVariants<SourceItemsExportNamespaceTransformer>
+    }
     export type Key = InferData<SourceItemsKeyTransformer>
     export namespace Key {
       export type Variants = InferVariants<SourceItemsKeyTransformer>

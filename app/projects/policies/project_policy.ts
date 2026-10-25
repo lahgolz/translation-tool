@@ -16,6 +16,10 @@ export class ProjectPolicy {
 	async canManageMembers(user: User, project: Project) {
 		return this.permissionResolver.can(user, 'members.manage', project);
 	}
+
+	async canExport(user: User, project: Project) {
+		return this.permissionResolver.can(user, 'translation.export', project);
+	}
 }
 
 export default ProjectPolicy;

@@ -29,11 +29,13 @@ test.group('Memberships (browser)', (group) => {
 
 		await page.assertTextContains('body', 'Invite user');
 
-		await page.getByRole('tab', { name: 'Roles' }).click();
-		await page.getByRole('button', { name: 'New role' }).waitFor({ state: 'attached' });
+		const adminTabs = page.getByRole('tablist').filter({ has: page.getByRole('tab', { name: 'Roles' }) });
 
-		await page.getByRole('tab', { name: 'Members' }).click();
-		await page.getByRole('button', { name: 'Invite user' }).waitFor({ state: 'attached' });
+		await adminTabs.getByRole('tab', { name: 'Roles' }).click();
+		await page.assertVisible(page.getByRole('button', { name: 'New role' }));
+
+		await adminTabs.getByRole('tab', { name: 'Members' }).click();
+		await page.assertVisible(page.getByRole('button', { name: 'Invite user' }));
 	});
 
 	test('invites a global member with a role from the admin panel', async ({ visit, route, browserContext }) => {
