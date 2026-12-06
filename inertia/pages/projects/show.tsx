@@ -24,9 +24,10 @@ type PageProps = InertiaProps<{
 	breadcrumbs: { title: string; url: string; name?: string }[];
 	canManageProject: boolean;
 	canExport: boolean;
+	canImport: boolean;
 }>;
 
-export default function ProjectsShow({ project, breadcrumbs, canManageProject, canExport }: PageProps) {
+export default function ProjectsShow({ project, breadcrumbs, canManageProject, canExport, canImport }: PageProps) {
 	return (
 		<div className="mx-auto flex max-w-4xl flex-col gap-6 p-6">
 			<Breadcrumb>
@@ -61,8 +62,18 @@ export default function ProjectsShow({ project, breadcrumbs, canManageProject, c
 				</div>
 
 				<div className="flex gap-2">
+					{canImport && (
+						<Link
+							route="projects.import.create"
+							routeParams={{ slug: project.slug }}
+							className={buttonVariants({ variant: 'outline' })}
+						>
+							Import
+						</Link>
+					)}
+
 					{canExport && (
-						<ModalLink href={urlFor('projects.exports.create', { slug: project.slug })} as={Button} variant="outline">
+						<ModalLink href={urlFor('projects.export.create', { slug: project.slug })} as={Button} variant="outline">
 							Export
 						</ModalLink>
 					)}

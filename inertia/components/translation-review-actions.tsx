@@ -1,3 +1,4 @@
+import type { TranslationFilters } from '#source_items/validators/translations';
 import { Form } from '@adonisjs/inertia/react';
 
 import type { Data } from '#generated/data';
@@ -8,7 +9,7 @@ type TranslationReviewActionsProps = {
 	project: Data.Projects.Project;
 	keyItem: Data.SourceItems.Key;
 	languageCode: string;
-	languages?: string;
+	filters: TranslationFilters;
 	translationState: string;
 	canReview: boolean;
 	canApprove: boolean;
@@ -19,7 +20,7 @@ export function TranslationReviewActions({
 	project,
 	keyItem,
 	languageCode,
-	languages,
+	filters,
 	translationState,
 	canReview,
 	canApprove,
@@ -38,7 +39,7 @@ export function TranslationReviewActions({
 				<Form
 					route="projects.keys.translations.review"
 					routeParams={{ slug: project.slug, id: keyItem.id, language: languageCode }}
-					qs={languages ? { languages } : undefined}
+					qs={filters}
 					onSuccess={onSuccess}
 				>
 					{({ processing }: { processing: boolean }) => (
@@ -53,7 +54,7 @@ export function TranslationReviewActions({
 				<Form
 					route="projects.keys.translations.approve"
 					routeParams={{ slug: project.slug, id: keyItem.id, language: languageCode }}
-					qs={languages ? { languages } : undefined}
+					qs={filters}
 					onSuccess={onSuccess}
 				>
 					{({ processing }: { processing: boolean }) => (
@@ -68,7 +69,7 @@ export function TranslationReviewActions({
 				<Form
 					route="projects.keys.translations.requestChanges"
 					routeParams={{ slug: project.slug, id: keyItem.id, language: languageCode }}
-					qs={languages ? { languages } : undefined}
+					qs={filters}
 					onSuccess={onSuccess}
 				>
 					{({ processing }: { processing: boolean }) => (

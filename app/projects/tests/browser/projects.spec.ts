@@ -23,6 +23,7 @@ test.group('Projects (browser)', (group) => {
 		await browserContext.loginAs(user);
 
 		const page = await visit(route('projects.index'));
+		await page.waitForLoadState('networkidle');
 
 		await page.getByRole('button', { name: 'New project' }).click();
 		await page.getByLabel('Name').fill('Marketing site');
@@ -48,6 +49,7 @@ test.group('Projects (browser)', (group) => {
 		await browserContext.loginAs(user);
 
 		const page = await visit(route('projects.index'));
+		await page.waitForLoadState('networkidle');
 
 		await page.getByRole('button', { name: 'New project' }).click();
 		await page.getByLabel('Name').fill('Marketing site');
@@ -71,6 +73,7 @@ test.group('Projects (browser)', (group) => {
 		await browserContext.loginAs(user);
 
 		const page = await visit(route('projects.index'));
+		await page.waitForLoadState('networkidle');
 
 		await page.getByRole('button', { name: 'New project' }).click();
 		await page.getByLabel('Name').fill('Marketing site');
@@ -92,6 +95,7 @@ test.group('Projects (browser)', (group) => {
 		await browserContext.loginAs(user);
 
 		const page = await visit(route('projects.index'));
+		await page.waitForLoadState('networkidle');
 
 		await page.getByRole('button', { name: 'Project actions' }).click();
 		await page.getByRole('menuitem', { name: 'Settings' }).click();
@@ -112,6 +116,7 @@ test.group('Projects (browser)', (group) => {
 		await browserContext.loginAs(user);
 
 		const page = await visit(route('projects.show', { slug: 'marketing-site' }));
+		await page.waitForLoadState('networkidle');
 
 		await page.getByRole('link', { name: 'Settings' }).click();
 
@@ -127,6 +132,7 @@ test.group('Projects (browser)', (group) => {
 		await browserContext.loginAs(user);
 
 		const page = await visit(route('projects.settings', { slug: 'marketing-site' }));
+		await page.waitForLoadState('networkidle');
 
 		await page.getByRole('button', { name: 'Change project picture' }).click();
 		await page
@@ -146,6 +152,7 @@ test.group('Projects (browser)', (group) => {
 		await browserContext.loginAs(user);
 
 		const page = await visit(route('projects.settings', { slug: 'marketing-site' }));
+		await page.waitForLoadState('networkidle');
 
 		await page.getByRole('tab', { name: 'Languages' }).click();
 		await page.getByLabel('Add a language').fill('French');
@@ -169,6 +176,7 @@ test.group('Projects (browser)', (group) => {
 		await browserContext.loginAs(user);
 
 		const page = await visit(route('projects.settings', { slug: 'marketing-site' }));
+		await page.waitForLoadState('networkidle');
 
 		await page.getByRole('tab', { name: 'Languages' }).click();
 		await page.getByRole('button', { name: 'Remove French | Français (fr)' }).click();
@@ -191,6 +199,7 @@ test.group('Projects (browser)', (group) => {
 		await browserContext.loginAs(user);
 
 		const page = await visit(route('projects.settings', { slug: 'marketing-site' }));
+		await page.waitForLoadState('networkidle');
 
 		await page.getByRole('tab', { name: 'Languages' }).click();
 		await page.getByRole('button', { name: 'Set French | Français (fr) as default' }).click();
@@ -212,6 +221,7 @@ test.group('Projects (browser)', (group) => {
 		await browserContext.loginAs(user);
 
 		const page = await visit(route('projects.settings', { slug: 'marketing-site' }));
+		await page.waitForLoadState('networkidle');
 
 		await page.getByRole('tab', { name: 'Languages' }).click();
 
@@ -233,6 +243,7 @@ test.group('Projects (browser)', (group) => {
 		await browserContext.loginAs(user);
 
 		const page = await visit(route('projects.settings', { slug: 'marketing-site' }));
+		await page.waitForLoadState('networkidle');
 
 		await page.getByRole('button', { name: 'Change project picture' }).click();
 		await page.getByRole('button', { name: 'Delete picture' }).click();

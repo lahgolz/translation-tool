@@ -16,6 +16,7 @@ const PERMISSIONS = [
 	{ slug: 'translation.review', title: 'Review target-language translations' },
 	{ slug: 'translation.approve', title: 'Approve target-language translations' },
 	{ slug: 'translation.export', title: 'Export translations' },
+	{ slug: 'translation.import', title: 'Import translations' },
 ] as const;
 
 const DEFAULT_ROLES = [
@@ -40,9 +41,10 @@ const DEFAULT_ROLES = [
 	{
 		slug: 'developer',
 		title: 'Developer',
-		description: 'Manage keys, imports, exports, archive, and draft promotion.',
+		description: 'Manage keys, import, export, archive, and draft promotion.',
 		permissions: [
 			'translation.export',
+			'translation.import',
 			'project.view',
 			'key.create',
 			'key.rename',
@@ -57,6 +59,7 @@ const DEFAULT_ROLES = [
 		description: 'Manage projects, members, global assets, tasks, and workflows.',
 		permissions: [
 			'translation.export',
+			'translation.import',
 			'project.view',
 			'project.manage',
 			'members.manage',

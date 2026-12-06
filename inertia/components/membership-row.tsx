@@ -119,7 +119,7 @@ export function MembershipRow({
 						))}
 					</div>
 				) : (
-					<span className="text-muted-foreground text-sm">—</span>
+					<span className="text-muted-foreground text-sm"></span>
 				)}
 			</TableCell>
 

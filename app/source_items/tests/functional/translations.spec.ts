@@ -188,12 +188,15 @@ test.group('Translations', (group) => {
 		assert.equal(firstVersion.textAfter, 'Se connecter');
 		assert.equal(firstVersion.changeSource, 'manual_edit');
 
-		await client
+		const updateResponse = await client
 			.put(`/projects/${project.slug}/keys/${sourceItem.id}/translations/fr`)
+			.qs({ languages: 'fr' })
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken()
 			.form({ text: 'Connectez-vous' });
+
+		updateResponse.assertHeader('location', `/projects/${project.slug}/translations?languages=fr`);
 
 		await translation.refresh();
 		assert.equal(translation.text, 'Connectez-vous');

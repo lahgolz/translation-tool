@@ -9,10 +9,10 @@ import User from '#users/models/user';
 import KeyMetadata from '../models/key_metadata.ts';
 import SourceItem from '../models/source_item.ts';
 import Translation from '../models/translation.ts';
-import TranslationVersion from '../models/translation_version.ts';
+import TranslationVersion, { type TranslationVersionInput } from '../models/translation_version.ts';
 import type { KeyPermissions } from '../policies/key_policy.ts';
-import { REVIEWED_TRANSLATION_STATES } from '../types.ts';
-import DomainEventService from './domain_event_service.ts';
+import { type ImportAttribution, REVIEWED_TRANSLATION_STATES, type TranslationState } from '../types.ts';
+import DomainEventService, { type RecordDomainEventInput } from './domain_event_service.ts';
 
 export interface CreateKeyInput {
 	keyName: string;
@@ -61,87 +61,132 @@ export class SourceItemService {
 		data: CreateKeyInput,
 		actor: User,
 		transaction?: TransactionClientContract,
+		attribution: ImportAttribution = {},
 	): Promise<SourceItem> {
+		return (await this.createKeys(project, [data], actor, transaction, attribution))[0];
+	}
+
+	async createKeys(
+		project: Project,
+		inputs: CreateKeyInput[],
+		actor: User,
+		transaction?: TransactionClientContract,
+		attribution: ImportAttribution = {},
+	): Promise<SourceItem[]> {
+		if (inputs.length === 0) {
+			return [];
+		}
+
 		if (!transaction) {
-			return database.transaction(async (databaseTransaction) =>
-				this.createKey(project, data, actor, databaseTransaction),
-			);
+			return database.transaction(async (trx) => this.createKeys(project, inputs, actor, trx, attribution));
 		}
 
 		const lockedProject = await this.lockProject(project.id, transaction);
+		const created: SourceItem[] = [];
+		const createdAt = DateTime.now().toSQL({ includeOffset: false });
 
-		const namespace = data.namespace ?? '';
-		const duplicate = await this.findKeyMetadata(project.id, namespace, data.keyName, transaction);
+		for (let index = 0; index < inputs.length; index += 200) {
+			const batch = inputs.slice(index, index + 200);
+			const existing = await KeyMetadata.query({ client: transaction })
+				.where('projectId', project.id)
+				.whereIn(
+					'namespace',
+					batch.map((data) => data.namespace ?? ''),
+				)
+				.whereIn(
+					'keyName',
+					batch.map((data) => data.keyName),
+				);
+			const identities = new Set(existing.map((key) => JSON.stringify([key.namespace, key.keyName])));
+			const items: SourceItem[] = [];
 
-		if (duplicate) {
-			throw this.duplicateKeyError(data.keyName, namespace);
+			for (const data of batch) {
+				const identity = JSON.stringify([data.namespace ?? '', data.keyName]);
+
+				if (identities.has(identity)) {
+					throw this.duplicateKeyError(data.keyName, data.namespace ?? '');
+				}
+
+				identities.add(identity);
+				items.push(
+					await SourceItem.create(
+						{
+							projectId: project.id,
+							type: 'key',
+							lifecycleState: 'active',
+							context: data.context ?? null,
+							createdBy: actor.id,
+						},
+						{ client: transaction },
+					),
+				);
+			}
+
+			await transaction.table('key_metadata').multiInsert(
+				batch.map((data, offset) => ({
+					source_item_id: items[offset].id,
+					project_id: project.id,
+					key_name: data.keyName,
+					namespace: data.namespace ?? '',
+					description: data.description ?? null,
+					tags: JSON.stringify(this.parseTags(data.tags)),
+					character_limit: data.characterLimit ?? null,
+					created_at: createdAt,
+					updated_at: createdAt,
+				})),
+			);
+
+			await transaction.table('translations').multiInsert(
+				batch.map((data, offset) => ({
+					source_item_id: items[offset].id,
+					language_code: lockedProject.defaultLanguage,
+					text: data.sourceText,
+					state: data.sourceText.length > 0 ? 'translated' : 'untranslated',
+					version_number: 1,
+					last_source_version_seen: 1,
+					created_at: createdAt,
+					updated_at: createdAt,
+				})),
+			);
+
+			const translations = await Translation.query({ client: transaction })
+				.whereIn(
+					'sourceItemId',
+					items.map((item) => item.id),
+				)
+				.where('languageCode', lockedProject.defaultLanguage);
+
+			await TranslationVersion.recordMany(
+				translations.map((translation) => ({
+					translationId: translation.id,
+					versionNumber: 1,
+					textBefore: null,
+					textAfter: translation.text,
+					stateBefore: null,
+					stateAfter: translation.state,
+					changedBy: actor.id,
+					changeSource: attribution.importEventId ? 'import' : 'manual_edit',
+					reason: 'Key created',
+					importEventId: attribution.importEventId ?? null,
+				})),
+				transaction,
+			);
+			await this.domainEventService.recordMany(
+				batch.map((data, offset) => ({
+					projectId: project.id,
+					actorId: actor.id,
+					eventType: 'source_item.created',
+					entityType: 'source_item',
+					entityId: items[offset].id,
+					summary: `Key "${data.keyName}" created`,
+					metadata: { keyName: data.keyName, namespace: data.namespace ?? '' },
+				})),
+				transaction,
+			);
+			created.push(...items);
 		}
 
-		const sourceItem = await SourceItem.create(
-			{
-				projectId: project.id,
-				type: 'key',
-				lifecycleState: 'active',
-				context: data.context ?? null,
-				createdBy: actor.id,
-			},
-			{ client: transaction },
-		);
-
-		await KeyMetadata.create(
-			{
-				sourceItemId: sourceItem.id,
-				projectId: project.id,
-				keyName: data.keyName,
-				namespace,
-				description: data.description ?? null,
-				tags: this.parseTags(data.tags),
-				characterLimit: data.characterLimit ?? null,
-			},
-			{ client: transaction },
-		);
-
-		const sourceTranslation = await Translation.create(
-			{
-				sourceItemId: sourceItem.id,
-				languageCode: lockedProject.defaultLanguage,
-				text: data.sourceText,
-				state: 'translated',
-				versionNumber: 1,
-				lastSourceVersionSeen: 1,
-			},
-			{ client: transaction },
-		);
-
-		await TranslationVersion.create(
-			{
-				translationId: sourceTranslation.id,
-				versionNumber: 1,
-				textBefore: null,
-				textAfter: data.sourceText,
-				stateBefore: null,
-				stateAfter: 'translated',
-				changedBy: actor.id,
-				changeSource: 'manual_edit',
-				reason: 'Key created',
-			},
-			{ client: transaction },
-		);
-
-		await this.domainEventService.record(
-			{
-				projectId: project.id,
-				actorId: actor.id,
-				eventType: 'source_item.created',
-				entityType: 'source_item',
-				entityId: sourceItem.id,
-				summary: `Key "${data.keyName}" created`,
-				metadata: { keyName: data.keyName, namespace },
-			},
-			transaction,
-		);
-
-		return sourceItem;
+		return created;
 	}
 
 	async updateKey(
@@ -248,95 +293,138 @@ export class SourceItemService {
 		sourceItem: SourceItem,
 		newText: string,
 		actor: User,
-		options: { minorChange: boolean },
+		options: { minorChange: boolean } & ImportAttribution,
 		transaction?: TransactionClientContract,
 	): Promise<Translation> {
+		return (
+			await this.updateSourceTexts(
+				project,
+				[{ sourceItemId: sourceItem.id, text: newText, minorChange: options.minorChange }],
+				actor,
+				transaction,
+				options,
+			)
+		)[0];
+	}
+
+	async updateSourceTexts(
+		project: Project,
+		inputs: { sourceItemId: number; text: string; minorChange: boolean }[],
+		actor: User,
+		transaction?: TransactionClientContract,
+		attribution: ImportAttribution = {},
+	): Promise<Translation[]> {
+		if (inputs.length === 0) {
+			return [];
+		}
+
 		if (!transaction) {
-			return database.transaction(async (databaseTransaction) =>
-				this.updateSourceText(project, sourceItem, newText, actor, options, databaseTransaction),
-			);
+			return database.transaction(async (trx) => this.updateSourceTexts(project, inputs, actor, trx, attribution));
 		}
 
 		const lockedProject = await this.lockProject(project.id, transaction);
-		const lockedSourceItem = await SourceItem.query({ client: transaction })
-			.where('id', sourceItem.id)
-			.andWhere('projectId', lockedProject.id)
-			.andWhere('type', 'key')
-			.forUpdate()
-			.firstOrFail();
+		const results: Translation[] = [];
 
-		if (lockedSourceItem.lifecycleState !== 'active') {
-			throw new Error('Only active keys can be updated.');
+		for (let index = 0; index < inputs.length; index += 200) {
+			const batch = inputs.slice(index, index + 200);
+			const items = await SourceItem.query({ client: transaction })
+				.where('projectId', project.id)
+				.where('type', 'key')
+				.whereIn(
+					'id',
+					batch.map((input) => input.sourceItemId),
+				)
+				.orderBy('id')
+				.forUpdate()
+				.preload('keyMetadata')
+				.preload('translations', (query) => query.orderBy('id').forUpdate());
+			const byId = new Map(items.map((item) => [item.id, item]));
+			const versions: TranslationVersionInput[] = [];
+			const events: RecordDomainEventInput[] = [];
+
+			for (const input of batch) {
+				const item = byId.get(input.sourceItemId);
+
+				if (item?.lifecycleState !== 'active') {
+					throw new Error('Only active keys can be updated.');
+				}
+
+				let source = item.translations.find(
+					(translation) => translation.languageCode === lockedProject.defaultLanguage,
+				);
+				const previousText = source?.text ?? null;
+				const stateBefore = source?.state ?? null;
+				const stateAfter = input.text.length > 0 ? 'translated' : 'untranslated';
+				const nextVersion = source ? source.versionNumber + 1 : 1;
+
+				if (source) {
+					source.merge({
+						text: input.text,
+						state: stateAfter,
+						versionNumber: nextVersion,
+						reviewedBy: null,
+						reviewedAt: null,
+						approvedBy: null,
+						approvedAt: null,
+					});
+
+					await source.useTransaction(transaction).save();
+				} else {
+					source = await Translation.create(
+						{
+							sourceItemId: item.id,
+							languageCode: lockedProject.defaultLanguage,
+							text: input.text,
+							state: stateAfter,
+							versionNumber: nextVersion,
+							lastSourceVersionSeen: nextVersion,
+							updatedBy: actor.id,
+						},
+						{ client: transaction },
+					);
+				}
+
+				versions.push({
+					translationId: source.id,
+					versionNumber: nextVersion,
+					textBefore: previousText,
+					textAfter: input.text,
+					stateBefore,
+					stateAfter,
+					changedBy: actor.id,
+					changeSource: attribution.importEventId ? 'import' : 'manual_edit',
+					reason: input.minorChange ? 'Minor source text edit' : 'Source text updated',
+					importEventId: attribution.importEventId ?? null,
+				});
+				events.push({
+					projectId: project.id,
+					actorId: actor.id,
+					eventType: 'source_item.updated',
+					entityType: 'source_item',
+					entityId: item.id,
+					summary: `Source text updated${input.minorChange ? ' (minor change)' : ''}`,
+					metadata: { previousText, newText: input.text, minorChange: input.minorChange },
+				});
+				results.push(source);
+
+				if (!input.minorChange) {
+					const invalidations = await this.invalidateReviewedTranslations(
+						lockedProject,
+						item,
+						actor,
+						transaction,
+						attribution,
+					);
+					versions.push(...invalidations.versions);
+					events.push(...invalidations.events);
+				}
+			}
+
+			await TranslationVersion.recordMany(versions, transaction);
+			await this.domainEventService.recordMany(events, transaction);
 		}
 
-		let sourceTranslation = await Translation.query({ client: transaction })
-			.where('sourceItemId', lockedSourceItem.id)
-			.andWhere('languageCode', lockedProject.defaultLanguage)
-			.forUpdate()
-			.first();
-
-		const previousText = sourceTranslation?.text ?? null;
-		const stateBefore = sourceTranslation?.state ?? null;
-		const nextVersionNumber = sourceTranslation ? sourceTranslation.versionNumber + 1 : 1;
-
-		if (sourceTranslation) {
-			sourceTranslation.text = newText;
-			sourceTranslation.state = 'translated';
-			sourceTranslation.versionNumber = nextVersionNumber;
-			sourceTranslation.reviewedBy = null;
-			sourceTranslation.reviewedAt = null;
-			sourceTranslation.approvedBy = null;
-			sourceTranslation.approvedAt = null;
-
-			await sourceTranslation.useTransaction(transaction).save();
-		} else {
-			sourceTranslation = await Translation.create(
-				{
-					sourceItemId: lockedSourceItem.id,
-					languageCode: lockedProject.defaultLanguage,
-					text: newText,
-					state: 'translated',
-					versionNumber: nextVersionNumber,
-					lastSourceVersionSeen: nextVersionNumber,
-					updatedBy: actor.id,
-				},
-				{ client: transaction },
-			);
-		}
-
-		await TranslationVersion.create(
-			{
-				translationId: sourceTranslation.id,
-				versionNumber: nextVersionNumber,
-				textBefore: previousText,
-				textAfter: newText,
-				stateBefore,
-				stateAfter: 'translated',
-				changedBy: actor.id,
-				changeSource: 'manual_edit',
-				reason: options.minorChange ? 'Minor source text edit' : 'Source text updated',
-			},
-			{ client: transaction },
-		);
-
-		await this.domainEventService.record(
-			{
-				projectId: lockedProject.id,
-				actorId: actor.id,
-				eventType: 'source_item.updated',
-				entityType: 'source_item',
-				entityId: lockedSourceItem.id,
-				summary: `Source text updated${options.minorChange ? ' (minor change)' : ''}`,
-				metadata: { previousText, newText, minorChange: options.minorChange },
-			},
-			transaction,
-		);
-
-		if (!options.minorChange) {
-			await this.flagReviewedTranslations(lockedSourceItem, lockedProject.defaultLanguage, actor, transaction);
-		}
-
-		return sourceTranslation;
+		return results;
 	}
 
 	async updateMetadata(
@@ -351,14 +439,14 @@ export class SourceItemService {
 			);
 		}
 
+		await this.lockProject(sourceItem.projectId, transaction);
+
 		const keyMetadata = await KeyMetadata.query({ client: transaction })
 			.where('sourceItemId', sourceItem.id)
 			.forUpdate()
 			.firstOrFail();
 
 		if (data.namespace !== undefined && data.namespace !== keyMetadata.namespace) {
-			await this.lockProject(sourceItem.projectId, transaction);
-
 			const duplicate = await this.findKeyMetadata(
 				keyMetadata.projectId,
 				data.namespace,
@@ -501,58 +589,56 @@ export class SourceItemService {
 		return new Error(`Key "${keyName}" already exists in namespace "${namespace || '(none)'}" for this project.`);
 	}
 
-	private async flagReviewedTranslations(
-		sourceItem: SourceItem,
-		excludeLanguageCode: string,
+	private async invalidateReviewedTranslations(
+		project: Project,
+		item: SourceItem,
 		actor: User,
 		transaction: TransactionClientContract,
+		attribution: ImportAttribution,
 	) {
-		const affected = await Translation.query({ client: transaction })
-			.where('sourceItemId', sourceItem.id)
-			.andWhereNot('languageCode', excludeLanguageCode)
-			.whereIn('state', REVIEWED_TRANSLATION_STATES);
-		const keyMetadata = affected.length
-			? await KeyMetadata.query({ client: transaction }).where('sourceItemId', sourceItem.id).firstOrFail()
-			: null;
+		const versions: TranslationVersionInput[] = [];
+		const events: RecordDomainEventInput[] = [];
 
-		for (const translation of affected) {
-			const stateBefore = translation.state;
-			const nextVersionNumber = translation.versionNumber + 1;
+		for (const translation of item.translations) {
+			if (
+				translation.languageCode === project.defaultLanguage ||
+				!REVIEWED_TRANSLATION_STATES.includes(translation.state as TranslationState)
+			) {
+				continue;
+			}
+
+			const previousState = translation.state;
 
 			translation.state = 'outdated';
-			translation.versionNumber = nextVersionNumber;
+			translation.versionNumber += 1;
 			translation.updatedBy = actor.id;
 
 			await translation.useTransaction(transaction).save();
 
-			await TranslationVersion.create(
-				{
-					translationId: translation.id,
-					versionNumber: nextVersionNumber,
-					textBefore: translation.text,
-					textAfter: translation.text,
-					stateBefore,
-					stateAfter: 'outdated',
-					changedBy: actor.id,
-					changeSource: 'source_change',
-					reason: 'Source text changed',
-				},
-				{ client: transaction },
-			);
-
-			await this.domainEventService.record(
-				{
-					projectId: sourceItem.projectId,
-					actorId: actor.id,
-					eventType: 'translation.outdated',
-					entityType: 'translation',
-					entityId: translation.id,
-					summary: `Translation for "${keyMetadata?.keyName ?? 'key'}" became outdated in ${translation.languageCode}`,
-					metadata: { languageCode: translation.languageCode, previousState: stateBefore, newState: 'outdated' },
-				},
-				transaction,
-			);
+			versions.push({
+				translationId: translation.id,
+				versionNumber: translation.versionNumber,
+				textBefore: translation.text,
+				textAfter: translation.text,
+				stateBefore: previousState,
+				stateAfter: 'outdated',
+				changedBy: actor.id,
+				changeSource: 'source_change',
+				reason: 'Source text changed',
+				importEventId: attribution.importEventId ?? null,
+			});
+			events.push({
+				projectId: project.id,
+				actorId: actor.id,
+				eventType: 'translation.outdated',
+				entityType: 'translation',
+				entityId: translation.id,
+				summary: `Translation for "${item.keyMetadata.keyName}" became outdated in ${translation.languageCode}`,
+				metadata: { languageCode: translation.languageCode, previousState, newState: 'outdated' },
+			});
 		}
+
+		return { versions, events };
 	}
 
 	private async findKeyMetadata(

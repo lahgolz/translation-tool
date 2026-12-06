@@ -7,7 +7,7 @@ import ProjectTransformer from '#projects/transformers/project_transformer';
 import SourceItemQuery from '../queries/source_item_query.ts';
 import ExportService from '../services/export_service.ts';
 import ExportNamespaceTransformer from '../transformers/export_namespace_transformer.ts';
-import { exportTranslationsValidator } from '../validators/exports.ts';
+import { exportTranslationsValidator } from '../validators/export.ts';
 import { indexTranslationsValidator } from '../validators/translations.ts';
 
 @inject()
@@ -25,7 +25,7 @@ export default class ExportsController {
 		const namespaces = await this.sourceItemQuery.exportNamespaces(project);
 
 		return inertia.modal(
-			'projects/exports/create',
+			'projects/export',
 			{
 				project: ProjectTransformer.transform(project),
 				languages,

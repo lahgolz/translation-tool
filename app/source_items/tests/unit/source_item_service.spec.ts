@@ -268,7 +268,6 @@ test.group('SourceItemService', (group) => {
 			actor,
 		);
 
-		// No existing "fr" translation yet — swapping the default just leaves the item untranslated in it.
 		await projectService.setDefaultLanguage(project, 'fr');
 
 		const frTranslation = await Translation.query()

@@ -20,6 +20,10 @@ export class ProjectPolicy {
 	async canExport(user: User, project: Project) {
 		return this.permissionResolver.can(user, 'translation.export', project);
 	}
+
+	async canImport(user: User, project: Project) {
+		return this.permissionResolver.can(user, 'translation.import', project);
+	}
 }
 
 export default ProjectPolicy;

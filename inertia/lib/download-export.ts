@@ -1,4 +1,4 @@
-import type { exportTranslationsValidator } from '#source_items/validators/exports';
+import type { exportTranslationsValidator } from '#source_items/validators/export';
 import type { InferInput } from '@vinejs/vine/types';
 
 import { urlFor } from '~/client';
@@ -11,7 +11,7 @@ export async function downloadExport(slug: string, selection: ExportSelection) {
 		.map((cookie) => cookie.trim())
 		.find((cookie) => cookie.startsWith('XSRF-TOKEN='))
 		?.slice('XSRF-TOKEN='.length);
-	const response = await fetch(urlFor('projects.exports.store', { slug }), {
+	const response = await fetch(urlFor('projects.export.store', { slug }), {
 		method: 'POST',
 		credentials: 'same-origin',
 		headers: {

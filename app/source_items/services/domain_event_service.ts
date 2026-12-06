@@ -1,4 +1,5 @@
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database';
+import { DateTime } from 'luxon';
 
 import DomainEvent from '../models/domain_event.ts';
 
@@ -13,6 +14,25 @@ export interface RecordDomainEventInput {
 }
 
 export class DomainEventService {
+	async recordMany(inputs: RecordDomainEventInput[], transaction: TransactionClientContract) {
+		const createdAt = DateTime.now().toSQL({ includeOffset: false });
+
+		for (let index = 0; index < inputs.length; index += 200) {
+			await transaction.table('domain_events').multiInsert(
+				inputs.slice(index, index + 200).map((input) => ({
+					project_id: input.projectId ?? null,
+					actor_id: input.actorId ?? null,
+					event_type: input.eventType,
+					entity_type: input.entityType,
+					entity_id: input.entityId,
+					summary: input.summary,
+					metadata: JSON.stringify(input.metadata ?? {}),
+					created_at: createdAt,
+				})),
+			);
+		}
+	}
+
 	async record(input: RecordDomainEventInput, transaction: TransactionClientContract) {
 		return DomainEvent.create(
 			{

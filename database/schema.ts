@@ -408,6 +408,7 @@ export class TranslationVersionSchema extends BaseModel {
 		'changedBy',
 		'createdAt',
 		'id',
+		'importEventId',
 		'reason',
 		'stateAfter',
 		'stateBefore',
@@ -425,6 +426,8 @@ export class TranslationVersionSchema extends BaseModel {
 	declare createdAt: DateTime;
 	@column({ isPrimary: true })
 	declare id: number;
+	@column()
+	declare importEventId: number | null;
 	@column()
 	declare reason: string | null;
 	@column()

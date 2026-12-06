@@ -1,3 +1,4 @@
+import type { TranslationFilters } from '#source_items/validators/translations';
 import { Form } from '@adonisjs/inertia/react';
 import { HeadlessModal } from 'adonis-inertia-modal/react';
 
@@ -11,12 +12,13 @@ import type { InertiaProps } from '~/types';
 type PageProps = InertiaProps<{
 	project: Data.Projects.Project;
 	keyItem: Data.SourceItems.Key;
+	filters: TranslationFilters;
 	readOnly: boolean;
 	canRename: boolean;
 	canEditMetadata: boolean;
 }>;
 
-export default function KeysEdit({ project, keyItem, readOnly, canRename, canEditMetadata }: PageProps) {
+export default function KeysEdit({ project, keyItem, filters, readOnly, canRename, canEditMetadata }: PageProps) {
 	const canSave = !readOnly && (canRename || canEditMetadata);
 
 	return (
@@ -42,6 +44,7 @@ export default function KeysEdit({ project, keyItem, readOnly, canRename, canEdi
 								key={keyItem.updatedAt}
 								route="projects.keys.update"
 								routeParams={{ slug: project.slug, id: keyItem.id }}
+								qs={filters}
 								onSuccess={close}
 							>
 								{({ errors, processing }) => (

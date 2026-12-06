@@ -9,6 +9,7 @@ import SourceItemQuery from '../queries/source_item_query.ts';
 import SourceItemService from '../services/source_item_service.ts';
 import KeyTransformer from '../transformers/key_transformer.ts';
 import { archiveKeyValidator, createKeyValidator, updateKeyValidator } from '../validators/keys.ts';
+import { indexTranslationsValidator } from '../validators/translations.ts';
 
 @inject()
 export default class KeysController {
@@ -52,13 +53,14 @@ export default class KeysController {
 		const project = await this.projectQuery.findBySlug(params.slug);
 		const item = await this.sourceItemQuery.findKey(project, params.id);
 		const permissions = await this.keyPolicy.permissions(user, project);
-		const languages = request.qs().languages;
+		const filters = await request.validateUsing(indexTranslationsValidator);
 
 		return inertia.modal(
 			'projects/keys/edit',
 			{
 				project: ProjectTransformer.transform(project),
 				keyItem: KeyTransformer.transform(item),
+				filters,
 				readOnly: item.lifecycleState !== 'active',
 				canRename: permissions.canRename,
 				canEditMetadata: permissions.canEditMetadata,
@@ -66,7 +68,7 @@ export default class KeysController {
 			{
 				route: 'projects.translations.index',
 				params: { slug: project.slug },
-				...(languages ? { qs: { languages } } : {}),
+				qs: filters,
 			},
 		);
 	}

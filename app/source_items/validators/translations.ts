@@ -1,9 +1,12 @@
 import vine from '@vinejs/vine';
+import type { Infer } from '@vinejs/vine/types';
 
 export const indexTranslationsValidator = vine.create({
 	languages: vine.string().trim().optional(),
 	state: vine.enum(['active', 'archived', 'trashed'] as const).optional(),
 });
+
+export type TranslationFilters = Infer<typeof indexTranslationsValidator>;
 
 export const updateTranslationValidator = vine.create({
 	text: vine.string().maxLength(100_000).nullable(),

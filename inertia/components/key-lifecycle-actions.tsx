@@ -91,7 +91,7 @@ export function KeyLifecycleActions({
 						<AlertDialogHeader>
 							<AlertDialogTitle>Archive &quot;{keyItem.keyName}&quot;?</AlertDialogTitle>
 							<AlertDialogDescription>
-								Archived keys are hidden from the active editor and excluded from exports by default. You can restore it
+								Archived keys are hidden from the active editor and excluded from export by default. You can restore it
 								later.
 							</AlertDialogDescription>
 						</AlertDialogHeader>

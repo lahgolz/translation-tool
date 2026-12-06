@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { Ignitor, prettyPrintError } from '@adonisjs/core';
 import { configure, processCLIArgs, run } from '@japa/runner';
+import * as reporters from '@japa/runner/reporters';
 
 /*
 |--------------------------------------------------------------------------
@@ -34,6 +35,12 @@ async function importer(filePath: string) {
 	return import(filePath);
 }
 
+const activated = ['spec'];
+
+if (process.env.GITHUB_ACTIONS === 'true') {
+	activated.push('github');
+}
+
 try {
 	await new Ignitor(APP_ROOT, { importer })
 		.tap((app) => {
@@ -53,6 +60,10 @@ try {
 				...config,
 				setup: runnerHooks.setup,
 				teardown: [...runnerHooks.teardown, async () => app.terminate()],
+				reporters: {
+					activated,
+					list: [reporters.spec(), reporters.ndjson(), reporters.dot(), reporters.github()],
+				},
 			});
 		})
 		.run(async () => run());

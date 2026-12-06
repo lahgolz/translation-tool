@@ -98,7 +98,7 @@ test.group('Translations (browser)', (group) => {
 			route('projects.translations.index', { slug: project.slug }, { qs: { languages: 'en,fr' } }),
 		);
 
-		const targetCell = indexPage.getByRole('cell', { name: '—', exact: true });
+		const targetCell = indexPage.getByRole('cell', { name: '', exact: true });
 		const targetBox = await targetCell.boundingBox();
 		await targetCell.click({
 			position: {

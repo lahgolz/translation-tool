@@ -38,7 +38,7 @@ async function setupExport() {
 	return { project, actor, user };
 }
 
-test.group('Translation exports', (group) => {
+test.group('Translation export', (group) => {
 	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
 
 	group.setup(() => {
@@ -72,7 +72,7 @@ test.group('Translation exports', (group) => {
 			}
 
 			const response = await client
-				.post(`/projects/${project.slug}/exports`)
+				.post(`/projects/${project.slug}/export`)
 				.loginAs(user)
 				.withCsrfToken()
 				.header('Accept', 'application/json')
@@ -169,7 +169,7 @@ test.group('Translation exports', (group) => {
 		}
 
 		const response = await client
-			.post(`/projects/${project.slug}/exports`)
+			.post(`/projects/${project.slug}/export`)
 			.loginAs(user)
 			.withCsrfToken()
 			.json({ ...selection, languages: ['fr', 'en', 'fr'], namespaces: ['auth', null, '../billing/é', 'auth'] });
@@ -205,7 +205,7 @@ test.group('Translation exports', (group) => {
 		await createFRTranslation(key, { state: 'reviewed' });
 
 		const response = await client
-			.post(`/projects/${project.slug}/exports`)
+			.post(`/projects/${project.slug}/export`)
 			.loginAs(user)
 			.withCsrfToken()
 			.json({ ...selection, languages: ['en', 'fr'], namespaces: ['auth'] });
@@ -220,7 +220,7 @@ test.group('Translation exports', (group) => {
 		await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Source' }, actor);
 
 		const response = await client
-			.post(`/projects/${project.slug}/exports`)
+			.post(`/projects/${project.slug}/export`)
 			.loginAs(user)
 			.withCsrfToken()
 			.header('Accept', 'application/json')
@@ -240,7 +240,7 @@ test.group('Translation exports', (group) => {
 			await createFRTranslation(key, { text: state === 'untranslated' ? '' : 'Target', state });
 
 			const response = await client
-				.post(`/projects/${project.slug}/exports`)
+				.post(`/projects/${project.slug}/export`)
 				.loginAs(user)
 				.withCsrfToken()
 				.json({ ...selection, states: [state], languages: ['en'] });
@@ -249,7 +249,7 @@ test.group('Translation exports', (group) => {
 			response.assertBody({ title: 'Source' });
 
 			const target = await client
-				.post(`/projects/${project.slug}/exports`)
+				.post(`/projects/${project.slug}/export`)
 				.loginAs(user)
 				.withCsrfToken()
 				.json({ ...selection, states: [state] });
@@ -270,7 +270,7 @@ test.group('Translation exports', (group) => {
 			}
 
 			const response = await client
-				.post(`/projects/${project.slug}/exports`)
+				.post(`/projects/${project.slug}/export`)
 				.loginAs(user)
 				.withCsrfToken()
 				.header('Accept', 'application/json')
@@ -282,7 +282,7 @@ test.group('Translation exports', (group) => {
 			response.assertTextIncludes(keyName);
 			response.assertHeaderMissing('content-disposition');
 
-			const flat = await client.post(`/projects/${project.slug}/exports`).loginAs(user).withCsrfToken().json(selection);
+			const flat = await client.post(`/projects/${project.slug}/export`).loginAs(user).withCsrfToken().json(selection);
 
 			flat.assertStatus(200);
 		});
@@ -305,7 +305,7 @@ test.group('Translation exports', (group) => {
 
 		for (const format of ['structured-json', 'structured-yaml'] as const) {
 			const response = await client
-				.post(`/projects/${project.slug}/exports`)
+				.post(`/projects/${project.slug}/export`)
 				.loginAs(user)
 				.withCsrfToken()
 				.header('Accept', 'application/json')
@@ -334,7 +334,7 @@ test.group('Translation exports', (group) => {
 			await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Source' }, actor);
 
 			const response = await client
-				.post(`/projects/${project.slug}/exports`)
+				.post(`/projects/${project.slug}/export`)
 				.loginAs(user)
 				.withCsrfToken()
 				.header('Accept', 'application/json')
@@ -350,18 +350,18 @@ test.group('Translation exports', (group) => {
 
 		await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Source' }, actor);
 
-		const guest = await client.get(`/projects/${project.slug}/exports/create`).redirects(0);
+		const guest = await client.get(`/projects/${project.slug}/export`).redirects(0);
 
 		guest.assertHeader('location', '/login');
 
 		for (const grants of [[], ['project.view'], ['translation.export']]) {
 			const user = await createUserWithGrants(grants, project);
-			const page = await client.get(`/projects/${project.slug}/exports/create`).loginAs(user);
+			const page = await client.get(`/projects/${project.slug}/export`).loginAs(user);
 
 			page.assertStatus(403);
 
 			const download = await client
-				.post(`/projects/${project.slug}/exports`)
+				.post(`/projects/${project.slug}/export`)
 				.loginAs(user)
 				.withCsrfToken()
 				.json(selection);
@@ -372,7 +372,7 @@ test.group('Translation exports', (group) => {
 		const other = await ProjectFactory.create();
 		const user = await createUserWithGrants(['project.view', 'translation.export'], other);
 		const forbidden = await client
-			.post(`/projects/${project.slug}/exports`)
+			.post(`/projects/${project.slug}/export`)
 			.loginAs(user)
 			.withCsrfToken()
 			.json(selection);
@@ -381,7 +381,7 @@ test.group('Translation exports', (group) => {
 
 		const authorized = await createUserWithGrants(['project.view', 'translation.export'], project);
 		const csrf = await client
-			.post(`/projects/${project.slug}/exports`)
+			.post(`/projects/${project.slug}/export`)
 			.loginAs(authorized)
 			.redirects(0)
 			.header('Accept', 'application/json')
@@ -411,14 +411,14 @@ test.group('Translation exports', (group) => {
 		await archived.save();
 
 		const page = await client
-			.get(`/projects/${project.slug}/exports/create`)
+			.get(`/projects/${project.slug}/export`)
 			.qs({ languages: 'fr' })
 			.loginAs(user)
 			.withInertia();
 
 		page.assertStatus(200);
 		page.assertTextIncludes('billing%2Finvoices');
-		page.assertTextIncludes('projects/exports/create');
+		page.assertTextIncludes('projects/export');
 
 		const index = await client.get(`/projects/${project.slug}`).loginAs(user).withInertia();
 
@@ -441,7 +441,7 @@ test.group('Translation exports', (group) => {
 		await membership.related('languages').create({ languageCode: 'en' });
 
 		const response = await client
-			.post(`/projects/${project.slug}/exports`)
+			.post(`/projects/${project.slug}/export`)
 			.loginAs(user)
 			.withCsrfToken()
 			.json(selection);
@@ -451,7 +451,7 @@ test.group('Translation exports', (group) => {
 		await Acl.role().create({ slug: 'admin', title: 'Admin' });
 		await Acl.model(actor).assignRole('admin');
 
-		const admin = await client.post(`/projects/${project.slug}/exports`).loginAs(actor).withCsrfToken().json(selection);
+		const admin = await client.post(`/projects/${project.slug}/export`).loginAs(actor).withCsrfToken().json(selection);
 
 		admin.assertStatus(200);
 	});

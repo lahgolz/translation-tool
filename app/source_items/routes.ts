@@ -49,13 +49,24 @@ router
 	.group(() => {
 		router
 			.group(() => {
-				router.get('/create', [controllers.sourceItems.Exports, 'create']).as('create');
+				router.get('/', [controllers.sourceItems.Exports, 'create']).as('create');
 				router.post('/', [controllers.sourceItems.Exports, 'store']).as('store');
 			})
-			.prefix(':slug/exports')
-			.as('exports')
+			.prefix(':slug/export')
+			.as('export')
 			.use(middleware.acl({ permission: 'project.view', scope: 'project' }))
 			.use(middleware.acl({ permission: 'translation.export', scope: 'project' }));
+
+		router
+			.group(() => {
+				router.get('/', [controllers.sourceItems.Imports, 'create']).as('create');
+				router.post('/preview', [controllers.sourceItems.Imports, 'preview']).as('preview');
+				router.post('/', [controllers.sourceItems.Imports, 'store']).as('store');
+			})
+			.prefix(':slug/import')
+			.as('import')
+			.use(middleware.acl({ permission: 'project.view', scope: 'project' }))
+			.use(middleware.acl({ permission: 'translation.import', scope: 'project' }));
 
 		router
 			.group(() => {

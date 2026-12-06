@@ -1,6 +1,5 @@
 import { inject } from '@adonisjs/core';
 import type { HttpContext } from '@adonisjs/core/http';
-import { urlFor } from '@adonisjs/core/services/url_builder';
 
 import ProjectQuery from '#projects/queries/project_query';
 import ProjectTransformer from '#projects/transformers/project_transformer';
@@ -63,7 +62,7 @@ export default class TranslationsController {
 		const project = await this.projectQuery.findBySlug(params.slug);
 		const item = await this.sourceItemQuery.findKey(project, params.id);
 		const sourceMode = params.language === project.defaultLanguage;
-		const languages = request.qs().languages;
+		const filters = await request.validateUsing(indexTranslationsValidator);
 		const translation = sourceMode
 			? (item.translations.at(0) ?? null)
 			: await this.sourceItemQuery.findTranslation(item.id, params.language);
@@ -80,7 +79,7 @@ export default class TranslationsController {
 				keyItem: KeyTransformer.transform(item),
 				translation: TranslationTransformer.transform(translation),
 				languageCode: params.language,
-				languages,
+				filters,
 				readOnly: item.lifecycleState !== 'active',
 				sourceMode,
 				canEdit,
@@ -90,7 +89,7 @@ export default class TranslationsController {
 			{
 				route: 'projects.translations.index',
 				params: { slug: project.slug },
-				...(languages ? { qs: { languages } } : {}),
+				qs: filters,
 			},
 		);
 	}
@@ -100,12 +99,6 @@ export default class TranslationsController {
 		const project = await this.projectQuery.findBySlug(params.slug);
 		const item = await this.sourceItemQuery.findKey(project, params.id);
 		const sourceMode = params.language === project.defaultLanguage;
-		const languages = request.qs().languages;
-		const indexUrl = urlFor(
-			'projects.translations.index',
-			{ slug: project.slug },
-			{ qs: languages ? { languages } : {} },
-		);
 		const canEdit = sourceMode
 			? await this.keyPolicy.canEditSource(user, project)
 			: await this.keyPolicy.canEditTranslation(user, project, params.language);
@@ -150,6 +143,6 @@ export default class TranslationsController {
 
 		session.flash('success', sourceMode ? 'Source text updated' : 'Translation updated');
 
-		return response.redirect().toPath(indexUrl);
+		return response.redirect().toRoute('projects.translations.index', { slug: project.slug });
 	}
 }

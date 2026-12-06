@@ -7,7 +7,7 @@ import type Project from '#projects/models/project';
 
 import SourceItemQuery from '../queries/source_item_query.ts';
 import { dictionaryFor, invalid, namespaceFolder } from '../utils.ts';
-import type { exportTranslationsValidator } from '../validators/exports.ts';
+import type { exportTranslationsValidator } from '../validators/export.ts';
 
 export type ExportSelection = Infer<typeof exportTranslationsValidator>;
 

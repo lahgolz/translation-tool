@@ -27,7 +27,7 @@ async function setupExport() {
 	return { project, actor, user };
 }
 
-test.group('Translation exports (browser)', (group) => {
+test.group('Translation export (browser)', (group) => {
 	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
 
 	test('opens with defaults through Inertia and downloads namespace files in all four formats', async ({
@@ -197,7 +197,7 @@ test.group('Translation exports (browser)', (group) => {
 		await namespaces.click();
 		await page.getByRole('checkbox', { name: 'Select all namespaces', exact: true }).check();
 		await namespaces.press('Escape');
-		await page.route(`**/projects/${project.slug}/exports`, async (request) => request.abort(), { times: 1 });
+		await page.route(`**/projects/${project.slug}/export`, async (request) => request.abort(), { times: 1 });
 		await page.getByRole('button', { name: 'Download export', exact: true }).click();
 
 		await page.assertVisible(page.getByRole('alert'));

@@ -10,7 +10,7 @@ const FAILURE_MESSAGES: Record<InvitationFailure, string> = {
 	expired: 'This invitation link has expired.',
 	accepted: 'This invitation has already been used.',
 	wrong_account: 'This invitation was sent to a different email address.',
-	already_member: 'You already have access — this invitation is no longer needed.',
+	already_member: 'You already have access, this invitation is no longer needed.',
 };
 
 @inject()

@@ -1,3 +1,4 @@
+import type { TranslationFilters } from '#source_items/validators/translations';
 import { Form } from '@adonisjs/inertia/react';
 import { HeadlessModal } from 'adonis-inertia-modal/react';
 import { cn } from 'cn';
@@ -28,7 +29,7 @@ type PageProps = InertiaProps<{
 	keyItem: Data.SourceItems.Key;
 	translation: Data.SourceItems.Translation | null;
 	languageCode: string;
-	languages?: string;
+	filters: TranslationFilters;
 	readOnly: boolean;
 	sourceMode: boolean;
 	canEdit: boolean;
@@ -41,7 +42,7 @@ export default function TranslationEdit({
 	keyItem,
 	translation,
 	languageCode,
-	languages,
+	filters,
 	readOnly,
 	sourceMode,
 	canEdit,
@@ -109,7 +110,7 @@ export default function TranslationEdit({
 										key={`${translation?.id ?? 'new'}-${translation?.versionNumber ?? 0}`}
 										route="projects.keys.translations.update"
 										routeParams={{ slug: project.slug, id: keyItem.id, language: languageCode }}
-										qs={languages ? { languages } : undefined}
+										qs={filters}
 										onSuccess={() => close()}
 									>
 										{({ errors, processing }: { errors: FormErrors; processing: boolean }) => (
@@ -171,7 +172,7 @@ export default function TranslationEdit({
 											project={project}
 											keyItem={keyItem}
 											languageCode={languageCode}
-											languages={languages}
+											filters={filters}
 											onSuccess={close}
 											translationState={translationState}
 											canReview={canReview}

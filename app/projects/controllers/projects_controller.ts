@@ -54,6 +54,7 @@ export default class ProjectsController {
 			breadcrumbs: breadcrumbs.get(),
 			canManageProject: await this.projectPolicy.canManage(user, project),
 			canExport: await this.projectPolicy.canExport(user, project),
+			canImport: await this.projectPolicy.canImport(user, project),
 		});
 	}
 

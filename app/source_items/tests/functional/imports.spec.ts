@@ -1,0 +1,798 @@
+import DomainEvent from '#source_items/models/domain_event';
+import KeyMetadata from '#source_items/models/key_metadata';
+import SourceItem from '#source_items/models/source_item';
+import Translation from '#source_items/models/translation';
+import TranslationVersion from '#source_items/models/translation_version';
+import DomainEventService from '#source_items/services/domain_event_service';
+import ExportService from '#source_items/services/export_service';
+import ImportService, {
+	importEntryId,
+	type ImportRequest,
+	ImportStaleError,
+	ImportTokenError,
+} from '#source_items/services/import_service';
+import SourceItemService from '#source_items/services/source_item_service';
+import TranslationService from '#source_items/services/translation_service';
+import type { ImportPreview } from '#source_items/types';
+import app from '@adonisjs/core/services/app';
+import testUtils from '@adonisjs/core/services/test_utils';
+import database from '@adonisjs/lucid/services/db';
+import type { ApiRequest } from '@japa/api-client';
+import { test } from '@japa/runner';
+import { unzipSync } from 'fflate';
+
+import { ProjectFactory } from '#database/factories/project_factory';
+import { UserFactory } from '#database/factories/user_factory';
+import Membership from '#memberships/models/membership';
+import PermissionResolver from '#memberships/services/permission_resolver';
+import type Project from '#projects/models/project';
+import { createUserWithGrants } from '#test-helpers/grants';
+import type User from '#users/models/user';
+
+const sourceItemService = await app.container.make(SourceItemService);
+const translationService = await app.container.make(TranslationService);
+const importService = await app.container.make(ImportService);
+const exportService = await app.container.make(ExportService);
+
+type Files = Record<string, string | Record<string, unknown> | Uint8Array>;
+
+function uploads(files: Files) {
+	return Object.entries(files).map(([name, content]) => ({
+		name,
+		bytes:
+			content instanceof Uint8Array
+				? content
+				: Buffer.from(typeof content === 'string' ? content : JSON.stringify(content)),
+	}));
+}
+
+function confirmed(preview: ImportPreview) {
+	return preview.files.map((file) => ({ file: file.path, language: file.language, namespace: file.namespace }));
+}
+
+async function previewFor(
+	project: Project,
+	user: User,
+	files: Files,
+	options: Partial<Omit<ImportRequest, 'uploads'>> = {},
+) {
+	const base = { uploads: uploads(files), mode: options.mode ?? 'upsert' } as const;
+	const detected = await importService.preview(project, user, base);
+	const request: ImportRequest = {
+		...base,
+		mappings: options.mappings ?? confirmed(detected),
+		decisions: options.decisions,
+	};
+
+	return { request, preview: await importService.preview(project, user, request) };
+}
+
+async function importFiles(
+	project: Project,
+	user: User,
+	files: Files,
+	options: Partial<Omit<ImportRequest, 'uploads'>> = {},
+) {
+	const { request, preview } = await previewFor(project, user, files, options);
+
+	if (!preview.token) {
+		throw new Error(`Preview cannot be applied: ${JSON.stringify(preview.errors)} ${preview.counts.conflicts}`);
+	}
+
+	return importService.apply(project, user, request, preview.token);
+}
+
+async function setupImport() {
+	const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+
+	await project
+		.related('languages')
+		.createMany([{ languageCode: 'en' }, { languageCode: 'fr' }, { languageCode: 'de' }]);
+	await project.load('languages');
+
+	const actor = await UserFactory.create();
+	const user = await createUserWithGrants(['project.view', 'translation.import'], project);
+
+	return { project, actor, user };
+}
+
+async function translationOf(project: Project, keyName: string, languageCode: string, namespace = '') {
+	const metadata = await KeyMetadata.query()
+		.where('projectId', project.id)
+		.where('namespace', namespace)
+		.where('keyName', keyName)
+		.firstOrFail();
+
+	return Translation.query().where('sourceItemId', metadata.sourceItemId).where('languageCode', languageCode).first();
+}
+
+async function versionsOf(translation: Translation | null) {
+	return TranslationVersion.query()
+		.where('translationId', translation?.id ?? 0)
+		.orderBy('versionNumber');
+}
+
+async function contentCounts() {
+	const [items, translations, versions, events] = await Promise.all([
+		SourceItem.query().count('* as total'),
+		Translation.query().count('* as total'),
+		TranslationVersion.query().count('* as total'),
+		DomainEvent.query().count('* as total'),
+	]);
+
+	return [items, translations, versions, events].map((rows) => Number(rows[0].$extras.total));
+}
+
+async function rejection(promise: Promise<unknown>) {
+	return promise.then(
+		() => null,
+		(error: unknown) => error,
+	);
+}
+
+function compareRows(left: readonly string[], right: readonly string[]) {
+	const a = JSON.stringify(left);
+	const b = JSON.stringify(right);
+
+	return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function multipart(request: ApiRequest, files: Files, settings: unknown, token?: string) {
+	for (const { name, bytes } of uploads(files)) {
+		request.file('files[]', Buffer.from(bytes), { filename: name });
+	}
+
+	request.field('settings', JSON.stringify(settings));
+
+	if (token) {
+		request.field('token', token);
+	}
+
+	return request;
+}
+
+test.group('Translation import', (group) => {
+	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
+
+	test('upsert creates keys from source and target files with one attributed import event', async ({ assert }) => {
+		const { project, user } = await setupImport();
+		const summary = await importFiles(project, user, {
+			'fr.json': { auth: { title: 'Se connecter' }, 'only.target': 'Cible' },
+			'en.json': { auth: { title: 'Sign in' }, 'auth.cta': '  Go\n' },
+		});
+
+		assert.deepInclude(summary.counts, { keysCreated: 3, valuesCreated: 4, valuesUpdated: 0, conflicts: 0 });
+
+		const source = await translationOf(project, 'auth.title', 'en');
+		const sourceVersions = await versionsOf(source);
+
+		assert.equal(source?.text, 'Sign in');
+		assert.equal(source?.state, 'translated');
+		assert.lengthOf(sourceVersions, 1);
+		assert.equal(sourceVersions[0].changeSource, 'import');
+		assert.equal(sourceVersions[0].importEventId, summary.importEventId);
+		assert.equal((await translationOf(project, 'auth.cta', 'en'))?.text, '  Go\n');
+
+		const targetOnlySource = await translationOf(project, 'only.target', 'en');
+
+		assert.equal(targetOnlySource?.text, '');
+		assert.equal(targetOnlySource?.state, 'untranslated');
+		assert.equal((await translationOf(project, 'only.target', 'fr'))?.state, 'translated');
+
+		const event = await DomainEvent.findOrFail(summary.importEventId);
+
+		assert.equal(event.eventType, 'import.completed');
+		assert.equal(event.projectId, project.id);
+		assert.deepEqual(event.metadata.files, ['fr.json', 'en.json']);
+		assert.equal(event.metadata.mode, 'upsert');
+		assert.deepEqual(event.metadata.counts, summary.counts);
+
+		const linked = await TranslationVersion.query().where('importEventId', summary.importEventId);
+
+		assert.lengthOf(linked, 5);
+		assert.lengthOf(
+			await DomainEvent.query().where('eventType', 'source_item.created').where('projectId', project.id),
+			3,
+		);
+	});
+
+	test('modes evaluate key existence before processing any file', async ({ assert }) => {
+		const { project, actor, user } = await setupImport();
+
+		await sourceItemService.createKey(project, { keyName: 'existing', sourceText: 'Existing' }, actor);
+
+		const files = {
+			'en.json': { existing: 'Changed', fresh: 'Fresh' },
+			'fr.json': { existing: 'Existant', fresh: 'Frais' },
+		};
+		const createOnly = await previewFor(project, user, files, { mode: 'create_only' });
+		const outcomes = Object.fromEntries(createOnly.preview.rows.map((row) => [row.id, row.outcome]));
+
+		assert.equal(outcomes[importEntryId('', 'existing', 'en')], 'skip');
+		assert.equal(outcomes[importEntryId('', 'existing', 'fr')], 'skip');
+		assert.equal(outcomes[importEntryId('', 'fresh', 'en')], 'create');
+		assert.equal(outcomes[importEntryId('', 'fresh', 'fr')], 'create');
+
+		const updateExisting = await previewFor(project, user, files, { mode: 'update_existing' });
+		const updates = Object.fromEntries(updateExisting.preview.rows.map((row) => [row.id, row]));
+
+		assert.equal(updates[importEntryId('', 'fresh', 'fr')].outcome, 'skip');
+		assert.equal(updates[importEntryId('', 'existing', 'fr')].outcome, 'create');
+		assert.equal(updates[importEntryId('', 'existing', 'en')].conflict, 'source_changed');
+
+		await importFiles(project, user, files, { mode: 'create_only' });
+
+		assert.equal((await translationOf(project, 'existing', 'en'))?.text, 'Existing');
+		assert.equal((await translationOf(project, 'fresh', 'fr'))?.text, 'Frais');
+		assert.lengthOf(await versionsOf(await translationOf(project, 'fresh', 'en')), 1);
+	});
+
+	test('identical text is unchanged and preserves review; changes become translated or untranslated', async ({
+		assert,
+	}) => {
+		const { project, actor, user } = await setupImport();
+		const key = await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Title' }, actor);
+		const other = await sourceItemService.createKey(project, { keyName: 'other', sourceText: 'Other' }, actor);
+
+		await translationService.update(project, key, 'fr', 'Titre', actor);
+		await translationService.review(project, key, 'fr', actor);
+		await translationService.approve(project, key, 'fr', actor);
+		await translationService.update(project, other, 'fr', 'Autre', actor);
+		await translationService.update(project, other, 'de', 'Andere', actor);
+
+		const before = await versionsOf(await translationOf(project, 'title', 'fr'));
+		const summary = await importFiles(project, user, {
+			'en.json': { title: 'Title', other: 'Other' },
+			'fr.json': { title: 'Titre', other: 'Autre modifié' },
+			'de.json': { other: '' },
+		});
+
+		assert.deepInclude(summary.counts, { unchanged: 3, valuesUpdated: 2, conflicts: 0, invalidations: 0 });
+
+		const approved = await translationOf(project, 'title', 'fr');
+
+		assert.equal(approved?.state, 'approved');
+		assert.lengthOf(await versionsOf(approved), before.length);
+		assert.equal((await translationOf(project, 'other', 'fr'))?.state, 'translated');
+
+		const emptied = await translationOf(project, 'other', 'de');
+
+		assert.equal(emptied?.text, '');
+		assert.equal(emptied?.state, 'untranslated');
+		assert.equal((await versionsOf(emptied)).at(-1)?.changeSource, 'import');
+	});
+
+	test('changed source and reviewed targets need per-entry decisions with no overwrite preselected', async ({
+		assert,
+	}) => {
+		const { project, actor, user } = await setupImport();
+		const key = await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Title' }, actor);
+
+		for (const language of ['fr', 'de']) {
+			await translationService.update(project, key, language, `Title ${language}`, actor);
+			await translationService.review(project, key, language, actor);
+		}
+
+		const files = { 'en.json': { title: 'New title' }, 'fr.json': { title: 'Nouveau titre' } };
+		const unresolved = await previewFor(project, user, files);
+		const sourceId = importEntryId('', 'title', 'en');
+		const frenchId = importEntryId('', 'title', 'fr');
+
+		assert.isNull(unresolved.preview.token);
+		assert.equal(unresolved.preview.counts.conflicts, 2);
+		assert.isTrue(unresolved.preview.rows.every((row) => row.decision === null && row.outcome === 'conflict'));
+		assert.deepEqual(unresolved.preview.rows.find((row) => row.id === sourceId)?.invalidates, [
+			{ language: 'de', state: 'reviewed' },
+			{ language: 'fr', state: 'reviewed' },
+		]);
+		assert.equal(unresolved.preview.counts.invalidations, 0);
+		assert.lengthOf(unresolved.preview.warnings, 1);
+
+		const blocked = await rejection(
+			importService.apply(project, user, unresolved.request, unresolved.preview.token ?? ''),
+		);
+
+		assert.instanceOf(blocked, ImportTokenError, 'undecided conflicts cannot issue an apply token');
+
+		const skipped = await rejection(
+			importFiles(project, user, files, {
+				decisions: [
+					{ entry: sourceId, decision: 'skip' },
+					{ entry: frenchId, decision: 'skip' },
+				],
+			}),
+		);
+
+		assert.instanceOf(skipped, Error, 'nothing to apply when every conflict is skipped');
+
+		const skippedAll = await previewFor(project, user, files, {
+			decisions: [
+				{ entry: sourceId, decision: 'skip' },
+				{ entry: frenchId, decision: 'skip' },
+			],
+		});
+
+		assert.isNull(skippedAll.preview.token);
+		assert.include(skippedAll.preview.warnings.join(' '), 'Nothing to import');
+
+		const resolved = await previewFor(project, user, files, {
+			decisions: [
+				{ entry: sourceId, decision: 'overwrite' },
+				{ entry: frenchId, decision: 'skip' },
+			],
+		});
+
+		assert.isString(resolved.preview.token);
+
+		const changedDecisions = {
+			...resolved.request,
+			decisions: [{ entry: frenchId, decision: 'overwrite' as const }],
+		};
+
+		assert.instanceOf(
+			await rejection(importService.apply(project, user, changedDecisions, resolved.preview.token ?? '')),
+			ImportTokenError,
+			'changing decisions requires a fresh preview',
+		);
+
+		const summary = await importService.apply(
+			project,
+			user,
+			{ ...resolved.request, decisions: resolved.request.decisions?.toReversed() },
+			resolved.preview.token ?? '',
+		);
+
+		assert.deepInclude(summary.counts, { valuesUpdated: 1, skipped: 1, invalidations: 2 });
+		assert.equal((await translationOf(project, 'title', 'en'))?.text, 'New title');
+
+		for (const language of ['fr', 'de']) {
+			const translation = await translationOf(project, 'title', language);
+			const last = (await versionsOf(translation)).at(-1);
+
+			assert.equal(translation?.state, 'outdated');
+			assert.equal(translation?.text, `Title ${language}`);
+			assert.equal(last?.changeSource, 'source_change');
+			assert.equal(last?.importEventId, summary.importEventId);
+		}
+	});
+
+	test('reviewed target overwrite replaces review and unreviewed changes are proposed updates', async ({ assert }) => {
+		const { project, actor, user } = await setupImport();
+		const key = await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Title' }, actor);
+
+		await translationService.update(project, key, 'fr', 'Titre', actor);
+		await translationService.review(project, key, 'fr', actor);
+		await translationService.update(project, key, 'de', 'Titel', actor);
+
+		const files = { 'fr.json': { title: 'Titre revu' }, 'de.json': { title: 'Titel neu' } };
+		const { preview } = await previewFor(project, user, files);
+
+		assert.equal(preview.rows.find((row) => row.language === 'de')?.outcome, 'update');
+		assert.equal(preview.rows.find((row) => row.language === 'fr')?.conflict, 'reviewed_changed');
+
+		await importFiles(project, user, files, {
+			decisions: [{ entry: importEntryId('', 'title', 'fr'), decision: 'overwrite' }],
+		});
+
+		const french = await translationOf(project, 'title', 'fr');
+
+		assert.equal(french?.text, 'Titre revu');
+		assert.equal(french?.state, 'translated');
+		assert.isNull(french?.reviewedBy);
+	});
+
+	test('inactive collisions can only be skipped', async ({ assert }) => {
+		const { project, actor, user } = await setupImport();
+		const archived = await sourceItemService.createKey(project, { keyName: 'old', sourceText: 'Old' }, actor);
+
+		await sourceItemService.archiveKey(archived, 'Unused', actor);
+
+		const files = { 'fr.json': { old: 'Ancien', fresh: 'Frais' } };
+		const entry = importEntryId('', 'old', 'fr');
+		const blocked = await previewFor(project, user, files, { decisions: [{ entry, decision: 'overwrite' }] });
+
+		assert.isNull(blocked.preview.token);
+		assert.equal(blocked.preview.rows.find((row) => row.id === entry)?.conflict, 'inactive');
+		assert.include(blocked.preview.errors[0].message, "can't be overwritten");
+
+		await importFiles(project, user, files, { decisions: [{ entry, decision: 'skip' }] });
+
+		assert.isNull(await translationOf(project, 'old', 'fr'));
+		assert.equal((await SourceItem.findOrFail(archived.id)).lifecycleState, 'archived');
+	});
+
+	test('invalid data and mapping errors block apply', async ({ assert }) => {
+		const { project, user } = await setupImport();
+		const broken = await previewFor(project, user, { 'fr.json': { a: 'x' }, 'de.json': '{"a": 1}' });
+
+		assert.isNull(broken.preview.token);
+		assert.deepEqual(broken.preview.errors, [{ file: 'de.json', message: '"a" must be a string.' }]);
+
+		const unknown = await previewFor(project, user, { 'pt.json': { a: 'x' } });
+
+		assert.isNull(unknown.preview.files[0].language);
+		assert.isNull(unknown.preview.token);
+		assert.include(unknown.preview.errors[0].message, 'enabled in this project');
+
+		const duplicate = await previewFor(
+			project,
+			user,
+			{ 'fr.json': { a: 'x' }, 'fr.yaml': 'b: y\n' },
+			{
+				mappings: [
+					{ file: 'fr.json', language: 'fr', namespace: '' },
+					{ file: 'fr.yaml', language: 'fr', namespace: ' ' },
+				],
+			},
+		);
+
+		assert.include(duplicate.preview.errors[0].message, 'same language and namespace');
+
+		const remapped = await previewFor(
+			project,
+			user,
+			{ 'pt.json': { a: 'x' } },
+			{ mappings: [{ file: 'pt.json', language: 'de', namespace: 'billing' }] },
+		);
+
+		assert.isString(remapped.preview.token);
+		assert.equal(remapped.preview.rows[0].namespace, 'billing');
+	});
+
+	test('preview is read-only and a failing write rolls back content, versions, and events', async ({ assert }) => {
+		const { project, actor, user } = await setupImport();
+
+		await sourceItemService.createKey(project, { keyName: 'existing', sourceText: 'Existing' }, actor);
+
+		const counts = await contentCounts();
+		const files = { 'en.json': { a: 'A', b: 'B' }, 'fr.json': { a: 'Aa', existing: 'Existant' } };
+		const { request, preview } = await previewFor(project, user, files);
+
+		assert.deepEqual(await contentCounts(), counts);
+
+		class FailingTranslationService extends TranslationService {
+			override async updateMany(...args: Parameters<TranslationService['updateMany']>): Promise<Translation[]> {
+				await super.updateMany(...args);
+
+				throw new Error('Disk full');
+			}
+		}
+
+		const failing = new ImportService(
+			await app.container.make(PermissionResolver),
+			new DomainEventService(),
+			sourceItemService,
+			new FailingTranslationService(new DomainEventService()),
+		);
+
+		await assert.rejects(async () => failing.apply(project, user, request, preview.token ?? ''), 'Disk full');
+		assert.deepEqual(await contentCounts(), counts);
+	});
+
+	test('batches database work for large creates, target updates, and source invalidations', async ({
+		assert,
+		cleanup,
+	}) => {
+		const { project, user, actor } = await setupImport();
+		const entries = Object.fromEntries(Array.from({ length: 1_000 }, (_, index) => [`key${index}`, `Value ${index}`]));
+		const connection = database.connection().getWriteClient();
+		let queries = 0;
+
+		const onQuery = () => {
+			queries += 1;
+		};
+
+		connection.on('query', onQuery);
+
+		cleanup(() => {
+			connection.removeListener('query', onQuery);
+		});
+
+		const measuredImport = async (files: Files, options: Partial<Omit<ImportRequest, 'uploads'>> = {}) => {
+			const { request, preview } = await previewFor(project, user, files, options);
+
+			assert.isString(preview.token);
+			queries = 0;
+
+			const summary = await importService.apply(project, user, request, preview.token ?? '');
+
+			assert.isBelow(queries, 1_500, 'a 1,000-entry import must not reload shared state or insert history per entry');
+
+			return summary;
+		};
+
+		await measuredImport({ 'fr.json': entries });
+
+		const changed = Object.fromEntries(Object.entries(entries).map(([key, value]) => [key, `${value} changed`]));
+
+		await measuredImport({ 'fr.json': changed });
+
+		const key = await KeyMetadata.query().where('projectId', project.id).where('keyName', 'key0').firstOrFail();
+		const sourceItem = await SourceItem.findOrFail(key.sourceItemId);
+
+		await translationService.review(project, sourceItem, 'fr', actor);
+
+		const summary = await measuredImport(
+			{ 'en.json': entries },
+			{
+				decisions: Object.keys(entries).map((keyName) => ({
+					entry: importEntryId('', keyName, 'en'),
+					decision: 'overwrite',
+				})),
+			},
+		);
+
+		assert.equal(summary.counts.invalidations, 1);
+		assert.equal((await translationOf(project, 'key0', 'fr'))?.state, 'outdated');
+		assert.equal((await translationOf(project, 'key999', 'fr'))?.text, 'Value 999 changed');
+		assert.lengthOf(await TranslationVersion.query().where('importEventId', summary.importEventId), 1_001);
+	});
+
+	test('stale, tampered, expired, and repeated previews never write twice', async ({ assert }) => {
+		const { project, actor, user } = await setupImport();
+		const key = await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Title' }, actor);
+		const files = { 'fr.json': { title: 'Titre' } };
+		const first = await previewFor(project, user, files);
+
+		await translationService.update(project, key, 'fr', 'Autre', actor);
+
+		const stale = await rejection(importService.apply(project, user, first.request, first.preview.token ?? ''));
+
+		assert.instanceOf(stale, ImportStaleError);
+		assert.equal((stale as ImportStaleError).preview.rows[0].before, 'Autre');
+
+		const fresh = await previewFor(project, user, files);
+		const tampered = `${fresh.preview.token?.slice(0, -2)}xx`;
+
+		assert.instanceOf(await rejection(importService.apply(project, user, fresh.request, tampered)), ImportTokenError);
+
+		const otherSettings = { ...fresh.request, mode: 'create_only' as const };
+
+		assert.instanceOf(
+			await rejection(importService.apply(project, user, otherSettings, fresh.preview.token ?? '')),
+			ImportTokenError,
+		);
+
+		const otherUser = await createUserWithGrants(['project.view', 'translation.import'], project);
+
+		assert.instanceOf(
+			await rejection(importService.apply(project, otherUser, fresh.request, fresh.preview.token ?? '')),
+			ImportTokenError,
+		);
+
+		const realNow = Date.now;
+
+		Date.now = () => realNow() - 16 * 60 * 1000;
+
+		const expired = await previewFor(project, user, files).finally(() => {
+			Date.now = realNow;
+		});
+
+		assert.isString(expired.preview.token);
+		assert.instanceOf(
+			await rejection(importService.apply(project, user, expired.request, expired.preview.token ?? '')),
+			ImportTokenError,
+		);
+
+		await importService.apply(project, user, fresh.request, fresh.preview.token ?? '');
+
+		const versions = await versionsOf(await translationOf(project, 'title', 'fr'));
+		const repeated = await rejection(importService.apply(project, user, fresh.request, fresh.preview.token ?? ''));
+
+		assert.instanceOf(repeated, ImportStaleError);
+		assert.lengthOf(await versionsOf(await translationOf(project, 'title', 'fr')), versions.length);
+		assert.lengthOf(await DomainEvent.query().where('eventType', 'import.completed'), 1);
+	});
+
+	for (const format of ['flat-json', 'structured-json', 'flat-yaml', 'structured-yaml'] as const) {
+		test(`round-trips ${format} exports into another project`, async ({ assert }) => {
+			const { project, actor } = await setupImport();
+			const target = await setupImport();
+			const fixtures = [
+				['', 'auth.title', 'Sign in', 'Se connecter', 'Anmelden'],
+				['', 'auth.title.long', 'Sign in now', '  Connexion\nmaintenant ', ''],
+				['', '__proto__', 'Proto', 'Prototype', 'Prototyp'],
+				['billing/invoices', 'total', 'Total', 'Total TTC', 'Summe'],
+				['é space', 'null', 'null', 'true', '123'],
+			] as const;
+
+			for (const [namespace, keyName, en, fr, de] of fixtures) {
+				const key = await sourceItemService.createKey(project, { keyName, namespace, sourceText: en }, actor);
+
+				await translationService.update(project, key, 'fr', fr, actor);
+				await translationService.update(project, key, 'de', de, actor);
+			}
+
+			const selection = {
+				languages: ['en', 'fr', 'de'],
+				states: ['untranslated', 'translated'] as ('untranslated' | 'translated')[],
+				namespaces: [null, 'billing/invoices', 'é space'],
+				format,
+			};
+			const exported = await exportService.download(project, selection);
+
+			await importFiles(target.project, target.user, { [exported.filename]: exported.body });
+
+			const reexported = await exportService.download(target.project, selection);
+			const original = unzipSync(exported.body);
+			const copy = unzipSync(reexported.body);
+
+			assert.deepEqual(Object.keys(copy).toSorted(), Object.keys(original).toSorted());
+
+			for (const path of Object.keys(original)) {
+				assert.equal(Buffer.from(copy[path]).toString(), Buffer.from(original[path]).toString(), path);
+			}
+
+			const names = await KeyMetadata.query().where('projectId', target.project.id).orderBy('keyName');
+
+			assert.deepEqual(
+				names.map((item) => [item.namespace, item.keyName]).toSorted(compareRows),
+				fixtures.map(([namespace, keyName]) => [namespace, keyName]).toSorted(compareRows),
+			);
+		});
+	}
+});
+
+test.group('Translation import (HTTP)', (group) => {
+	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
+
+	test('previews and applies multipart uploads, then lists all project keys', async ({ client, assert }) => {
+		const { project, actor, user } = await setupImport();
+		await sourceItemService.createKey(project, { keyName: 'untouched', sourceText: 'Same' }, actor);
+		const files = { 'fr.json': { auth: { title: 'Se connecter' } } };
+		const url = `/projects/${project.slug}/import`;
+
+		const detected = await multipart(
+			client.post(`${url}/preview`).loginAs(user).withCsrfToken().header('Accept', 'application/json'),
+			files,
+			{ mode: 'upsert' },
+		);
+
+		detected.assertStatus(200);
+		assert.isNull(detected.body().token);
+		assert.deepEqual(detected.body().files[0], {
+			path: 'fr.json',
+			format: 'json',
+			structure: 'nested',
+			entries: 1,
+			detectedLanguage: 'fr',
+			detectedNamespace: null,
+			language: 'fr',
+			namespace: '',
+		});
+
+		const settings = { mode: 'upsert', mappings: [{ file: 'fr.json', language: 'fr', namespace: '' }] };
+		const preview = await multipart(
+			client.post(`${url}/preview`).loginAs(user).withCsrfToken().header('Accept', 'application/json'),
+			files,
+			settings,
+		);
+
+		preview.assertStatus(200);
+		assert.isString(preview.body().token);
+		assert.lengthOf(await KeyMetadata.query().where('projectId', project.id), 1);
+
+		const applied = await multipart(
+			client.post(url).loginAs(user).withCsrfToken().header('Accept', 'application/json'),
+			files,
+			settings,
+			preview.body().token,
+		);
+
+		applied.assertStatus(200);
+		assert.equal(applied.body().counts.keysCreated, 1);
+
+		const repeated = await multipart(
+			client.post(url).loginAs(user).withCsrfToken().header('Accept', 'application/json'),
+			files,
+			settings,
+			preview.body().token,
+		);
+
+		repeated.assertStatus(409);
+		assert.equal(repeated.body().preview.counts.unchanged, 1);
+
+		const viewer = await createUserWithGrants(['project.view'], project);
+		const listing = await client.get(`/projects/${project.slug}/translations`).loginAs(viewer).withInertia();
+
+		listing.assertStatus(200);
+
+		const keys = listing.inertiaProps.keys as { keyName: string }[];
+
+		assert.deepEqual(
+			keys.map((key) => key.keyName),
+			['auth.title', 'untouched'],
+		);
+		const other = await setupImport();
+		const foreign = await client.get(`/projects/${other.project.slug}/translations`).loginAs(other.user).withInertia();
+
+		foreign.assertInertiaPropsContains({ keys: [] });
+
+		const unchangedTokenless = await multipart(
+			client.post(url).loginAs(user).withCsrfToken().header('Accept', 'application/json'),
+			files,
+			settings,
+		);
+
+		unchangedTokenless.assertStatus(422);
+	});
+
+	test('requires authentication, CSRF, both permissions, and the requested project', async ({ client, assert }) => {
+		const { project } = await setupImport();
+		const url = `/projects/${project.slug}/import`;
+		const files = { 'fr.json': { title: 'Titre' } };
+		const settings = { mode: 'upsert' };
+
+		const guest = await client.get(url).redirects(0);
+
+		guest.assertHeader('location', '/login');
+
+		for (const grants of [[], ['project.view'], ['translation.import'], ['project.view', 'translation.export']]) {
+			const user = await createUserWithGrants(grants, project);
+
+			(await client.get(url).loginAs(user)).assertStatus(403);
+			(await multipart(client.post(`${url}/preview`).loginAs(user).withCsrfToken(), files, settings)).assertStatus(403);
+			(await multipart(client.post(url).loginAs(user).withCsrfToken(), files, settings, 'x')).assertStatus(403);
+		}
+
+		const outsider = await createUserWithGrants(['project.view', 'translation.import'], await ProjectFactory.create());
+
+		(await multipart(client.post(`${url}/preview`).loginAs(outsider).withCsrfToken(), files, settings)).assertStatus(
+			403,
+		);
+
+		const user = await createUserWithGrants(['project.view', 'translation.import'], project);
+		const page = await client.get(url).loginAs(user).withInertia();
+
+		page.assertStatus(200);
+		page.assertTextIncludes('projects/import');
+
+		const show = await client.get(`/projects/${project.slug}`).loginAs(user).withInertia();
+
+		show.assertInertiaPropsContains({ canImport: true, canExport: false });
+
+		const csrf = await multipart(
+			client.post(`${url}/preview`).loginAs(user).redirects(0).header('Accept', 'application/json'),
+			files,
+			settings,
+		);
+
+		csrf.assertStatus(302);
+		csrf.assertFlashMessage('error', 'Invalid or expired CSRF token');
+
+		const malformed = await client
+			.post(`${url}/preview`)
+			.loginAs(user)
+			.withCsrfToken()
+			.header('Accept', 'application/json')
+			.file('files[]', Buffer.from('{}'), { filename: 'fr.json' })
+			.field('settings', '{not json');
+
+		malformed.assertStatus(422);
+		assert.lengthOf(await KeyMetadata.query().where('projectId', project.id), 0);
+	});
+
+	test('permission changes between preview and apply are rechecked', async ({ client, assert }) => {
+		const { project } = await setupImport();
+		const user = await createUserWithGrants(['project.view', 'translation.import'], project);
+		const files = { 'fr.json': { title: 'Titre' } };
+		const settings = { mode: 'upsert', mappings: [{ file: 'fr.json', language: 'fr', namespace: '' }] };
+		const preview = await multipart(
+			client.post(`/projects/${project.slug}/import/preview`).loginAs(user).withCsrfToken(),
+			files,
+			settings,
+		);
+
+		await Membership.query().where('userId', user.id).delete();
+
+		const applied = await multipart(
+			client.post(`/projects/${project.slug}/import`).loginAs(user).withCsrfToken(),
+			files,
+			settings,
+			preview.body().token,
+		);
+
+		applied.assertStatus(403);
+		assert.lengthOf(await KeyMetadata.query().where('projectId', project.id), 0);
+	});
+});

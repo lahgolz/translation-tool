@@ -120,17 +120,35 @@ const routes = {
     tokens: [{"old":"/projects/:slug/languages/:language/default","type":0,"val":"projects","end":""},{"old":"/projects/:slug/languages/:language/default","type":1,"val":"slug","end":""},{"old":"/projects/:slug/languages/:language/default","type":0,"val":"languages","end":""},{"old":"/projects/:slug/languages/:language/default","type":1,"val":"language","end":""},{"old":"/projects/:slug/languages/:language/default","type":0,"val":"default","end":""}],
     types: placeholder as Registry['projects.languages.default']['types'],
   },
-  'projects.exports.create': {
+  'projects.export.create': {
     methods: ["GET","HEAD"],
-    pattern: '/projects/:slug/exports/create',
-    tokens: [{"old":"/projects/:slug/exports/create","type":0,"val":"projects","end":""},{"old":"/projects/:slug/exports/create","type":1,"val":"slug","end":""},{"old":"/projects/:slug/exports/create","type":0,"val":"exports","end":""},{"old":"/projects/:slug/exports/create","type":0,"val":"create","end":""}],
-    types: placeholder as Registry['projects.exports.create']['types'],
+    pattern: '/projects/:slug/export',
+    tokens: [{"old":"/projects/:slug/export","type":0,"val":"projects","end":""},{"old":"/projects/:slug/export","type":1,"val":"slug","end":""},{"old":"/projects/:slug/export","type":0,"val":"export","end":""}],
+    types: placeholder as Registry['projects.export.create']['types'],
   },
-  'projects.exports.store': {
+  'projects.export.store': {
     methods: ["POST"],
-    pattern: '/projects/:slug/exports',
-    tokens: [{"old":"/projects/:slug/exports","type":0,"val":"projects","end":""},{"old":"/projects/:slug/exports","type":1,"val":"slug","end":""},{"old":"/projects/:slug/exports","type":0,"val":"exports","end":""}],
-    types: placeholder as Registry['projects.exports.store']['types'],
+    pattern: '/projects/:slug/export',
+    tokens: [{"old":"/projects/:slug/export","type":0,"val":"projects","end":""},{"old":"/projects/:slug/export","type":1,"val":"slug","end":""},{"old":"/projects/:slug/export","type":0,"val":"export","end":""}],
+    types: placeholder as Registry['projects.export.store']['types'],
+  },
+  'projects.import.create': {
+    methods: ["GET","HEAD"],
+    pattern: '/projects/:slug/import',
+    tokens: [{"old":"/projects/:slug/import","type":0,"val":"projects","end":""},{"old":"/projects/:slug/import","type":1,"val":"slug","end":""},{"old":"/projects/:slug/import","type":0,"val":"import","end":""}],
+    types: placeholder as Registry['projects.import.create']['types'],
+  },
+  'projects.import.preview': {
+    methods: ["POST"],
+    pattern: '/projects/:slug/import/preview',
+    tokens: [{"old":"/projects/:slug/import/preview","type":0,"val":"projects","end":""},{"old":"/projects/:slug/import/preview","type":1,"val":"slug","end":""},{"old":"/projects/:slug/import/preview","type":0,"val":"import","end":""},{"old":"/projects/:slug/import/preview","type":0,"val":"preview","end":""}],
+    types: placeholder as Registry['projects.import.preview']['types'],
+  },
+  'projects.import.store': {
+    methods: ["POST"],
+    pattern: '/projects/:slug/import',
+    tokens: [{"old":"/projects/:slug/import","type":0,"val":"projects","end":""},{"old":"/projects/:slug/import","type":1,"val":"slug","end":""},{"old":"/projects/:slug/import","type":0,"val":"import","end":""}],
+    types: placeholder as Registry['projects.import.store']['types'],
   },
   'projects.keys.translations.edit': {
     methods: ["GET","HEAD"],

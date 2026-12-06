@@ -94,7 +94,7 @@ export function InvitationRow({ invitation, resendUrl, destroyUrl }: InvitationR
 						))}
 					</div>
 				) : (
-					<span className="text-muted-foreground text-sm">—</span>
+					<span className="text-muted-foreground text-sm"></span>
 				)}
 			</TableCell>
 

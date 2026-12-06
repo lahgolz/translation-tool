@@ -30,9 +30,14 @@ export interface ApiDefinition {
       destroy: typeof routes['projects.languages.destroy']
       default: typeof routes['projects.languages.default']
     }
-    exports: {
-      create: typeof routes['projects.exports.create']
-      store: typeof routes['projects.exports.store']
+    export: {
+      create: typeof routes['projects.export.create']
+      store: typeof routes['projects.export.store']
+    }
+    import: {
+      create: typeof routes['projects.import.create']
+      preview: typeof routes['projects.import.preview']
+      store: typeof routes['projects.import.store']
     }
     keys: {
       translations: {

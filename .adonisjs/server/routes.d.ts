@@ -23,8 +23,11 @@ export type ScannedRoutes = {
     'projects.languages.store': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'projects.languages.destroy': { paramsTuple: [ParamValue,ParamValue]; params: {'slug': ParamValue,'language': ParamValue} }
     'projects.languages.default': { paramsTuple: [ParamValue,ParamValue]; params: {'slug': ParamValue,'language': ParamValue} }
-    'projects.exports.create': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
-    'projects.exports.store': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
+    'projects.export.create': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
+    'projects.export.store': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
+    'projects.import.create': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
+    'projects.import.preview': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
+    'projects.import.store': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'projects.keys.translations.edit': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'slug': ParamValue,'id': ParamValue,'language': ParamValue} }
     'projects.keys.translations.review': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'slug': ParamValue,'id': ParamValue,'language': ParamValue} }
     'projects.keys.translations.approve': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'slug': ParamValue,'id': ParamValue,'language': ParamValue} }
@@ -64,7 +67,8 @@ export type ScannedRoutes = {
     'projects.create': { paramsTuple?: []; params?: {} }
     'projects.show': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'projects.settings': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
-    'projects.exports.create': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
+    'projects.export.create': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
+    'projects.import.create': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'projects.keys.translations.edit': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'slug': ParamValue,'id': ParamValue,'language': ParamValue} }
     'projects.keys.create': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'projects.keys.edit': { paramsTuple: [ParamValue,ParamValue]; params: {'slug': ParamValue,'id': ParamValue} }
@@ -82,7 +86,8 @@ export type ScannedRoutes = {
     'projects.create': { paramsTuple?: []; params?: {} }
     'projects.show': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'projects.settings': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
-    'projects.exports.create': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
+    'projects.export.create': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
+    'projects.import.create': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'projects.keys.translations.edit': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'slug': ParamValue,'id': ParamValue,'language': ParamValue} }
     'projects.keys.create': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'projects.keys.edit': { paramsTuple: [ParamValue,ParamValue]; params: {'slug': ParamValue,'id': ParamValue} }
@@ -99,7 +104,9 @@ export type ScannedRoutes = {
     'projects.store': { paramsTuple?: []; params?: {} }
     'projects.picture.store': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'projects.languages.store': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
-    'projects.exports.store': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
+    'projects.export.store': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
+    'projects.import.preview': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
+    'projects.import.store': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'projects.keys.translations.review': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'slug': ParamValue,'id': ParamValue,'language': ParamValue} }
     'projects.keys.translations.approve': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'slug': ParamValue,'id': ParamValue,'language': ParamValue} }
     'projects.keys.translations.requestChanges': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'slug': ParamValue,'id': ParamValue,'language': ParamValue} }

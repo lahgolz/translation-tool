@@ -79,6 +79,10 @@ export default function TranslationsIndex({
 }: PageProps) {
 	const showActions = canTrash || canRestore;
 	const languageQs = languages.join(',');
+	const filters = {
+		languages: languageQs,
+		...(state !== 'active' ? { state } : {}),
+	};
 
 	return (
 		<div className="mx-auto flex max-w-6xl flex-col gap-6 p-6">
@@ -126,7 +130,7 @@ export default function TranslationsIndex({
 								href={urlFor(
 									'projects.translations.index',
 									{ slug: project.slug },
-									{ qs: { state: tab.value, languages: languageQs } },
+									{ qs: { ...filters, state: tab.value } },
 								)}
 							/>
 						}
@@ -172,11 +176,7 @@ export default function TranslationsIndex({
 								<TableRow key={key.id}>
 									<TableCell className="p-0 align-top whitespace-normal">
 										<ModalLink
-											href={urlFor(
-												'projects.keys.edit',
-												{ slug: project.slug, id: key.id },
-												{ qs: { languages: languageQs } },
-											)}
+											href={urlFor('projects.keys.edit', { slug: project.slug, id: key.id }, { qs: filters })}
 											className="hover:bg-muted/50 flex h-full flex-col gap-1 p-2"
 										>
 											<span className="font-medium">{key.keyName}</span>
@@ -205,7 +205,7 @@ export default function TranslationsIndex({
 										const canOpen = canEdit || canReview || canApprove;
 										const translationState = translation?.state;
 
-										const content = <span>{translation?.text ?? '—'}</span>;
+										const content = <span>{translation?.text ?? ''}</span>;
 
 										return (
 											<TableCell
@@ -226,7 +226,7 @@ export default function TranslationsIndex({
 																	id: key.id,
 																	language: code,
 																},
-																{ qs: { languages: languageQs } },
+																{ qs: filters },
 															)}
 															className={cn('hover:bg-muted/50 absolute inset-0 p-2', translationState && 'pl-5')}
 														>
