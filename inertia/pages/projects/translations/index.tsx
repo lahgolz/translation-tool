@@ -6,9 +6,9 @@ import { Fragment } from 'react';
 import type { Data } from '#generated/data';
 
 import { urlFor } from '~/client';
-import { FlagIcon } from '~/components/flag-icon';
-import { KeyRowActions } from '~/components/key-row-actions';
-import { TranslationStateIndicator } from '~/components/translation-state-indicator';
+import { FlagIcon } from '~/components/shared/flag-icon';
+import { KeyRowActions } from '~/components/source-items/key-row-actions';
+import { TranslationStateIndicator } from '~/components/source-items/translation-state-indicator';
 import { Badge } from '~/components/ui/badge';
 import {
 	Breadcrumb,

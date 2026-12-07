@@ -1,6 +1,6 @@
 import factory from '@adonisjs/lucid/factories';
 
-import Translation from '#source-items/models/translation';
+import Translation from '#source_items/models/translation';
 
 export const TranslationFactory = factory
 	.define(Translation, ({ faker }) => {

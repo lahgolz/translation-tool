@@ -262,23 +262,23 @@ export interface Registry {
       body: {}
       paramsTuple: [ParamValue]
       params: { slug: ParamValue }
-      query: ExtractQueryForGet<InferInput<(typeof import('#app/source-items/validators/translations').indexTranslationsValidator)>>
-      response: ExtractResponse<Awaited<ReturnType<import('#app/source-items/controllers/exports_controller').default['create']>>>
-      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source-items/controllers/exports_controller').default['create']>>> | { status: 422; response: { errors: SimpleError[] } }
-      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/source-items/controllers/exports_controller').default['create']>>> | { status: 422; response: { errors: SimpleError[] } }
+      query: ExtractQueryForGet<InferInput<(typeof import('#app/source_items/validators/translations').indexTranslationsValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#app/source_items/controllers/exports_controller').default['create']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source_items/controllers/exports_controller').default['create']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/source_items/controllers/exports_controller').default['create']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'projects.export.store': {
     methods: ["POST"]
     pattern: '/projects/:slug/export'
     types: {
-      body: ExtractBody<InferInput<(typeof import('#app/source-items/validators/export').exportTranslationsValidator)>>
+      body: ExtractBody<InferInput<(typeof import('#app/source_items/validators/export').exportTranslationsValidator)>>
       paramsTuple: [ParamValue]
       params: { slug: ParamValue }
-      query: ExtractQuery<InferInput<(typeof import('#app/source-items/validators/export').exportTranslationsValidator)>>
-      response: ExtractResponse<Awaited<ReturnType<import('#app/source-items/controllers/exports_controller').default['store']>>>
-      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source-items/controllers/exports_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
-      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/source-items/controllers/exports_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+      query: ExtractQuery<InferInput<(typeof import('#app/source_items/validators/export').exportTranslationsValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#app/source_items/controllers/exports_controller').default['store']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source_items/controllers/exports_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/source_items/controllers/exports_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'projects.import.create': {
@@ -289,9 +289,9 @@ export interface Registry {
       paramsTuple: [ParamValue]
       params: { slug: ParamValue }
       query: {}
-      response: ExtractResponse<Awaited<ReturnType<import('#app/source-items/controllers/imports_controller').default['create']>>>
-      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source-items/controllers/imports_controller').default['create']>>>
-      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/source-items/controllers/imports_controller').default['create']>>>
+      response: ExtractResponse<Awaited<ReturnType<import('#app/source_items/controllers/imports_controller').default['create']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source_items/controllers/imports_controller').default['create']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/source_items/controllers/imports_controller').default['create']>>>
     }
   }
   'projects.import.preview': {
@@ -302,9 +302,9 @@ export interface Registry {
       paramsTuple: [ParamValue]
       params: { slug: ParamValue }
       query: {}
-      response: ExtractResponse<Awaited<ReturnType<import('#app/source-items/controllers/imports_controller').default['preview']>>>
-      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source-items/controllers/imports_controller').default['preview']>>>
-      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/source-items/controllers/imports_controller').default['preview']>>>
+      response: ExtractResponse<Awaited<ReturnType<import('#app/source_items/controllers/imports_controller').default['preview']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source_items/controllers/imports_controller').default['preview']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/source_items/controllers/imports_controller').default['preview']>>>
     }
   }
   'projects.import.store': {
@@ -315,9 +315,9 @@ export interface Registry {
       paramsTuple: [ParamValue]
       params: { slug: ParamValue }
       query: {}
-      response: ExtractResponse<Awaited<ReturnType<import('#app/source-items/controllers/imports_controller').default['store']>>>
-      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source-items/controllers/imports_controller').default['store']>>>
-      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/source-items/controllers/imports_controller').default['store']>>>
+      response: ExtractResponse<Awaited<ReturnType<import('#app/source_items/controllers/imports_controller').default['store']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source_items/controllers/imports_controller').default['store']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/source_items/controllers/imports_controller').default['store']>>>
     }
   }
   'projects.keys.translations.edit': {
@@ -327,10 +327,10 @@ export interface Registry {
       body: {}
       paramsTuple: [ParamValue, ParamValue, ParamValue]
       params: { slug: ParamValue; id: ParamValue; language: ParamValue }
-      query: ExtractQueryForGet<InferInput<(typeof import('#app/source-items/validators/translations').indexTranslationsValidator)>>
-      response: ExtractResponse<Awaited<ReturnType<import('#app/source-items/controllers/translations_controller').default['edit']>>>
-      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source-items/controllers/translations_controller').default['edit']>>> | { status: 422; response: { errors: SimpleError[] } }
-      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/source-items/controllers/translations_controller').default['edit']>>> | { status: 422; response: { errors: SimpleError[] } }
+      query: ExtractQueryForGet<InferInput<(typeof import('#app/source_items/validators/translations').indexTranslationsValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#app/source_items/controllers/translations_controller').default['edit']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source_items/controllers/translations_controller').default['edit']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/source_items/controllers/translations_controller').default['edit']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'projects.keys.translations.review': {
@@ -341,9 +341,9 @@ export interface Registry {
       paramsTuple: [ParamValue, ParamValue, ParamValue]
       params: { slug: ParamValue; id: ParamValue; language: ParamValue }
       query: {}
-      response: ExtractResponse<Awaited<ReturnType<import('#app/source-items/controllers/translation_reviews_controller').default['review']>>>
-      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source-items/controllers/translation_reviews_controller').default['review']>>>
-      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/source-items/controllers/translation_reviews_controller').default['review']>>>
+      response: ExtractResponse<Awaited<ReturnType<import('#app/source_items/controllers/translation_reviews_controller').default['review']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source_items/controllers/translation_reviews_controller').default['review']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/source_items/controllers/translation_reviews_controller').default['review']>>>
     }
   }
   'projects.keys.translations.approve': {
@@ -354,9 +354,9 @@ export interface Registry {
       paramsTuple: [ParamValue, ParamValue, ParamValue]
       params: { slug: ParamValue; id: ParamValue; language: ParamValue }
       query: {}
-      response: ExtractResponse<Awaited<ReturnType<import('#app/source-items/controllers/translation_reviews_controller').default['approve']>>>
-      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source-items/controllers/translation_reviews_controller').default['approve']>>>
-      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/source-items/controllers/translation_reviews_controller').default['approve']>>>
+      response: ExtractResponse<Awaited<ReturnType<import('#app/source_items/controllers/translation_reviews_controller').default['approve']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source_items/controllers/translation_reviews_controller').default['approve']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/source_items/controllers/translation_reviews_controller').default['approve']>>>
     }
   }
   'projects.keys.translations.requestChanges': {
@@ -367,22 +367,22 @@ export interface Registry {
       paramsTuple: [ParamValue, ParamValue, ParamValue]
       params: { slug: ParamValue; id: ParamValue; language: ParamValue }
       query: {}
-      response: ExtractResponse<Awaited<ReturnType<import('#app/source-items/controllers/translation_reviews_controller').default['requestChanges']>>>
-      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source-items/controllers/translation_reviews_controller').default['requestChanges']>>>
-      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/source-items/controllers/translation_reviews_controller').default['requestChanges']>>>
+      response: ExtractResponse<Awaited<ReturnType<import('#app/source_items/controllers/translation_reviews_controller').default['requestChanges']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source_items/controllers/translation_reviews_controller').default['requestChanges']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/source_items/controllers/translation_reviews_controller').default['requestChanges']>>>
     }
   }
   'projects.keys.translations.update': {
     methods: ["PUT"]
     pattern: '/projects/:slug/keys/:id/translations/:language'
     types: {
-      body: ExtractBody<InferInput<(typeof import('#app/source-items/validators/translations').updateSourceTextValidator)>|InferInput<(typeof import('#app/source-items/validators/translations').updateTranslationValidator)>>
+      body: ExtractBody<InferInput<(typeof import('#app/source_items/validators/translations').updateSourceTextValidator)>|InferInput<(typeof import('#app/source_items/validators/translations').updateTranslationValidator)>>
       paramsTuple: [ParamValue, ParamValue, ParamValue]
       params: { slug: ParamValue; id: ParamValue; language: ParamValue }
-      query: ExtractQuery<InferInput<(typeof import('#app/source-items/validators/translations').updateSourceTextValidator)>|InferInput<(typeof import('#app/source-items/validators/translations').updateTranslationValidator)>>
-      response: ExtractResponse<Awaited<ReturnType<import('#app/source-items/controllers/translations_controller').default['update']>>>
-      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source-items/controllers/translations_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
-      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/source-items/controllers/translations_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+      query: ExtractQuery<InferInput<(typeof import('#app/source_items/validators/translations').updateSourceTextValidator)>|InferInput<(typeof import('#app/source_items/validators/translations').updateTranslationValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#app/source_items/controllers/translations_controller').default['update']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source_items/controllers/translations_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/source_items/controllers/translations_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'projects.keys.create': {
@@ -393,22 +393,22 @@ export interface Registry {
       paramsTuple: [ParamValue]
       params: { slug: ParamValue }
       query: {}
-      response: ExtractResponse<Awaited<ReturnType<import('#app/source-items/controllers/keys_controller').default['create']>>>
-      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source-items/controllers/keys_controller').default['create']>>>
-      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/source-items/controllers/keys_controller').default['create']>>>
+      response: ExtractResponse<Awaited<ReturnType<import('#app/source_items/controllers/keys_controller').default['create']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source_items/controllers/keys_controller').default['create']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/source_items/controllers/keys_controller').default['create']>>>
     }
   }
   'projects.keys.store': {
     methods: ["POST"]
     pattern: '/projects/:slug/keys'
     types: {
-      body: ExtractBody<InferInput<(typeof import('#app/source-items/validators/keys').createKeyValidator)>>
+      body: ExtractBody<InferInput<(typeof import('#app/source_items/validators/keys').createKeyValidator)>>
       paramsTuple: [ParamValue]
       params: { slug: ParamValue }
-      query: ExtractQuery<InferInput<(typeof import('#app/source-items/validators/keys').createKeyValidator)>>
-      response: ExtractResponse<Awaited<ReturnType<import('#app/source-items/controllers/keys_controller').default['store']>>>
-      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source-items/controllers/keys_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
-      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/source-items/controllers/keys_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+      query: ExtractQuery<InferInput<(typeof import('#app/source_items/validators/keys').createKeyValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#app/source_items/controllers/keys_controller').default['store']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source_items/controllers/keys_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/source_items/controllers/keys_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'projects.keys.edit': {
@@ -418,36 +418,36 @@ export interface Registry {
       body: {}
       paramsTuple: [ParamValue, ParamValue]
       params: { slug: ParamValue; id: ParamValue }
-      query: ExtractQueryForGet<InferInput<(typeof import('#app/source-items/validators/translations').indexTranslationsValidator)>>
-      response: ExtractResponse<Awaited<ReturnType<import('#app/source-items/controllers/keys_controller').default['edit']>>>
-      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source-items/controllers/keys_controller').default['edit']>>> | { status: 422; response: { errors: SimpleError[] } }
-      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/source-items/controllers/keys_controller').default['edit']>>> | { status: 422; response: { errors: SimpleError[] } }
+      query: ExtractQueryForGet<InferInput<(typeof import('#app/source_items/validators/translations').indexTranslationsValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#app/source_items/controllers/keys_controller').default['edit']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source_items/controllers/keys_controller').default['edit']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/source_items/controllers/keys_controller').default['edit']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'projects.keys.update': {
     methods: ["PUT"]
     pattern: '/projects/:slug/keys/:id'
     types: {
-      body: ExtractBody<InferInput<(typeof import('#app/source-items/validators/keys').updateKeyValidator)>>
+      body: ExtractBody<InferInput<(typeof import('#app/source_items/validators/keys').updateKeyValidator)>>
       paramsTuple: [ParamValue, ParamValue]
       params: { slug: ParamValue; id: ParamValue }
-      query: ExtractQuery<InferInput<(typeof import('#app/source-items/validators/keys').updateKeyValidator)>>
-      response: ExtractResponse<Awaited<ReturnType<import('#app/source-items/controllers/keys_controller').default['update']>>>
-      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source-items/controllers/keys_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
-      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/source-items/controllers/keys_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+      query: ExtractQuery<InferInput<(typeof import('#app/source_items/validators/keys').updateKeyValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#app/source_items/controllers/keys_controller').default['update']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source_items/controllers/keys_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/source_items/controllers/keys_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'projects.keys.archive': {
     methods: ["POST"]
     pattern: '/projects/:slug/keys/:id/archive'
     types: {
-      body: ExtractBody<InferInput<(typeof import('#app/source-items/validators/keys').archiveKeyValidator)>>
+      body: ExtractBody<InferInput<(typeof import('#app/source_items/validators/keys').archiveKeyValidator)>>
       paramsTuple: [ParamValue, ParamValue]
       params: { slug: ParamValue; id: ParamValue }
-      query: ExtractQuery<InferInput<(typeof import('#app/source-items/validators/keys').archiveKeyValidator)>>
-      response: ExtractResponse<Awaited<ReturnType<import('#app/source-items/controllers/keys_controller').default['archive']>>>
-      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source-items/controllers/keys_controller').default['archive']>>> | { status: 422; response: { errors: SimpleError[] } }
-      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/source-items/controllers/keys_controller').default['archive']>>> | { status: 422; response: { errors: SimpleError[] } }
+      query: ExtractQuery<InferInput<(typeof import('#app/source_items/validators/keys').archiveKeyValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#app/source_items/controllers/keys_controller').default['archive']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source_items/controllers/keys_controller').default['archive']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/source_items/controllers/keys_controller').default['archive']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'projects.keys.trash': {
@@ -458,9 +458,9 @@ export interface Registry {
       paramsTuple: [ParamValue, ParamValue]
       params: { slug: ParamValue; id: ParamValue }
       query: {}
-      response: ExtractResponse<Awaited<ReturnType<import('#app/source-items/controllers/keys_controller').default['trash']>>>
-      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source-items/controllers/keys_controller').default['trash']>>>
-      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/source-items/controllers/keys_controller').default['trash']>>>
+      response: ExtractResponse<Awaited<ReturnType<import('#app/source_items/controllers/keys_controller').default['trash']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source_items/controllers/keys_controller').default['trash']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/source_items/controllers/keys_controller').default['trash']>>>
     }
   }
   'projects.keys.restore': {
@@ -471,9 +471,9 @@ export interface Registry {
       paramsTuple: [ParamValue, ParamValue]
       params: { slug: ParamValue; id: ParamValue }
       query: {}
-      response: ExtractResponse<Awaited<ReturnType<import('#app/source-items/controllers/keys_controller').default['restore']>>>
-      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source-items/controllers/keys_controller').default['restore']>>>
-      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/source-items/controllers/keys_controller').default['restore']>>>
+      response: ExtractResponse<Awaited<ReturnType<import('#app/source_items/controllers/keys_controller').default['restore']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source_items/controllers/keys_controller').default['restore']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/source_items/controllers/keys_controller').default['restore']>>>
     }
   }
   'projects.translations.index': {
@@ -483,10 +483,10 @@ export interface Registry {
       body: {}
       paramsTuple: [ParamValue]
       params: { slug: ParamValue }
-      query: ExtractQueryForGet<InferInput<(typeof import('#app/source-items/validators/translations').indexTranslationsValidator)>>
-      response: ExtractResponse<Awaited<ReturnType<import('#app/source-items/controllers/translations_controller').default['index']>>>
-      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source-items/controllers/translations_controller').default['index']>>> | { status: 422; response: { errors: SimpleError[] } }
-      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/source-items/controllers/translations_controller').default['index']>>> | { status: 422; response: { errors: SimpleError[] } }
+      query: ExtractQueryForGet<InferInput<(typeof import('#app/source_items/validators/translations').indexTranslationsValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#app/source_items/controllers/translations_controller').default['index']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source_items/controllers/translations_controller').default['index']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/source_items/controllers/translations_controller').default['index']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'admin.roles.create': {

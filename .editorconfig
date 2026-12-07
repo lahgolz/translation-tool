@@ -11,6 +11,9 @@ insert_final_newline = true
 [*.json]
 insert_final_newline = unset
 
+[*.{yaml,yml}]
+indent_style = space
+
 [**.min.js]
 indent_style = unset
 insert_final_newline = unset

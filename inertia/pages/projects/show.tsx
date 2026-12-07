@@ -6,7 +6,7 @@ import { Fragment } from 'react';
 import type { Data } from '#generated/data';
 
 import { urlFor } from '~/client';
-import { LanguageCard } from '~/components/language-card';
+import { LanguageCard } from '~/components/projects/language-card';
 import {
 	Breadcrumb,
 	BreadcrumbItem,

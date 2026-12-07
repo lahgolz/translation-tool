@@ -4,7 +4,7 @@ import { EllipsisVerticalIcon, SettingsIcon } from 'lucide-react';
 
 import type { Data } from '#generated/data';
 
-import { FlagIcon } from '~/components/flag-icon';
+import { FlagIcon } from '~/components/shared/flag-icon';
 import { Button } from '~/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '~/components/ui/card';
 import {

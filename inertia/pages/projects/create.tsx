@@ -2,7 +2,7 @@ import { Form } from '@adonisjs/inertia/react';
 import { HeadlessModal } from 'adonis-inertia-modal/react';
 import { useState } from 'react';
 
-import { FlagIcon } from '~/components/flag-icon';
+import { FlagIcon } from '~/components/shared/flag-icon';
 import { Button } from '~/components/ui/button';
 import {
 	Combobox,

@@ -216,8 +216,13 @@ export default defineConfig({
 		'@adonisjs/prefer-adonisjs-inertia-form': 'error',
 		'@adonisjs/no-backend-import-in-frontend': ['error', { allowed: ['#generated/registry'] }],
 		'unicorn/filename-case': 'off',
+		'unicorn-js/filename-case': ['error', { case: 'snakeCase' }],
 	},
 	overrides: [
+		{
+			files: ['inertia/**/*.{ts,tsx}'],
+			rules: { 'unicorn-js/filename-case': ['error', { case: 'kebabCase' }] },
+		},
 		{
 			files: [
 				'adonisrc.ts',
@@ -233,7 +238,7 @@ export default defineConfig({
 			rules: { 'import/no-cycle': 'off' },
 		},
 		{
-			files: ['tests/browser/**/*.spec.ts'],
+			files: ['app/*/tests/browser/**/*.spec.ts'],
 			rules: {
 				'typescript/unbound-method': 'off',
 			},

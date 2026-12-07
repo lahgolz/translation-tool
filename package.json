@@ -10,7 +10,7 @@
 		"#memberships/*": "./app/memberships/*.js",
 		"#permissions/*": "./app/permissions/*.js",
 		"#projects/*": "./app/projects/*.js",
-		"#source-items/*": "./app/source-items/*.js",
+		"#source_items/*": "./app/source_items/*.js",
 		"#users/*": "./app/users/*.js",
 		"#database/*": "./database/*.js",
 		"#generated/*": "./.adonisjs/server/*.js",
@@ -19,7 +19,7 @@
 		"#providers/*": "./providers/*.js",
 		"#start/*": "./start/*.js",
 		"#transformers/*": "./app/*.js",
-		"#test-helpers/*": "./test-helpers/*.js"
+		"#test-helpers/*": "./tests/helpers/*.js"
 	},
 	"scripts": {
 		"start": "node bin/server.js",
@@ -130,8 +130,8 @@
 	},
 	"hotHook": {
 		"boundaries": [
-			"./app/controllers/**/*.ts",
-			"./app/middleware/*.ts"
+			"./app/*/controllers/**/*.ts",
+			"./app/*/middleware/**/*.ts"
 		]
 	},
 	"packageManager": "pnpm@12.4.1+sha512.2e81e399d73fe8390dab25e06aa788ab7a5908248d2f5a370f82b481147a6a7a367bf8048f9a6fdb6460f21a66f0542dedb8b94ca2c8723596741920b1656d4c"

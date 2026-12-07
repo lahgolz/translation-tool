@@ -3,7 +3,7 @@ import string from '@adonisjs/core/helpers/string';
 import drive from '@adonisjs/drive/services/main';
 import database from '@adonisjs/lucid/services/db';
 
-import Translation from '#source-items/models/translation';
+import Translation from '#source_items/models/translation';
 
 import Project from '../models/project.ts';
 

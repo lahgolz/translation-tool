@@ -4,9 +4,9 @@ import { cn } from 'cn';
 import { useState } from 'react';
 
 import type { Data } from '#generated/data';
-import type { TranslationFilters } from '#source-items/validators/translations';
+import type { TranslationFilters } from '#source_items/validators/translations';
 
-import { TranslationReviewActions } from '~/components/translation-review-actions';
+import { TranslationReviewActions } from '~/components/source-items/translation-review-actions';
 import { Button } from '~/components/ui/button';
 import { Checkbox } from '~/components/ui/checkbox';
 import {

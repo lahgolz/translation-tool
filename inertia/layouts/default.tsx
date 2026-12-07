@@ -5,7 +5,7 @@ import { toast, Toaster } from 'sonner';
 
 import type { Data } from '#generated/data';
 
-import { Header } from '~/components/header';
+import { Header } from '~/components/shared/header';
 
 export default function Layout({ children }: { children: ReactElement<Data.SharedProps> }) {
 	const { url, flash } = usePage();

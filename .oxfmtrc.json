@@ -42,7 +42,7 @@
 			{ "groupName": "alias-memberships", "elementNamePattern": ["#memberships/**"] },
 			{ "groupName": "alias-permissions", "elementNamePattern": ["#permissions/**"] },
 			{ "groupName": "alias-projects", "elementNamePattern": ["#projects/**"] },
-			{ "groupName": "alias-source-items", "elementNamePattern": ["#source-items/**"] },
+			{ "groupName": "alias-source-items", "elementNamePattern": ["#source_items/**"] },
 			{ "groupName": "alias-users", "elementNamePattern": ["#users/**"] },
 			{ "groupName": "alias-database", "elementNamePattern": ["#database/**"] },
 			{ "groupName": "alias-generated", "elementNamePattern": ["#generated/**"] },
@@ -53,5 +53,5 @@
 		]
 	},
 	"sortPackageJson": false,
-	"ignorePatterns": ["**/.adonisjs/**", "routeTree.gen.ts", "node_modules/**", "dist/**", "build/**", "*.yml"]
+	"ignorePatterns": ["**/.adonisjs/**", "database/schema.ts", "routeTree.gen.ts", "dist/**", "pnpm-lock.yaml"]
 }

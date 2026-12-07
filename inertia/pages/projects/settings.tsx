@@ -3,9 +3,9 @@ import { Fragment } from 'react';
 
 import type { Data } from '#generated/data';
 
-import { MembershipsPanel } from '~/components/memberships-panel';
-import { ProjectLanguages } from '~/components/project-languages';
-import { ProjectPictureDialog } from '~/components/project-picture-dialog';
+import { MembershipsPanel } from '~/components/memberships/memberships-panel';
+import { ProjectLanguages } from '~/components/projects/project-languages';
+import { ProjectPictureDialog } from '~/components/projects/project-picture-dialog';
 import {
 	Breadcrumb,
 	BreadcrumbItem,

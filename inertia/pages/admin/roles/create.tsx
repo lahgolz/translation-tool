@@ -4,7 +4,7 @@ import { useState } from 'react';
 
 import type { Data } from '#generated/data';
 
-import { PermissionPicker } from '~/components/permission-picker';
+import { PermissionPicker } from '~/components/permissions/permission-picker';
 import { Button } from '~/components/ui/button';
 import {
 	Dialog,

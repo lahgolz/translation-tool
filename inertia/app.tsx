@@ -7,7 +7,7 @@ import { hydrateRoot } from 'react-dom/client';
 
 import type { Data } from '#generated/data';
 
-import { ThemeProvider } from '~/components/theme-provider';
+import { ThemeProvider } from '~/components/shared/theme-provider';
 import Layout from '~/layouts/default';
 
 import { client } from './client';

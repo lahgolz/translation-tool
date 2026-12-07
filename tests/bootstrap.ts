@@ -15,7 +15,7 @@ import type { Config } from '@japa/runner/types';
 import { snapshot } from '@japa/snapshot';
 import path from 'node:path';
 
-import { logBrowser } from '#test-helpers/log-browser';
+import { logBrowser } from '#test-helpers/log_browser';
 
 /**
  * This file is imported by the "bin/test.ts" entrypoint file

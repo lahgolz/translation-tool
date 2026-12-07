@@ -4,11 +4,11 @@ import { cn } from 'cn';
 import { Fragment, useState } from 'react';
 
 import type { Data } from '#generated/data';
-import type { ImportDecision, ImportMode, ImportPreview } from '#source-items/types';
+import type { ImportDecision, ImportMode, ImportPreview } from '#source_items/types';
 
 import { urlFor } from '~/client';
-import { ImportFilesStep, type ImportMapping } from '~/components/import-files-step';
-import { ImportPreviewStep } from '~/components/import-preview-step';
+import { ImportFilesStep, type ImportMapping } from '~/components/source-items/import-files-step';
+import { ImportPreviewStep } from '~/components/source-items/import-preview-step';
 import {
 	Breadcrumb,
 	BreadcrumbItem,
@@ -18,8 +18,13 @@ import {
 	BreadcrumbSeparator,
 } from '~/components/ui/breadcrumb';
 import { FieldError } from '~/components/ui/field';
-import { applyImport, type ImportResponse, type ImportSettings, previewImport } from '~/lib/import-request';
 import { findLanguage, formatLanguageLabel, sortProjectLanguages } from '~/lib/languages';
+import {
+	applyImport,
+	type ImportResponse,
+	type ImportSettings,
+	previewImport,
+} from '~/lib/source-items/import-request';
 import type { InertiaProps } from '~/types';
 
 type PageProps = InertiaProps<{

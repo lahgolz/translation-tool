@@ -8,7 +8,7 @@ import ReactDOMServer from 'react-dom/server';
 import type { Data } from '#generated/data';
 
 import { client } from '~/client';
-import { ThemeProvider } from '~/components/theme-provider';
+import { ThemeProvider } from '~/components/shared/theme-provider';
 import Layout from '~/layouts/default';
 
 // oxlint-disable-next-line typescript/no-explicit-any

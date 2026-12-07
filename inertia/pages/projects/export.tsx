@@ -3,7 +3,7 @@ import { useState } from 'react';
 
 import type { Data } from '#generated/data';
 
-import { ExportSelectionField } from '~/components/export-selection-field';
+import { ExportSelectionField } from '~/components/source-items/export-selection-field';
 import { Button } from '~/components/ui/button';
 import {
 	Dialog,
@@ -16,9 +16,9 @@ import {
 } from '~/components/ui/dialog';
 import { Field, FieldError, FieldGroup, FieldLabel, FieldSet } from '~/components/ui/field';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select';
-import { downloadExport, type ExportSelection } from '~/lib/download-export';
 import { findLanguage, formatLanguageLabel, sortProjectLanguages } from '~/lib/languages';
-import { translationStateLabel } from '~/lib/translation-state';
+import { downloadExport, type ExportSelection } from '~/lib/source-items/download-export';
+import { translationStateLabel } from '~/lib/source-items/translation-state';
 import type { InertiaProps } from '~/types';
 
 type PageProps = InertiaProps<{

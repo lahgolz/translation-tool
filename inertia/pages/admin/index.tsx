@@ -2,8 +2,8 @@ import { ModalLink } from 'adonis-inertia-modal/react';
 
 import type { Data } from '#generated/data';
 
-import { MembershipsPanel } from '~/components/memberships-panel';
-import { RoleCard } from '~/components/role-card';
+import { MembershipsPanel } from '~/components/memberships/memberships-panel';
+import { RoleCard } from '~/components/permissions/role-card';
 import { Button } from '~/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '~/components/ui/tabs';
 import type { InertiaProps } from '~/types';
