@@ -1,7 +1,10 @@
-import type { exportTranslationsValidator } from '#source_items/validators/export';
 import type { InferInput } from '@vinejs/vine/types';
 
+import type { exportTranslationsValidator } from '#source-items/validators/export';
+
 import { urlFor } from '~/client';
+
+const OBJECT_URL_REVOKE_DELAY_MS = 1000;
 
 export type ExportSelection = InferInput<typeof exportTranslationsValidator>;
 
@@ -17,7 +20,7 @@ export async function downloadExport(slug: string, selection: ExportSelection) {
 		headers: {
 			'Content-Type': 'application/json',
 			Accept: 'application/json',
-			...(token ? { 'X-XSRF-TOKEN': token } : {}),
+			...(token && { 'X-XSRF-TOKEN': token }),
 		},
 		body: JSON.stringify(selection),
 	});
@@ -25,7 +28,7 @@ export async function downloadExport(slug: string, selection: ExportSelection) {
 	if (!response.ok) {
 		const body = (await response.json()) as { errors?: { field: string; message: string }[]; message?: string };
 		const errors: Record<string, string> = body.errors?.length
-			? Object.fromEntries(body.errors.map((error) => [error.field.split('.')[0], error.message]))
+			? Object.fromEntries(body.errors.map((error) => [error.field.split('.', 1)[0], error.message]))
 			: { download: body.message ?? 'Could not export translations.' };
 
 		return errors;
@@ -48,7 +51,7 @@ export async function downloadExport(slug: string, selection: ExportSelection) {
 	anchor.click();
 	anchor.remove();
 
-	window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+	setTimeout(() => URL.revokeObjectURL(objectUrl), OBJECT_URL_REVOKE_DELAY_MS);
 
 	return {} as Record<string, string>;
 }

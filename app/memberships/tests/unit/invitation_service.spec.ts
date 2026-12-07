@@ -2,10 +2,10 @@ import app from '@adonisjs/core/services/app';
 import { test } from '@japa/runner';
 import { DateTime } from 'luxon';
 
-import type User from '#users/models/user';
+import User from '#users/models/user';
 
 import Invitation from '../../models/invitation.ts';
-import InvitationService from '../../services/invitation_service.ts';
+import { InvitationService } from '../../services/invitation_service.ts';
 
 const invitationService = await app.container.make(InvitationService);
 
@@ -21,7 +21,10 @@ function makeInvitation(overrides: Partial<Invitation> = {}) {
 }
 
 function user(email: string) {
-	return { email } as User;
+	const account = new User();
+	account.email = email;
+
+	return account;
 }
 
 test.group('InvitationService.statusOf', () => {

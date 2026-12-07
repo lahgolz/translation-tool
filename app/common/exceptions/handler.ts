@@ -31,17 +31,17 @@ export default class HttpExceptionHandler extends ExceptionHandler {
 	 * The method is used for handling errors and returning
 	 * response to the client
 	 */
-	async handle(error: unknown, ctx: HttpContext) {
-		return super.handle(error, ctx);
+	async handle(error: unknown, context: HttpContext) {
+		return super.handle(error, context);
 	}
 
 	/**
 	 * The method is used to report error to the logging service or
 	 * the a third party error monitoring service.
 	 *
-	 * @note You should not attempt to send a response from this method.
+	 * You should not attempt to send a response from this method.
 	 */
-	async report(error: unknown, ctx: HttpContext) {
-		return super.report(error, ctx);
+	async report(error: unknown, context: HttpContext) {
+		return super.report(error, context);
 	}
 }

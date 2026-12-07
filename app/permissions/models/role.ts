@@ -5,6 +5,6 @@ export default class Role extends PackageRole {
 	@column()
 	declare description: string | null;
 
-	@column({ consume: (value: boolean | number) => Boolean(value) })
+	@column({ consume: Boolean })
 	declare isSystem: boolean;
 }

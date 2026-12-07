@@ -1,7 +1,8 @@
-import type { ImportDecision, ImportPreviewRow } from '#source_items/types';
 import { cn } from 'cn';
 import { CheckIcon, XIcon } from 'lucide-react';
 import { useState } from 'react';
+
+import type { ImportDecision, ImportPreviewRow } from '#source-items/types';
 
 import { ImportTextDiff } from '~/components/import-text-diff';
 import { Badge } from '~/components/ui/badge';
@@ -63,7 +64,7 @@ export function ImportRowsTable({ rows, decisions, onDecide, disabled }: Props) 
 
 				<TableBody>
 					{rows.slice(start, start + PAGE_SIZE).map((row) => {
-						const label = `${row.namespace ? `${row.namespace} / ` : ''}${row.keyName}`;
+						const label = row.namespace ? `${row.namespace} / ${row.keyName}` : row.keyName;
 						const decision = decisions?.[row.id];
 
 						return (
@@ -113,8 +114,8 @@ export function ImportRowsTable({ rows, decisions, onDecide, disabled }: Props) 
 											</legend>
 
 											{DECISION_BUTTONS.map(({ choice, Icon, label: choiceLabel, className }) => {
-												const unavailable = choice === 'overwrite' && row.conflict === 'inactive';
-												const selected = decision === choice;
+												const isUnavailable = choice === 'overwrite' && row.conflict === 'inactive';
+												const isSelected = decision === choice;
 
 												return (
 													<Button
@@ -123,11 +124,11 @@ export function ImportRowsTable({ rows, decisions, onDecide, disabled }: Props) 
 														variant="outline"
 														size="icon-sm"
 														aria-label={choiceLabel}
-														aria-pressed={selected}
+														aria-pressed={isSelected}
 														title={choiceLabel}
-														disabled={unavailable}
+														disabled={isUnavailable}
 														onClick={() => onDecide(row.id, choice)}
-														className={cn(className, selected && 'text-white')}
+														className={cn(className, isSelected && 'text-white')}
 													>
 														<Icon />
 													</Button>

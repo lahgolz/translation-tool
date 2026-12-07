@@ -5,13 +5,14 @@ import { test } from '@japa/runner';
 
 import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
-import Invitation from '#memberships/models/invitation';
-import Membership from '#memberships/models/membership';
-import InvitationService from '#memberships/services/invitation_service';
-import MembershipService from '#memberships/services/membership_service';
 import type Project from '#projects/models/project';
 import { createUserWithGrants, grantMembership } from '#test-helpers/grants';
 import { createRole } from '#test-helpers/roles';
+
+import Invitation from '../../models/invitation.ts';
+import Membership from '../../models/membership.ts';
+import { InvitationService } from '../../services/invitation_service.ts';
+import { MembershipService } from '../../services/membership_service.ts';
 
 const invitationService = await app.container.make(InvitationService);
 const membershipService = await app.container.make(MembershipService);
@@ -342,7 +343,7 @@ test.group('Project memberships', (group) => {
 			.withCsrfToken();
 
 		destroyResponse.assertStatus(302);
-		assert.isNull(await Membership.find(membership.id));
+		assert.isNull(await Membership.findBy('id', membership.id));
 	});
 
 	test('supersedes a pending sibling invitation for the same recipient and scope', async ({ client, assert }) => {
@@ -365,7 +366,7 @@ test.group('Project memberships', (group) => {
 			.withCsrfToken()
 			.form({ email: 'sibling@example.com', delivery: 'link', mode: 'role', roleId: String(viewerRole.id) });
 
-		assert.isNull(await Invitation.find(firstInvitation.id));
+		assert.isNull(await Invitation.findBy('id', firstInvitation.id));
 
 		const pending = await Invitation.query().where('email', 'sibling@example.com').whereNull('acceptedAt');
 		assert.lengthOf(pending, 1);

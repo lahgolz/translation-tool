@@ -3,7 +3,7 @@ import type { HttpContext } from '@adonisjs/core/http';
 import type { NextFn } from '@adonisjs/core/types/http';
 import BaseInertiaMiddleware from '@adonisjs/inertia/inertia_middleware';
 
-import PermissionResolver from '#memberships/services/permission_resolver';
+import { PermissionResolver } from '#memberships/services/permission_resolver';
 import type User from '#users/models/user';
 import UserTransformer from '#users/transformers/user_transformer';
 
@@ -45,14 +45,6 @@ export default class InertiaMiddleware extends BaseInertiaMiddleware {
 		};
 	}
 
-	private async canAccessAdminPanel(user?: User) {
-		if (!user) {
-			return false;
-		}
-
-		return this.permissionResolver.can(user, 'members.manage');
-	}
-
 	async handle(context: HttpContext, next: NextFn) {
 		await this.init(context);
 
@@ -61,6 +53,14 @@ export default class InertiaMiddleware extends BaseInertiaMiddleware {
 		this.dispose(context);
 
 		return output;
+	}
+
+	private async canAccessAdminPanel(user?: User) {
+		if (!user) {
+			return false;
+		}
+
+		return this.permissionResolver.can(user, 'members.manage');
 	}
 }
 

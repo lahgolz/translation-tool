@@ -20,7 +20,9 @@ import { useTheme } from '~/lib/theme';
 function initials(name: string | null, email: string) {
 	const source = name?.trim() ?? email;
 
-	return source.slice(0, 2).toUpperCase();
+	const initialsLength = 2;
+
+	return source.slice(0, initialsLength).toUpperCase();
 }
 
 export function Header({ user, canAccessAdminPanel }: { user: Data.Users.User; canAccessAdminPanel: boolean }) {

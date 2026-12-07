@@ -3,9 +3,11 @@ import type { HttpContext } from '@adonisjs/core/http';
 import { urlFor } from '@adonisjs/core/services/url_builder';
 import type { NextFn } from '@adonisjs/core/types/http';
 
-import PermissionResolver from '#memberships/services/permission_resolver';
-import ProjectQuery from '#projects/queries/project_query';
+import { PermissionResolver } from '#memberships/services/permission_resolver';
+import { ProjectQuery } from '#projects/queries/project_query';
 import type User from '#users/models/user';
+
+const HTTP_FORBIDDEN = 403;
 
 export type AclScope = 'global' | 'project' | 'any';
 export type AclOptions = string | { permission: string | string[]; scope: AclScope; redirectTo?: string };
@@ -33,7 +35,7 @@ export default class AclMiddleware {
 				return context.response.redirect().toPath(buildUrl(redirectTo, context.params));
 			}
 
-			return context.response.abort({ message: 'Forbidden' }, 403);
+			return context.response.abort({ message: 'Forbidden' }, HTTP_FORBIDDEN);
 		}
 
 		return next();

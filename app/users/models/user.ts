@@ -12,13 +12,13 @@ export default class User
 	extends compose(UserSchema, withAuthFinder(hash), hasPermissions())
 	implements AclModelInterface
 {
-	getModelId() {
-		return this.id;
-	}
-
 	@beforeCreate()
 	static assignDefaultAuthVersion(user: User) {
 		// oxlint-disable-next-line typescript/no-unnecessary-condition - undefined at runtime pre-insert, despite the generated type
 		user.authVersion ??= 1;
+	}
+
+	getModelId() {
+		return this.id;
 	}
 }

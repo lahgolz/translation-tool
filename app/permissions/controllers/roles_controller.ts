@@ -1,11 +1,13 @@
 import { inject } from '@adonisjs/core';
 import type { HttpContext } from '@adonisjs/core/http';
 
-import RolePolicy from '../policies/role_policy.ts';
-import RoleQuery from '../queries/role_query.ts';
-import RoleService from '../services/role_service.ts';
+import { RolePolicy } from '../policies/role_policy.ts';
+import { RoleQuery } from '../queries/role_query.ts';
+import { RoleService } from '../services/role_service.ts';
 import PermissionTransformer from '../transformers/permission_transformer.ts';
 import { createRoleValidator } from '../validators/roles.ts';
+
+const HTTP_FORBIDDEN = 403;
 
 @inject()
 export default class RolesController {
@@ -43,7 +45,7 @@ export default class RolesController {
 		const role = await this.roleQuery.findBySlug(params.slug);
 
 		if (!this.rolePolicy.canDelete(role)) {
-			return response.abort({ message: 'Default roles cannot be deleted' }, 403);
+			return response.abort({ message: 'Default roles cannot be deleted' }, HTTP_FORBIDDEN);
 		}
 
 		await this.roleService.deleteRole(role);

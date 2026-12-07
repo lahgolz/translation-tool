@@ -1,8 +1,8 @@
-import type { TranslationFilters } from '#source_items/validators/translations';
 import { Form } from '@adonisjs/inertia/react';
 import { HeadlessModal } from 'adonis-inertia-modal/react';
 
 import type { Data } from '#generated/data';
+import type { TranslationFilters } from '#source-items/validators/translations';
 
 import { KeyFormFields } from '~/components/key-form-fields';
 import { Badge } from '~/components/ui/badge';

@@ -12,9 +12,10 @@ import User from '#users/models/user';
 
 import InvitationNotification from '../mails/invitation_notification.ts';
 import Invitation from '../models/invitation.ts';
-import GrantService, { type GrantInput, type ResolvedGrant } from './grant_service.ts';
-import MembershipService from './membership_service.ts';
+import { GrantService, type GrantInput, type ResolvedGrant } from './grant_service.ts';
+import { MembershipService } from './membership_service.ts';
 
+const TOKEN_BYTES = 32;
 const INVITATION_TTL_DAYS = 7;
 
 export type InviteMemberInput = GrantInput & {
@@ -172,10 +173,10 @@ export class InvitationService {
 				.whereNull('accepted_at')
 				.update({ accepted_at: acceptedAt.toSQL() })
 				.returning('id');
-			const claimed = Array.isArray(claimResult) ? claimResult.length === 1 : Number(claimResult) === 1;
+			const isClaimed = (Array.isArray(claimResult) ? claimResult.length : Number(claimResult)) === 1;
 
-			if (!claimed) {
-				const current = await Invitation.find(invitation.id, { client: transaction });
+			if (!isClaimed) {
+				const current = await Invitation.findBy('id', invitation.id, { client: transaction });
 
 				return { success: false, failure: this.statusOf(current, user) ?? 'accepted' };
 			}
@@ -208,7 +209,7 @@ export class InvitationService {
 	}
 
 	private generateToken() {
-		return randomBytes(32).toString('hex');
+		return randomBytes(TOKEN_BYTES).toString('hex');
 	}
 }
 

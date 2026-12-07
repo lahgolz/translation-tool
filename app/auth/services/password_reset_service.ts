@@ -13,6 +13,8 @@ import User from '#users/models/user';
 import ResetPasswordNotification from '../mails/reset_password_notification.ts';
 
 const TOKEN_TTL_MINUTES = 60;
+const TOKEN_BYTES = 32;
+const MAX_RESET_REQUESTS = 5;
 
 function hashToken(rawToken: string) {
 	return createHash('sha256').update(rawToken).digest('hex');
@@ -20,7 +22,7 @@ function hashToken(rawToken: string) {
 
 export class PasswordResetService {
 	async requestResetWithRateLimit(email: string, ip: string) {
-		const resetLimiter = limiter.use({ requests: 5, duration: '1 hour', blockDuration: '1 hour' });
+		const resetLimiter = limiter.use({ requests: MAX_RESET_REQUESTS, duration: '1 hour', blockDuration: '1 hour' });
 
 		return resetLimiter.attempt(`password_reset_${ip}_${email}`, async () => this.requestReset(email));
 	}
@@ -72,7 +74,7 @@ export class PasswordResetService {
 	 * leave more than one valid token for the same user.
 	 */
 	async generateFor(user: User) {
-		const rawToken = randomBytes(32).toString('hex');
+		const rawToken = randomBytes(TOKEN_BYTES).toString('hex');
 
 		await database.transaction(async (transaction) => {
 			await User.query({ client: transaction }).where('id', user.id).forUpdate().firstOrFail();

@@ -16,12 +16,12 @@ interface PermissionPickerProps {
 export function PermissionPicker({ permissions, value, onValueChange }: PermissionPickerProps) {
 	const groups = useMemo(() => groupPermissions(permissions), [permissions]);
 
-	const toggle = (slug: string, checked: boolean) => {
-		onValueChange(checked ? [...value, slug] : value.filter((item) => item !== slug));
+	const toggle = (slug: string, isChecked: boolean) => {
+		onValueChange(isChecked ? [...value, slug] : value.filter((item) => item !== slug));
 	};
 
-	const toggleGroup = (slugs: string[], checked: boolean) => {
-		onValueChange(checked ? [...new Set([...value, ...slugs])] : value.filter((slug) => !slugs.includes(slug)));
+	const toggleGroup = (slugs: string[], isChecked: boolean) => {
+		onValueChange(isChecked ? [...new Set([...value, ...slugs])] : value.filter((slug) => !slugs.includes(slug)));
 	};
 
 	return (

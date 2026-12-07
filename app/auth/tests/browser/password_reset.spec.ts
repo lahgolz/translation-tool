@@ -8,7 +8,7 @@ import { test } from '@japa/runner';
 import { grantMembership } from '#test-helpers/grants';
 import { createTestUser } from '#test-helpers/users';
 
-import PasswordResetService from '../../services/password_reset_service.ts';
+import { PasswordResetService } from '../../services/password_reset_service.ts';
 
 const passwordResetService = await app.container.make(PasswordResetService);
 

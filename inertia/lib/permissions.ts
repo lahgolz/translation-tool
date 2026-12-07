@@ -11,7 +11,7 @@ const CATEGORY_LABELS: Record<string, string> = {
 };
 
 export function permissionCategory(slug: string) {
-	const prefix = slug.split('.')[0] ?? slug;
+	const prefix = slug.split('.', 1)[0] ?? slug;
 
 	return CATEGORY_LABELS[prefix] ?? prefix;
 }
@@ -30,5 +30,5 @@ export function groupPermissions(permissions: Data.Permissions.Permission[]): Pe
 		}
 	}
 
-	return [...groups.entries()].map(([name, items]) => ({ name, items }));
+	return [...groups].map(([name, items]) => ({ name, items }));
 }

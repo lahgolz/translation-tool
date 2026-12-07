@@ -1,8 +1,8 @@
 import { inject } from '@adonisjs/core';
 import type { HttpContext } from '@adonisjs/core/http';
 
-import ProjectQuery from '../queries/project_query.ts';
-import ProjectService from '../services/project_service.ts';
+import { ProjectQuery } from '../queries/project_query.ts';
+import { ProjectService } from '../services/project_service.ts';
 import { uploadProjectPictureValidator } from '../validators/project_picture.ts';
 
 @inject()

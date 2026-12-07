@@ -1,6 +1,8 @@
-import type { ImportDecision, ImportMode, ImportPreview, ImportSummary } from '#source_items/types';
+import type { ImportDecision, ImportMode, ImportPreview, ImportSummary } from '#source-items/types';
 
 import { urlFor } from '~/client';
+
+const HTTP_CONFLICT = 409;
 
 export interface ImportSettings {
 	mode: ImportMode;
@@ -35,16 +37,21 @@ async function send(url: string, files: File[], settings: ImportSettings, token?
 	const response = await fetch(url, {
 		method: 'POST',
 		credentials: 'same-origin',
-		headers: { Accept: 'application/json', ...(xsrf ? { 'X-XSRF-TOKEN': xsrf } : {}) },
+		headers: { Accept: 'application/json', ...(xsrf && { 'X-XSRF-TOKEN': xsrf }) },
 		body,
 	});
-	const data = (await response.json().catch(() => null)) as {
-		message?: string;
-		errors?: { message: string }[];
-		preview?: ImportPreview;
-	} | null;
 
-	return { response, data };
+	try {
+		const data = (await response.json()) as {
+			message?: string;
+			errors?: { message: string }[];
+			preview?: ImportPreview;
+		} | null;
+
+		return { response, data };
+	} catch {
+		return { response, data: null };
+	}
 }
 
 function errorMessage(data: { message?: string; errors?: { message: string }[] } | null) {
@@ -71,7 +78,7 @@ export async function applyImport(
 		return { kind: 'applied', summary: data as unknown as ImportSummary };
 	}
 
-	if (response.status === 409 && data?.preview) {
+	if (response.status === HTTP_CONFLICT && data?.preview) {
 		return { kind: 'stale', message: errorMessage(data), preview: data.preview };
 	}
 

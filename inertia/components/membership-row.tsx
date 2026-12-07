@@ -64,10 +64,10 @@ export function MembershipRow({
 	const [removing, setRemoving] = useState(false);
 	const [grant, setGrant] = useState<GrantValue>(() => grantValueFrom(membership));
 
-	const handleEditOpenChange = (next: boolean) => {
-		setEditOpen(next);
+	const handleEditOpenChange = (isOpen: boolean) => {
+		setEditOpen(isOpen);
 
-		if (next) {
+		if (isOpen) {
 			setGrant(grantValueFrom(membership));
 		}
 	};

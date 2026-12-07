@@ -81,7 +81,7 @@ export default function TranslationsIndex({
 	const languageQs = languages.join(',');
 	const filters = {
 		languages: languageQs,
-		...(state !== 'active' ? { state } : {}),
+		...(state !== 'active' && { state }),
 	};
 
 	return (

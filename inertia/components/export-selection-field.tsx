@@ -39,7 +39,7 @@ export function ExportSelectionField({
 			>
 				<ComboboxInput
 					id={name}
-					placeholder={selected.length ? `${selected.length} selected` : `Select ${label.toLowerCase()}…`}
+					placeholder={selected.length > 0 ? `${selected.length} selected` : `Select ${label.toLowerCase()}...`}
 					aria-invalid={Boolean(error)}
 					aria-describedby={error ? `${name}-error` : undefined}
 					disabled={disabled || choices.length === 0}

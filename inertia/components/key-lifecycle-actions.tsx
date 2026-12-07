@@ -18,6 +18,8 @@ import { Button } from '~/components/ui/button';
 import { Field, FieldLabel } from '~/components/ui/field';
 import { Textarea } from '~/components/ui/textarea';
 
+const MIN_ARCHIVE_REASON_LENGTH = 3;
+
 export function KeyLifecycleActions({
 	project,
 	keyItem,
@@ -110,7 +112,7 @@ export function KeyLifecycleActions({
 							<AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
 							<AlertDialogAction
 								variant="destructive"
-								disabled={pending || archiveReason.trim().length < 3}
+								disabled={pending || archiveReason.trim().length < MIN_ARCHIVE_REASON_LENGTH}
 								onClick={handleArchive}
 							>
 								Archive key

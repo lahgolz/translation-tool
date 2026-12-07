@@ -18,7 +18,9 @@ export default class GuestMiddleware {
 	async handle(context: HttpContext, next: NextFn, options: { guards?: (keyof Authenticators)[] } = {}) {
 		const { auth, session, response } = context;
 
-		for (const guard of options.guards ?? [auth.defaultGuard]) {
+		const guards = options.guards ?? [auth.defaultGuard];
+
+		for (const guard of guards) {
 			const guardCheck = await auth.use(guard).check();
 
 			if (!guardCheck) {

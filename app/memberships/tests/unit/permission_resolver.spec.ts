@@ -1,17 +1,18 @@
 import testUtils from '@adonisjs/core/services/test_utils';
 import { test } from '@japa/runner';
 
-import PermissionResolver, { type MembershipGrant } from '#memberships/services/permission_resolver';
-import type Project from '#projects/models/project';
+import Project from '#projects/models/project';
 import { createUserWithGrants } from '#test-helpers/grants';
-import type User from '#users/models/user';
+import User from '#users/models/user';
 
-const user = {} as User;
-const project = {} as Project;
+import { PermissionResolver, type MembershipGrant } from '../../services/permission_resolver.ts';
 
-function resolverWith(grants: MembershipGrant[], admin = false) {
+const user = new User();
+const project = new Project();
+
+function resolverWith(grants: MembershipGrant[], isAdmin = false) {
 	const resolver = new PermissionResolver();
-	resolver.isAdmin = async () => admin;
+	resolver.isAdmin = async () => isAdmin;
 	resolver.grantsFor = async () => grants;
 
 	return resolver;

@@ -2,13 +2,13 @@ import { inject } from '@adonisjs/core';
 import { Acl, Permission } from '@holoyan/adonisjs-permissions';
 
 import Role from '#permissions/models/role';
-import RoleService from '#permissions/services/role_service';
+import { RoleService } from '#permissions/services/role_service';
 import PermissionTransformer from '#permissions/transformers/permission_transformer';
 import type Project from '#projects/models/project';
 import type User from '#users/models/user';
 
 import AssignableRoleTransformer from '../transformers/assignable_role_transformer.ts';
-import PermissionResolver, { LANGUAGE_SCOPED_ROLES } from './permission_resolver.ts';
+import { PermissionResolver, LANGUAGE_SCOPED_ROLES } from './permission_resolver.ts';
 
 export interface GrantInput {
 	mode: 'role' | 'permissions';
@@ -86,7 +86,7 @@ export class GrantService {
 
 	private async permissionSlugsOf(grant: ResolvedGrant): Promise<Set<string>> {
 		if (grant.roleId) {
-			const role = await Role.find(grant.roleId);
+			const role = await Role.findBy('id', grant.roleId);
 			const permissions = role ? await Acl.role(role).permissions() : [];
 
 			return new Set(permissions.map((permission) => permission.slug));
@@ -98,7 +98,7 @@ export class GrantService {
 	}
 
 	private async resolveRole(project: Project | null, input: GrantInput): Promise<GrantResult> {
-		const role = input.roleId ? await Role.find(input.roleId) : null;
+		const role = input.roleId ? await Role.findBy('id', input.roleId) : null;
 
 		if (!role || role.slug === 'admin') {
 			return { success: false, error: 'Select a valid role' };
@@ -114,7 +114,7 @@ export class GrantService {
 	}
 
 	private async resolvePermissions(input: GrantInput): Promise<GrantResult> {
-		const slugs = [...new Set(input.permissions ?? [])];
+		const slugs = [...new Set(input.permissions)];
 		const permissions = await Permission.query().whereIn('slug', slugs);
 
 		if (permissions.length === 0) {

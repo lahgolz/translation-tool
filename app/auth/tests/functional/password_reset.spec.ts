@@ -1,15 +1,14 @@
 import app from '@adonisjs/core/services/app';
 import testUtils from '@adonisjs/core/services/test_utils';
 import mail from '@adonisjs/mail/services/main';
-import { test } from '@japa/runner';
-import { timeTravel } from '@japa/runner';
+import { test, timeTravel } from '@japa/runner';
 
 import Token, { TokenType } from '#common/models/token';
 import { createTestUser, TEST_USER_PASSWORD } from '#test-helpers/users';
 import User from '#users/models/user';
 
 import ResetPasswordNotification from '../../mails/reset_password_notification.ts';
-import PasswordResetService from '../../services/password_reset_service.ts';
+import { PasswordResetService } from '../../services/password_reset_service.ts';
 
 const passwordResetService = await app.container.make(PasswordResetService);
 
@@ -297,6 +296,7 @@ test.group('Password reset', (group) => {
 			.withInertia()
 			.withCsrfToken()
 			.header('referer', `/reset-password/${token}`)
+			// oxlint-disable-next-line sonarjs/no-hardcoded-passwords -- Deliberately mismatched test passwords.
 			.form({ token, password: 'new-secret123', password_confirmation: 'does-not-match' });
 
 		response.assertInertiaPropsContains({

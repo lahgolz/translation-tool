@@ -1,10 +1,10 @@
-import type { TranslationFilters } from '#source_items/validators/translations';
 import { Form } from '@adonisjs/inertia/react';
 import { HeadlessModal } from 'adonis-inertia-modal/react';
 import { cn } from 'cn';
 import { useState } from 'react';
 
 import type { Data } from '#generated/data';
+import type { TranslationFilters } from '#source-items/validators/translations';
 
 import { TranslationReviewActions } from '~/components/translation-review-actions';
 import { Button } from '~/components/ui/button';
@@ -57,7 +57,11 @@ export default function TranslationEdit({
 	const disabled = readOnly || !canEdit;
 	const fieldLabel = sourceMode ? 'Source text' : 'Translation';
 	const canReviewActions = !readOnly && Boolean(translation?.text);
-	const exceedsCharacterLimit =
+	const permissionMessage =
+		canReview || canApprove
+			? 'You can review but you do not have permission to edit it.'
+			: 'You do not have permission to edit this language.';
+	const isCharacterLimitExceeded =
 		!sourceMode && keyItem.characterLimit !== null && draftText.length > keyItem.characterLimit;
 	const translationState = translation?.state ?? 'untranslated';
 
@@ -94,11 +98,7 @@ export default function TranslationEdit({
 											className="max-h-[40dvh] min-h-40 overflow-y-auto"
 										/>
 										<p className="text-muted-foreground text-sm">
-											{readOnly
-												? `This key is ${keyItem.lifecycleState} and read-only.`
-												: canReview || canApprove
-													? 'You can review but you do not have permission to edit it.'
-													: 'You do not have permission to edit this language.'}
+											{readOnly ? `This key is ${keyItem.lifecycleState} and read-only.` : permissionMessage}
 										</p>
 										<DialogFooter>
 											<DialogClose render={<Button type="button" variant="outline" />}>Close</DialogClose>
@@ -141,10 +141,10 @@ export default function TranslationEdit({
 												<div className="flex flex-col gap-3">
 													<p
 														className={
-															exceedsCharacterLimit ? 'text-destructive text-xs' : 'text-muted-foreground text-xs'
+															isCharacterLimitExceeded ? 'text-destructive text-xs' : 'text-muted-foreground text-xs'
 														}
 													>
-														{!sourceMode && exceedsCharacterLimit
+														{!sourceMode && isCharacterLimitExceeded
 															? `This translation is ${draftText.length - (keyItem.characterLimit ?? 0)} characters over the limit.`
 															: ''}
 														{!sourceMode &&

@@ -668,9 +668,7 @@ export function groupLanguages(languages: LanguageOption[]): LanguageGroup[] {
 		}
 	}
 
-	return [...groups.entries()]
-		.map(([name, items]) => ({ name, items }))
-		.toSorted((a, b) => a.name.localeCompare(b.name));
+	return [...groups].map(([name, items]) => ({ name, items })).toSorted((a, b) => a.name.localeCompare(b.name));
 }
 
 export const LANGUAGE_GROUPS: LanguageGroup[] = groupLanguages(LANGUAGES);
@@ -708,7 +706,7 @@ export function sortProjectLanguages(codes: string[], defaultLanguage: string): 
 	});
 }
 
-export function matchesLanguageQuery(language: LanguageOption, query: string): boolean {
+export function doesLanguageMatchQuery(language: LanguageOption, query: string): boolean {
 	const normalized = query.trim().toLowerCase();
 
 	if (!normalized) {

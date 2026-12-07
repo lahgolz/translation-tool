@@ -4,10 +4,10 @@ import type { HttpContext } from '@adonisjs/core/http';
 import InvitationTransformer from '#memberships/transformers/invitation_transformer';
 import MembershipTransformer from '#memberships/transformers/membership_transformer';
 
-import ProjectPolicy from '../policies/project_policy.ts';
-import ProjectQuery from '../queries/project_query.ts';
-import ProjectPageService from '../services/project_page_service.ts';
-import ProjectService from '../services/project_service.ts';
+import { ProjectPolicy } from '../policies/project_policy.ts';
+import { ProjectQuery } from '../queries/project_query.ts';
+import { ProjectPageService } from '../services/project_page_service.ts';
+import { ProjectService } from '../services/project_service.ts';
 import ProjectTransformer from '../transformers/project_transformer.ts';
 import { createProjectValidator, updateProjectValidator } from '../validators/projects.ts';
 

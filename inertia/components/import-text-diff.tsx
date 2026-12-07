@@ -1,6 +1,9 @@
 import { diffWordsWithSpace } from 'diff';
 import { memo } from 'react';
 
+const MAX_EDIT_LENGTH = 200;
+const DIFF_TIMEOUT_MS = 10;
+
 type Props = { before: string | null; after: string };
 
 export const ImportTextDiff = memo(function ImportTextDiff({ before, after }: Props) {
@@ -14,7 +17,7 @@ export const ImportTextDiff = memo(function ImportTextDiff({ before, after }: Pr
 		);
 	}
 
-	const parts = diffWordsWithSpace(previous, after, { maxEditLength: 200, timeout: 10 }) ?? [
+	const parts = diffWordsWithSpace(previous, after, { maxEditLength: MAX_EDIT_LENGTH, timeout: DIFF_TIMEOUT_MS }) ?? [
 		{ value: previous, removed: true, added: false },
 		{ value: after, added: true, removed: false },
 	];

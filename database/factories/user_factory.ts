@@ -1,12 +1,12 @@
 import factory from '@adonisjs/lucid/factories';
-import validator from 'validator';
+import normalizeEmail from 'validator/lib/normalizeEmail.js';
 
 import User from '#users/models/user';
 
 export const UserFactory = factory
 	.define(User, ({ faker }) => {
 		return {
-			email: validator.normalizeEmail(faker.internet.email().toLowerCase()) as string,
+			email: normalizeEmail.default(faker.internet.email().toLowerCase()) as string,
 			password: faker.internet.password(),
 		};
 	})

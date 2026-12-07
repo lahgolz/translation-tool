@@ -14,6 +14,8 @@
 import 'reflect-metadata';
 import { Ignitor, prettyPrintError } from '@adonisjs/core';
 
+const FIRST_CLI_ARGUMENT = 2;
+
 /**
  * URL to the application root. AdonisJS need it to resolve
  * paths to file and directories for scaffolding commands
@@ -46,7 +48,7 @@ try {
 			});
 		})
 		.ace()
-		.handle(process.argv.splice(2));
+		.handle(process.argv.splice(FIRST_CLI_ARGUMENT));
 } catch (error) {
 	process.exitCode = 1;
 

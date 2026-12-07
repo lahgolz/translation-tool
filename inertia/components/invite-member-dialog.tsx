@@ -49,15 +49,17 @@ export function InviteMemberDialog({
 	const [email, setEmail] = useState('');
 	const [createdUrl, setCreatedUrl] = useState<string | null>(null);
 
-	const handleOpenChange = (next: boolean) => {
-		setOpen(next);
+	const handleOpenChange = (isOpen: boolean) => {
+		setOpen(isOpen);
 
-		if (!next) {
-			setGrant(EMPTY_GRANT);
-			setDelivery(DELIVERY_OPTIONS[0]);
-			setEmail('');
-			setCreatedUrl(null);
+		if (isOpen) {
+			return;
 		}
+
+		setGrant(EMPTY_GRANT);
+		setDelivery(DELIVERY_OPTIONS[0]);
+		setEmail('');
+		setCreatedUrl(null);
 	};
 
 	const handleCopyCreatedUrl = async () => {

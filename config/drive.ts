@@ -18,7 +18,7 @@ const driveConfig = defineConfig({
 			region: env.get('AWS_REGION'),
 			bucket: env.get('S3_BUCKET'),
 			endpoint: env.get('S3_ENDPOINT'),
-			forcePathStyle: Boolean(env.get('S3_ENDPOINT')),
+			forcePathStyle: !!env.get('S3_ENDPOINT'),
 			// MinIO does not support per-object ACLs; the bucket's own policy controls public access.
 			supportsACL: !env.get('S3_ENDPOINT'),
 			visibility: 'public',

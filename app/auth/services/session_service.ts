@@ -3,6 +3,8 @@ import limiter from '@adonisjs/limiter/services/main';
 
 import User from '#users/models/user';
 
+const MAX_LOGIN_ATTEMPTS = 5;
+
 export type LoginResult =
 	| { status: 'success'; user: User }
 	| { status: 'limited'; availableIn: number }
@@ -10,7 +12,7 @@ export type LoginResult =
 
 export class SessionService {
 	async authenticate(email: string, password: string, ip: string): Promise<LoginResult> {
-		const loginLimiter = limiter.use({ requests: 5, duration: '1 min', blockDuration: '20 mins' });
+		const loginLimiter = limiter.use({ requests: MAX_LOGIN_ATTEMPTS, duration: '1 min', blockDuration: '20 mins' });
 		const key = `login_${ip}_${email}`;
 
 		try {

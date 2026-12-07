@@ -1,6 +1,6 @@
 import { inject } from '@adonisjs/core';
 
-import PermissionResolver from '#memberships/services/permission_resolver';
+import { PermissionResolver } from '#memberships/services/permission_resolver';
 import type User from '#users/models/user';
 
 import type Project from '../models/project.ts';

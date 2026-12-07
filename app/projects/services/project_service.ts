@@ -1,10 +1,13 @@
-import Translation from '#source_items/models/translation';
 import type { MultipartFile } from '@adonisjs/core/bodyparser';
 import string from '@adonisjs/core/helpers/string';
 import drive from '@adonisjs/drive/services/main';
 import database from '@adonisjs/lucid/services/db';
 
+import Translation from '#source-items/models/translation';
+
 import Project from '../models/project.ts';
+
+const PICTURE_KEY_LENGTH = 24;
 
 export class ProjectService {
 	async createProject(data: { name: string; languages: string[]; defaultLanguage: string; picture?: MultipartFile }) {
@@ -125,7 +128,7 @@ export class ProjectService {
 	}
 
 	private async storePicture(file: MultipartFile) {
-		const key = `projects/${string.generateRandom(24)}.${file.extname}`;
+		const key = `projects/${string.generateRandom(PICTURE_KEY_LENGTH)}.${file.extname}`;
 
 		await file.moveToDisk(key);
 

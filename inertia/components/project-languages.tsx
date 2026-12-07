@@ -22,7 +22,7 @@ import {
 	formatLanguageLabel,
 	groupLanguages,
 	LANGUAGES,
-	matchesLanguageQuery,
+	doesLanguageMatchQuery,
 	sortProjectLanguages,
 	type LanguageOption,
 } from '~/lib/languages';
@@ -60,7 +60,7 @@ export function ProjectLanguages({ project }: { project: Data.Projects.Project }
 								items={availableLanguageGroups}
 								value={selectedLanguage}
 								onValueChange={setSelectedLanguage}
-								filter={(language, query) => matchesLanguageQuery(language, query)}
+								filter={(language, query) => doesLanguageMatchQuery(language, query)}
 								itemToStringLabel={(language) => `${language.name} (${language.code})`}
 								itemToStringValue={(language) => language.code}
 							>

@@ -5,8 +5,10 @@ import limiter from '@adonisjs/limiter/services/main';
 import User from '#users/models/user';
 
 import type Invitation from '../models/invitation.ts';
-import InvitationService, { type InvitationFailure } from './invitation_service.ts';
-import MembershipService from './membership_service.ts';
+import { InvitationService, type InvitationFailure } from './invitation_service.ts';
+import { MembershipService } from './membership_service.ts';
+
+const MAX_LOGIN_ATTEMPTS = 5;
 
 @inject()
 export class InvitationAcceptanceService {
@@ -26,7 +28,7 @@ export class InvitationAcceptanceService {
 	}
 
 	async login(email: string, password: string, ip: string) {
-		const loginLimiter = limiter.use({ requests: 5, duration: '1 min', blockDuration: '20 mins' });
+		const loginLimiter = limiter.use({ requests: MAX_LOGIN_ATTEMPTS, duration: '1 min', blockDuration: '20 mins' });
 		const key = `invitation_login_${ip}_${email}`;
 
 		try {

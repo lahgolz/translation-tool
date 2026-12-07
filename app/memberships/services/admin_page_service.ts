@@ -1,11 +1,11 @@
 import { inject } from '@adonisjs/core';
 
-import RoleService from '#permissions/services/role_service';
+import { RoleService } from '#permissions/services/role_service';
 import type User from '#users/models/user';
 
-import GrantService from './grant_service.ts';
-import InvitationService from './invitation_service.ts';
-import MembershipService from './membership_service.ts';
+import { GrantService } from './grant_service.ts';
+import { InvitationService } from './invitation_service.ts';
+import { MembershipService } from './membership_service.ts';
 
 @inject()
 export class AdminPageService {

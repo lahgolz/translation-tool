@@ -12,20 +12,13 @@ type Choice = { value: string; kind: 'existing' | 'batch' | 'typed' };
 type Props = {
 	label: string;
 	value: string;
-	/** Namespaces already in the project. */
 	namespaces: string[];
-	/** Namespaces used by files in this import, including ones that don't exist yet. */
 	batchNamespaces: string[];
 	maxLength: number;
 	disabled?: boolean;
 	onChange: (value: string) => void;
 };
 
-/**
- * Picks an existing namespace, one another file in the import is creating, or
- * creates a new one by typing it. The input text is the namespace, so there is
- * no separate "create" step.
- */
 export function ImportNamespaceCombobox({
 	label,
 	value,
@@ -43,7 +36,7 @@ export function ImportNamespaceCombobox({
 			.map((namespace): Choice => ({ value: namespace, kind: 'batch' })),
 	];
 
-	if (typed && !choices.some((choice) => choice.value === typed)) {
+	if (typed && choices.every((choice) => choice.value !== typed)) {
 		choices.unshift({ value: typed, kind: 'typed' });
 	}
 

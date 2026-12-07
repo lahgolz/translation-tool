@@ -11,7 +11,7 @@ export const STORAGE_KEY = 'theme';
 export const THEME_CHANGE_EVENT = 'themechange';
 
 function darkMediaQuery() {
-	return window.matchMedia('(prefers-color-scheme: dark)');
+	return matchMedia('(prefers-color-scheme: dark)');
 }
 
 function resolveIsDark(theme: Theme) {
@@ -29,7 +29,7 @@ export function getThemeSnapshot(): Theme {
 }
 
 export function subscribeToTheme(callback: () => void) {
-	window.addEventListener(THEME_CHANGE_EVENT, callback);
+	addEventListener(THEME_CHANGE_EVENT, callback);
 
 	const media = darkMediaQuery();
 
@@ -41,7 +41,7 @@ export function subscribeToTheme(callback: () => void) {
 	media.addEventListener('change', handleSystemChange);
 
 	return () => {
-		window.removeEventListener(THEME_CHANGE_EVENT, callback);
+		removeEventListener(THEME_CHANGE_EVENT, callback);
 		media.removeEventListener('change', handleSystemChange);
 	};
 }

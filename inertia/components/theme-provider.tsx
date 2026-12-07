@@ -23,7 +23,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
 		applyTheme(next);
 
-		window.dispatchEvent(new Event(THEME_CHANGE_EVENT));
+		dispatchEvent(new Event(THEME_CHANGE_EVENT));
 	}, []);
 
 	const value = useMemo(() => ({ theme, setTheme }), [theme, setTheme]);

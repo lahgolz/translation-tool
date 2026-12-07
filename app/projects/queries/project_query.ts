@@ -1,10 +1,10 @@
 import Project from '../models/project.ts';
 
 export class ProjectQuery {
-	async findBySlug(slug: string, withLanguages = true) {
+	async findBySlug(slug: string, shouldLoadLanguages = true) {
 		const query = Project.query().where('slug', slug);
 
-		if (withLanguages) {
+		if (shouldLoadLanguages) {
 			query.preload('languages');
 		}
 

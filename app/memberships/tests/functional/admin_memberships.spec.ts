@@ -6,13 +6,14 @@ import { test } from '@japa/runner';
 
 import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
-import InvitationNotification from '#memberships/mails/invitation_notification';
-import Invitation from '#memberships/models/invitation';
-import Membership from '#memberships/models/membership';
-import InvitationService from '#memberships/services/invitation_service';
-import MembershipService from '#memberships/services/membership_service';
 import { createUserWithGrants } from '#test-helpers/grants';
 import { createRole } from '#test-helpers/roles';
+
+import InvitationNotification from '../../mails/invitation_notification.ts';
+import Invitation from '../../models/invitation.ts';
+import Membership from '../../models/membership.ts';
+import { InvitationService } from '../../services/invitation_service.ts';
+import { MembershipService } from '../../services/membership_service.ts';
 
 const invitationService = await app.container.make(InvitationService);
 const membershipService = await app.container.make(MembershipService);
@@ -381,7 +382,8 @@ test.group('Admin memberships', (group) => {
 
 		response.assertStatus(302);
 
-		const found = await Membership.find(membership.id);
+		const found = await Membership.findBy('id', membership.id);
+
 		assert.isNull(found);
 	});
 

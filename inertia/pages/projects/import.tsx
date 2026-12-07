@@ -1,10 +1,10 @@
-import type { ImportDecision, ImportMode, ImportPreview } from '#source_items/types';
 import { Link } from '@adonisjs/inertia/react';
 import { router } from '@inertiajs/react';
 import { cn } from 'cn';
 import { Fragment, useState } from 'react';
 
 import type { Data } from '#generated/data';
+import type { ImportDecision, ImportMode, ImportPreview } from '#source-items/types';
 
 import { urlFor } from '~/client';
 import { ImportFilesStep, type ImportMapping } from '~/components/import-files-step';
@@ -61,7 +61,7 @@ export default function ImportsCreate({ project, breadcrumbs, namespaces, limits
 			language: mappings[file.path]?.language ?? null,
 			namespace: mappings[file.path]?.namespace ?? '',
 		})),
-		decisions: Object.entries(decisions).flatMap(([entry, decision]) => (decision ? [{ entry, decision }] : [])),
+		decisions: Object.entries(decisions).flatMap(([entry, decision]) => (decision ? { entry, decision } : [])),
 	});
 
 	const reset = (chosen: File[]) => {
@@ -126,10 +126,12 @@ export default function ImportsCreate({ project, breadcrumbs, namespaces, limits
 		await run(
 			async () => previewImport(project.slug, files, current),
 			(result) => {
-				if (result.kind === 'preview') {
-					setPreview(result.preview);
-					setStep('preview');
+				if (result.kind !== 'preview') {
+					return;
 				}
+
+				setPreview(result.preview);
+				setStep('preview');
 			},
 		);
 	};
@@ -187,7 +189,7 @@ export default function ImportsCreate({ project, breadcrumbs, namespaces, limits
 				))}
 			</ol>
 
-			<output className="sr-only">{processing ? 'Working…' : ''}</output>
+			<output className="sr-only">{processing ? 'Working...' : ''}</output>
 
 			{error && <FieldError>{error}</FieldError>}
 

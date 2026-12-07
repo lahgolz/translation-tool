@@ -4,7 +4,7 @@ import { BaseTransformer } from '@adonisjs/core/transformers';
 import PermissionTransformer from '#permissions/transformers/permission_transformer';
 
 import type Invitation from '../models/invitation.ts';
-import InvitationService from '../services/invitation_service.ts';
+import { InvitationService } from '../services/invitation_service.ts';
 
 export default class InvitationTransformer extends BaseTransformer<Invitation> {
 	@inject()

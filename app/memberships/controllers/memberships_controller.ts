@@ -1,10 +1,10 @@
 import { inject } from '@adonisjs/core';
 import type { HttpContext } from '@adonisjs/core/http';
 
-import ProjectQuery from '#projects/queries/project_query';
+import { ProjectQuery } from '#projects/queries/project_query';
 
-import MembershipQuery from '../queries/membership_query.ts';
-import MembershipService from '../services/membership_service.ts';
+import { MembershipQuery } from '../queries/membership_query.ts';
+import { MembershipService } from '../services/membership_service.ts';
 import { updateMembershipValidator } from '../validators/memberships.ts';
 
 @inject()

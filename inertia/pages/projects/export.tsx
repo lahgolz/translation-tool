@@ -150,7 +150,7 @@ export default function ExportsCreate({ project, languages, namespaces }: PagePr
 								</DialogClose>
 
 								<Button type="submit" disabled={processing}>
-									{processing ? 'Exporting…' : 'Download export'}
+									{processing ? 'Exporting...' : 'Download export'}
 								</Button>
 							</DialogFooter>
 						</form>

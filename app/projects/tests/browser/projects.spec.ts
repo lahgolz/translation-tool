@@ -64,6 +64,7 @@ test.group('Projects (browser)', (group) => {
 	});
 
 	test('uploads and displays a project picture', async ({ visit, route, browserContext }) => {
+		// oxlint-disable-next-line sonarjs/no-unused-vars -- Disposal restores the original disk.
 		using _ = drive.fake('s3');
 
 		await visit(route('home'));
@@ -124,6 +125,7 @@ test.group('Projects (browser)', (group) => {
 	});
 
 	test('uploads a project picture through the picture dialog', async ({ visit, route, browserContext }) => {
+		// oxlint-disable-next-line sonarjs/no-unused-vars -- Disposal restores the original disk.
 		using _ = drive.fake('s3');
 		const user = await createProjectManager();
 		await ProjectFactory.merge({ name: 'Marketing site', slug: 'marketing-site', defaultLanguage: 'en' }).create();
@@ -230,6 +232,7 @@ test.group('Projects (browser)', (group) => {
 	});
 
 	test('deletes a project picture through the picture dialog', async ({ visit, route, browserContext }) => {
+		// oxlint-disable-next-line sonarjs/no-unused-vars -- Disposal restores the original disk.
 		using _ = drive.fake('s3');
 		const user = await createProjectManager();
 		await ProjectFactory.merge({

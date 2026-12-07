@@ -1,14 +1,14 @@
 import { inject } from '@adonisjs/core';
 
-import GrantService from '#memberships/services/grant_service';
-import InvitationService from '#memberships/services/invitation_service';
-import MembershipService from '#memberships/services/membership_service';
-import PermissionResolver from '#memberships/services/permission_resolver';
+import { GrantService } from '#memberships/services/grant_service';
+import { InvitationService } from '#memberships/services/invitation_service';
+import { MembershipService } from '#memberships/services/membership_service';
+import { PermissionResolver } from '#memberships/services/permission_resolver';
 import type User from '#users/models/user';
 
 import type Project from '../models/project.ts';
-import ProjectPolicy from '../policies/project_policy.ts';
-import ProjectQuery from '../queries/project_query.ts';
+import { ProjectPolicy } from '../policies/project_policy.ts';
+import { ProjectQuery } from '../queries/project_query.ts';
 
 @inject()
 export class ProjectPageService {
@@ -24,16 +24,13 @@ export class ProjectPageService {
 	async index(user: User) {
 		const accessibleProjectIds = await this.permissionResolver.accessibleProjectIds(user);
 		const projects = await this.projectQuery.listForIds(accessibleProjectIds);
-		const manageableProjectIds = (
-			await Promise.all(
-				projects.map(async (project) => ({
-					id: project.id,
-					canManage: await this.projectPolicy.canManage(user, project),
-				})),
-			)
-		)
-			.filter((project) => project.canManage)
-			.map((project) => project.id);
+		const projectPermissions = await Promise.all(
+			projects.map(async (project) => ({
+				id: project.id,
+				canManage: await this.projectPolicy.canManage(user, project),
+			})),
+		);
+		const manageableProjectIds = projectPermissions.filter((project) => project.canManage).map((project) => project.id);
 
 		return { projects, manageableProjectIds };
 	}

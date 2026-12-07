@@ -52,7 +52,7 @@ export function LanguageMultiSelect({ languageChoices, value, onValueChange, err
 
 								<ComboboxChipsInput
 									id="languages"
-									placeholder={languages.length ? undefined : 'Select project languages...'}
+									placeholder={languages.length > 0 ? undefined : 'Select project languages...'}
 									aria-invalid={error ? true : undefined}
 								/>
 							</>

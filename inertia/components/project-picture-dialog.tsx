@@ -66,10 +66,10 @@ export function ProjectPictureDialog({ project }: { project: Data.Projects.Proje
 		setDragging(false);
 	};
 
-	const handleOpenChange = (next: boolean) => {
-		setOpen(next);
+	const handleOpenChange = (isOpen: boolean) => {
+		setOpen(isOpen);
 
-		if (!next) {
+		if (!isOpen) {
 			reset();
 		}
 	};

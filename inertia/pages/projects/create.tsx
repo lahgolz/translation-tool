@@ -31,7 +31,7 @@ import {
 import { Field, FieldError, FieldGroup, FieldLabel } from '~/components/ui/field';
 import { Input } from '~/components/ui/input';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select';
-import { formatLanguageLabel, LANGUAGE_GROUPS, matchesLanguageQuery, type LanguageOption } from '~/lib/languages';
+import { formatLanguageLabel, LANGUAGE_GROUPS, doesLanguageMatchQuery, type LanguageOption } from '~/lib/languages';
 import type { FormErrors } from '~/types';
 
 export default function ProjectsCreate() {
@@ -106,7 +106,7 @@ export default function ProjectsCreate() {
 												items={LANGUAGE_GROUPS}
 												value={languages}
 												onValueChange={handleLanguagesChange}
-												filter={(language: LanguageOption, query: string) => matchesLanguageQuery(language, query)}
+												filter={(language: LanguageOption, query: string) => doesLanguageMatchQuery(language, query)}
 												itemToStringLabel={(language: LanguageOption) => formatLanguageLabel(language)}
 												itemToStringValue={(language: LanguageOption) => language.code}
 											>
@@ -122,7 +122,7 @@ export default function ProjectsCreate() {
 																))}
 																<ComboboxChipsInput
 																	id="languages"
-																	placeholder={values.length ? undefined : 'Search by code, language or country...'}
+																	placeholder={values.length > 0 ? undefined : 'Search by code, language or country...'}
 																	aria-invalid={errors.languages ? true : undefined}
 																/>
 															</>

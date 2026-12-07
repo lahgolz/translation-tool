@@ -7,7 +7,7 @@ import User from '#users/models/user';
 
 import Invitation from '../models/invitation.ts';
 import Membership from '../models/membership.ts';
-import GrantService, { type GrantInput, type ResolvedGrant } from './grant_service.ts';
+import { GrantService, type GrantInput, type ResolvedGrant } from './grant_service.ts';
 
 @inject()
 export class MembershipService {
@@ -86,11 +86,9 @@ export class MembershipService {
 	async updateFromInput(membership: Membership, project: Project | null, data: GrantInput, actor: User) {
 		const result = await this.grantService.resolve(project, data, actor);
 
-		if (!result.success) {
-			return result;
+		if (result.success) {
+			await this.update(membership, result.grant);
 		}
-
-		await this.update(membership, result.grant);
 
 		return result;
 	}

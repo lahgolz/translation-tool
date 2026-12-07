@@ -1,7 +1,8 @@
-import type { ImportMode, ImportPreview } from '#source_items/types';
 import { Link } from '@adonisjs/inertia/react';
 import { cn } from 'cn';
 import { useState } from 'react';
+
+import type { ImportMode, ImportPreview } from '#source-items/types';
 
 import { ImportNamespaceCombobox } from '~/components/import-namespace-combobox';
 import { ImportStepHeading } from '~/components/import-step-heading';
@@ -10,6 +11,9 @@ import { Field, FieldDescription, FieldError, FieldLabel } from '~/components/ui
 import { Input } from '~/components/ui/input';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '~/components/ui/table';
+
+const BYTES_PER_KIB = 1024;
+const BYTES_PER_MIB = BYTES_PER_KIB * BYTES_PER_KIB;
 
 export type ImportMapping = { language: string | null; namespace: string };
 
@@ -41,9 +45,9 @@ type Props = {
 };
 
 function formatBytes(bytes: number) {
-	return bytes >= 1024 * 1024
-		? `${(bytes / 1024 / 1024).toFixed(1)} MB`
-		: `${Math.max(1, Math.round(bytes / 1024))} KB`;
+	return bytes >= BYTES_PER_MIB
+		? `${(bytes / BYTES_PER_MIB).toFixed(1)} MB`
+		: `${Math.max(1, Math.round(bytes / BYTES_PER_KIB))} KB`;
 }
 
 export function ImportFilesStep({
@@ -73,8 +77,9 @@ export function ImportFilesStep({
 	];
 
 	const errors = preview?.errors ?? [];
-	const unattached = errors.filter((item) => !files.some((file) => file.name === item.file));
+	const unattached = errors.filter((item) => files.every((file) => file.name !== item.file));
 	const mappable = preview !== null && filesValid;
+	const processingLabel = preview ? 'Previewing...' : 'Reading files...';
 
 	return (
 		<section className="flex flex-col gap-4" aria-labelledby="import-step-heading">
@@ -274,7 +279,7 @@ export function ImportFilesStep({
 					disabled={!mappable || processing || preview.files.some((file) => !mappings[file.path]?.language)}
 					onClick={onPreview}
 				>
-					{processing && !preview ? 'Reading files…' : processing ? 'Previewing…' : 'Preview changes'}
+					{processing ? processingLabel : 'Preview changes'}
 				</Button>
 			</div>
 		</section>

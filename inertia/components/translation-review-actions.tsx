@@ -1,7 +1,7 @@
-import type { TranslationFilters } from '#source_items/validators/translations';
 import { Form } from '@adonisjs/inertia/react';
 
 import type { Data } from '#generated/data';
+import type { TranslationFilters } from '#source-items/validators/translations';
 
 import { Button } from '~/components/ui/button';
 

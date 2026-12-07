@@ -36,7 +36,7 @@ const seedersConfig = {
 	],
 };
 
-const dbConfig = defineConfig({
+const databaseConfig = defineConfig({
 	/**
 	 * Default connection used for all queries.
 	 */
@@ -84,4 +84,4 @@ const dbConfig = defineConfig({
 	},
 });
 
-export default dbConfig;
+export default databaseConfig;

@@ -5,9 +5,10 @@ import testUtils from '@adonisjs/core/services/test_utils';
 import { test } from '@japa/runner';
 
 import { ProjectFactory } from '#database/factories/project_factory';
-import InvitationService from '#memberships/services/invitation_service';
 import { createUserWithGrants } from '#test-helpers/grants';
 import { createViewerRole } from '#test-helpers/roles';
+
+import { InvitationService } from '../../services/invitation_service.ts';
 
 const invitationService = await app.container.make(InvitationService);
 
@@ -112,11 +113,8 @@ test.group('Memberships (browser)', (group) => {
 		await page.goBack();
 		await page.waitForLoadState('networkidle');
 
-		await page.assertTextContains('body', 'Login');
-
-		const bodyText = await page.locator('body').innerText();
-		assert.notInclude(bodyText, invitation.email);
-		assert.notInclude(bodyText, invitation.token);
+		await page.assertNotVisible(page.getByText(invitation.email));
+		await page.assertNotVisible(page.getByText(invitation.token));
 	});
 
 	test('accepts an invitation by registering a new account', async ({ visit, route }) => {

@@ -1,4 +1,3 @@
-import SourceItemService from '#source_items/services/source_item_service';
 import app from '@adonisjs/core/services/app';
 import testUtils from '@adonisjs/core/services/test_utils';
 import drive from '@adonisjs/drive/services/main';
@@ -6,7 +5,8 @@ import { test } from '@japa/runner';
 
 import { UserFactory } from '#database/factories/user_factory';
 import Project from '#projects/models/project';
-import ProjectService from '#projects/services/project_service';
+import { ProjectService } from '#projects/services/project_service';
+import { SourceItemService } from '#source-items/services/source_item_service';
 import { PNG_BUFFER } from '#test-helpers/files';
 import { createUserWithGrants } from '#test-helpers/grants';
 

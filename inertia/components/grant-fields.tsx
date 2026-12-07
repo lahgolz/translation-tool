@@ -50,8 +50,14 @@ export function GrantFields({
 		() => roleOptions.find((role) => role.id.toString() === value.roleId?.toString()) ?? null,
 		[roleOptions, value.roleId],
 	);
-	const languageChoices = useMemo(() => (projectLanguages ?? []).map(toLanguageOption), [projectLanguages]);
-	const selectedLanguages = useMemo(() => value.languages.map(toLanguageOption), [value.languages]);
+	const languageChoices = useMemo(
+		() => (projectLanguages ?? []).map((language) => toLanguageOption(language)),
+		[projectLanguages],
+	);
+	const selectedLanguages = useMemo(
+		() => value.languages.map((language) => toLanguageOption(language)),
+		[value.languages],
+	);
 
 	const showLanguages = projectLanguages !== null && (selectedRole?.isLanguageScoped ?? false);
 

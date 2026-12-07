@@ -1,8 +1,8 @@
 import { inject } from '@adonisjs/core';
 import type { HttpContext } from '@adonisjs/core/http';
 
-import InvitationAcceptanceService from '../services/invitation_acceptance_service.ts';
-import InvitationService, { type InvitationFailure } from '../services/invitation_service.ts';
+import { InvitationAcceptanceService } from '../services/invitation_acceptance_service.ts';
+import { InvitationService, type InvitationFailure } from '../services/invitation_service.ts';
 import { loginForInvitationValidator, registerForInvitationValidator } from '../validators/memberships.ts';
 
 const FAILURE_MESSAGES: Record<InvitationFailure, string> = {
@@ -30,12 +30,13 @@ export default class InvitationAcceptanceController {
 		}
 
 		const existingAccount = user ? null : await this.invitationService.findUserByEmail(invitation.email);
+		const guestMode = existingAccount ? 'login' : 'register';
 
 		return inertia.render('invitations/show', {
 			token: invitation.token,
 			email: invitation.email,
 			scope: invitation.project ? invitation.project.name : 'all projects',
-			mode: user ? 'confirm' : existingAccount ? 'login' : 'register',
+			mode: user ? 'confirm' : guestMode,
 		});
 	}
 

@@ -1,5 +1,6 @@
-import SourceItem from '#source_items/models/source_item';
 import factory from '@adonisjs/lucid/factories';
+
+import SourceItem from '#source-items/models/source_item';
 
 export const SourceItemFactory = factory
 	.define(SourceItem, () => {

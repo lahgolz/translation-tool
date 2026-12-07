@@ -1,5 +1,6 @@
-import type { ImportDecision, ImportPreview } from '#source_items/types';
 import { useState } from 'react';
+
+import type { ImportDecision, ImportPreview } from '#source-items/types';
 
 import { ImportCounts } from '~/components/import-counts';
 import { ImportRowsTable } from '~/components/import-rows-table';
@@ -100,11 +101,11 @@ export function ImportPreviewStep({ preview, decisions, processing, onDecide, on
 				</Button>
 
 				<Button type="button" variant="outline" disabled={processing} onClick={onRefresh}>
-					{processing ? 'Previewing…' : 'Refresh preview'}
+					{processing ? 'Previewing...' : 'Refresh preview'}
 				</Button>
 
 				<Button type="button" disabled={!preview.token || decisionsChanged || processing} onClick={onApply}>
-					{processing ? 'Applying…' : 'Apply import'}
+					{processing ? 'Applying...' : 'Apply import'}
 				</Button>
 			</div>
 		</section>

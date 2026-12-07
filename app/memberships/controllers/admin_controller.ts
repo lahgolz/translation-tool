@@ -3,7 +3,7 @@ import type { HttpContext } from '@adonisjs/core/http';
 
 import RoleTransformer from '#permissions/transformers/role_transformer';
 
-import AdminPageService from '../services/admin_page_service.ts';
+import { AdminPageService } from '../services/admin_page_service.ts';
 import InvitationTransformer from '../transformers/invitation_transformer.ts';
 import MembershipTransformer from '../transformers/membership_transformer.ts';
 

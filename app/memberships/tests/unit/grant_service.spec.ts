@@ -5,8 +5,9 @@ import { test } from '@japa/runner';
 
 import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
-import GrantService from '#memberships/services/grant_service';
 import { createUserWithGrants, grantMembership } from '#test-helpers/grants';
+
+import { GrantService } from '../../services/grant_service.ts';
 
 const grantService = await app.container.make(GrantService);
 

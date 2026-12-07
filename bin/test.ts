@@ -3,6 +3,8 @@ import { Ignitor, prettyPrintError } from '@adonisjs/core';
 import { configure, processCLIArgs, run } from '@japa/runner';
 import * as reporters from '@japa/runner/reporters';
 
+const FIRST_CLI_ARGUMENT = 2;
+
 /*
 |--------------------------------------------------------------------------
 | Test runner entrypoint
@@ -52,9 +54,10 @@ try {
 		})
 		.testRunner()
 		.configure(async (app) => {
+			// oxlint-disable-next-line import/no-relative-parent-imports -- Japa loads its bootstrap after Adonis boots.
 			const { runnerHooks, ...config } = await import('../tests/bootstrap.js');
 
-			processCLIArgs(process.argv.splice(2));
+			processCLIArgs(process.argv.splice(FIRST_CLI_ARGUMENT));
 			configure({
 				...app.rcFile.tests,
 				...config,

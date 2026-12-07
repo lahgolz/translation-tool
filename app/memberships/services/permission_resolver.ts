@@ -149,12 +149,10 @@ export class PermissionResolver {
 	}
 
 	private async toGrant(membership: Membership): Promise<MembershipGrant> {
-		const permissions = membership.role
-			? (await Acl.role(membership.role).permissions()).map((permission) => permission.slug)
-			: membership.permissions.map((permission) => permission.slug);
+		const permissions = membership.role ? await Acl.role(membership.role).permissions() : membership.permissions;
 
 		return {
-			permissions: new Set(permissions),
+			permissions: new Set(permissions.map((permission) => permission.slug)),
 			languages: this.languageScopeOf(membership),
 		};
 	}

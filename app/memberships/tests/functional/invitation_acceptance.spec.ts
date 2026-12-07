@@ -6,12 +6,13 @@ import { DateTime } from 'luxon';
 
 import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
-import Invitation from '#memberships/models/invitation';
-import Membership from '#memberships/models/membership';
-import InvitationService from '#memberships/services/invitation_service';
-import MembershipService from '#memberships/services/membership_service';
 import { createViewerRole } from '#test-helpers/roles';
 import User from '#users/models/user';
+
+import Invitation from '../../models/invitation.ts';
+import Membership from '../../models/membership.ts';
+import { InvitationService } from '../../services/invitation_service.ts';
+import { MembershipService } from '../../services/membership_service.ts';
 
 const invitationService = await app.container.make(InvitationService);
 const membershipService = await app.container.make(MembershipService);
@@ -148,7 +149,9 @@ test.group('Invitation acceptance', (group) => {
 	test('logs in an existing user and accepts a project invitation', async ({ client, assert }) => {
 		const role = await createViewerRole();
 		const project = await ProjectFactory.create();
-		const existingUser = await User.create({ email: 'project-invitee@example.com', password: 'secret123' });
+
+		await User.create({ email: 'project-invitee@example.com', password: 'secret123' });
+
 		const invitation = await invitationService.create({
 			email: 'project-invitee@example.com',
 			project,
@@ -178,8 +181,6 @@ test.group('Invitation acceptance', (group) => {
 
 		await invitation.refresh();
 		assert.isNotNull(invitation.acceptedAt);
-
-		void existingUser;
 	});
 
 	test('atomically consumes an invitation only once', async ({ assert }) => {
@@ -264,7 +265,7 @@ test.group('Invitation acceptance', (group) => {
 
 		await membershipService.remove(membership);
 
-		assert.isNull(await Invitation.find(staleInvitation.id));
+		assert.isNull(await Invitation.findBy('id', staleInvitation.id));
 
 		const result = await invitationService.accept(staleInvitation.token, user);
 		assert.isFalse(result.success);

@@ -1,7 +1,7 @@
 import { inject } from '@adonisjs/core';
 import type { HttpContext } from '@adonisjs/core/http';
 
-import PasswordResetService from '../services/password_reset_service.ts';
+import { PasswordResetService } from '../services/password_reset_service.ts';
 import { forgotPasswordValidator, resetPasswordValidator } from '../validators/user.ts';
 
 @inject()
