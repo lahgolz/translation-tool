@@ -4,6 +4,7 @@ import { cn } from 'cn';
 import { useState } from 'react';
 
 import type { Data } from '#generated/data';
+import type { ReviewDecision } from '#source_items/translation_review';
 import type { TranslationFilters } from '#source_items/validators/translations';
 
 import { TranslationReviewActions } from '~/components/source-items/translation-review-actions';
@@ -33,8 +34,7 @@ type PageProps = InertiaProps<{
 	readOnly: boolean;
 	sourceMode: boolean;
 	canEdit: boolean;
-	canReview: boolean;
-	canApprove: boolean;
+	reviewDecisions: ReviewDecision[];
 }>;
 
 export default function TranslationEdit({
@@ -46,8 +46,7 @@ export default function TranslationEdit({
 	readOnly,
 	sourceMode,
 	canEdit,
-	canReview,
-	canApprove,
+	reviewDecisions,
 }: PageProps) {
 	const text = translation?.text ?? '';
 	const [draftText, setDraftText] = useState(text);
@@ -56,14 +55,12 @@ export default function TranslationEdit({
 	const languageLabel = language ? formatLanguageLabel(language) : languageCode;
 	const disabled = readOnly || !canEdit;
 	const fieldLabel = sourceMode ? 'Source text' : 'Translation';
-	const canReviewActions = !readOnly && Boolean(translation?.text);
-	const permissionMessage =
-		canReview || canApprove
-			? 'You can review but you do not have permission to edit it.'
-			: 'You do not have permission to edit this language.';
+	const canReviewActions = reviewDecisions.length > 0;
+	const permissionMessage = canReviewActions
+		? 'You can review but you do not have permission to edit it.'
+		: 'You do not have permission to edit this language.';
 	const isCharacterLimitExceeded =
 		!sourceMode && keyItem.characterLimit !== null && draftText.length > keyItem.characterLimit;
-	const translationState = translation?.state ?? 'untranslated';
 
 	return (
 		<HeadlessModal>
@@ -174,9 +171,7 @@ export default function TranslationEdit({
 											languageCode={languageCode}
 											filters={filters}
 											onSuccess={close}
-											translationState={translationState}
-											canReview={canReview}
-											canApprove={canApprove}
+											decisions={reviewDecisions}
 										/>
 									</div>
 								)}

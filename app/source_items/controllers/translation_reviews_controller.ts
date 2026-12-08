@@ -5,7 +5,8 @@ import { ProjectQuery } from '#projects/queries/project_query';
 
 import { KeyPolicy } from '../policies/key_policy.ts';
 import { SourceItemQuery } from '../queries/source_item_query.ts';
-import { TranslationService, type ReviewDecision } from '../services/translation_service.ts';
+import { TranslationService } from '../services/translation_service.ts';
+import type { ReviewDecision } from '../translation_review.ts';
 import { reviewTranslationValidator } from '../validators/translations.ts';
 
 @inject()
@@ -34,10 +35,9 @@ export default class TranslationReviewsController {
 		const project = await this.projectQuery.findBySlug(params.slug);
 		const sourceItem = await this.sourceItemQuery.findKey(project, params.id);
 		const languageCode = params.language;
-		const canReview = await this.keyPolicy.canReviewTranslation(user, project, languageCode);
-		const canApprove = await this.keyPolicy.canApproveTranslation(user, project, languageCode);
+		const canDecideTranslation = await this.keyPolicy.canDecideTranslation(user, project, languageCode, decision);
 
-		if ((decision === 'approve' && !canApprove) || (decision !== 'approve' && !canReview)) {
+		if (!canDecideTranslation) {
 			session.flash('error', "You don't have permission to review this language.");
 
 			return response.redirect().back();

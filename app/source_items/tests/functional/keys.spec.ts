@@ -156,6 +156,85 @@ test.group('Keys', (group) => {
 		assert.equal(keyMetadata.characterLimit, 60);
 	});
 
+	test('changes the key name and namespace using only the final pair', async ({ client, assert }) => {
+		const project = await ProjectFactory.create();
+		const user = await createUserWithGrants(['project.view', 'key.rename', 'source_item.update'], project);
+		const actor = await UserFactory.create();
+		await sourceItemService.createKey(project, { keyName: 'heading', namespace: 'old', sourceText: 'Other' }, actor);
+		const item = await sourceItemService.createKey(
+			project,
+			{ keyName: 'title', namespace: 'old', sourceText: 'Sign in' },
+			actor,
+		);
+		const translation = await Translation.findByOrFail('sourceItemId', item.id);
+
+		const response = await client
+			.put(`/projects/${project.slug}/keys/${item.id}`)
+			.loginAs(user)
+			.redirects(0)
+			.withCsrfToken()
+			.form({ keyName: 'heading', namespace: 'new' });
+
+		response.assertHeader('location', `/projects/${project.slug}/translations`);
+
+		const metadata = await KeyMetadata.findByOrFail('sourceItemId', item.id);
+		assert.equal(metadata.namespace, 'new');
+		assert.equal(metadata.keyName, 'heading');
+		await translation.refresh();
+		assert.equal(translation.sourceItemId, item.id);
+		assert.equal(translation.versionNumber, 1);
+	});
+
+	test('checks conflicts against the existing namespace for a rename-only grant', async ({ client, assert }) => {
+		const project = await ProjectFactory.create();
+		const user = await createUserWithGrants(['project.view', 'key.rename'], project);
+		const actor = await UserFactory.create();
+		await sourceItemService.createKey(project, { keyName: 'heading', sourceText: 'In the root' }, actor);
+		const item = await sourceItemService.createKey(
+			project,
+			{ keyName: 'title', namespace: 'checkout', sourceText: 'Sign in' },
+			actor,
+		);
+		const response = await client
+			.put(`/projects/${project.slug}/keys/${item.id}`)
+			.loginAs(user)
+			.redirects(0)
+			.withCsrfToken()
+			.form({ keyName: 'heading' });
+
+		response.assertHeader('location', `/projects/${project.slug}/translations`);
+		const metadata = await KeyMetadata.findByOrFail('sourceItemId', item.id);
+		assert.equal(metadata.namespace, 'checkout');
+		assert.equal(metadata.keyName, 'heading');
+	});
+
+	test('moves a key without the disabled key name and rejects an occupied destination', async ({ client, assert }) => {
+		const project = await ProjectFactory.create();
+		const user = await createUserWithGrants(['project.view', 'source_item.update'], project);
+		const actor = await UserFactory.create();
+		await sourceItemService.createKey(project, { keyName: 'heading', namespace: 'taken', sourceText: 'Other' }, actor);
+		const item = await sourceItemService.createKey(project, { keyName: 'heading', sourceText: 'Sign in' }, actor);
+		const url = `/projects/${project.slug}/keys/${item.id}`;
+		const move = await client.put(url).loginAs(user).redirects(0).withCsrfToken().form({ namespace: 'new' });
+		move.assertHeader('location', `/projects/${project.slug}/translations`);
+
+		const collision = await client
+			.put(url)
+			.loginAs(user)
+			.withInertia()
+			.withCsrfToken()
+			.header('referer', `/projects/${project.slug}/translations`)
+			.form({ keyName: 'ignored', namespace: 'taken', description: 'Should roll back' });
+
+		collision.assertInertiaPropsContains({
+			errors: { keyName: 'A key with this name already exists in this namespace.' },
+		});
+		const metadata = await KeyMetadata.findByOrFail('sourceItemId', item.id);
+		assert.equal(metadata.namespace, 'new');
+		assert.equal(metadata.keyName, 'heading');
+		assert.isNull(metadata.description);
+	});
+
 	test('updates the source text and creates a new translation version', async ({ client, assert }) => {
 		const project = await ProjectFactory.create();
 		const user = await createUserWithGrants(['project.view', 'source_item.update'], project);
@@ -360,6 +439,40 @@ test.group('Keys', (group) => {
 		restoreResponse.assertStatus(302);
 		await sourceItem.refresh();
 		assert.equal(sourceItem.lifecycleState, 'active');
+	});
+
+	test('uses the same state-specific restore permission for the list and the write', async ({ client, assert }) => {
+		const project = await ProjectFactory.create();
+		const archiver = await createUserWithGrants(['project.view', 'source_item.archive'], project);
+		const trasher = await createUserWithGrants(['project.view', 'source_item.delete'], project);
+		const actor = await UserFactory.create();
+		const archived = await sourceItemService.createKey(project, { keyName: 'archived', sourceText: 'Archive' }, actor);
+		const trashed = await sourceItemService.createKey(project, { keyName: 'trashed', sourceText: 'Trash' }, actor);
+		await sourceItemService.archiveKey(archived, 'No longer needed', actor);
+		await sourceItemService.trashKey(trashed, actor);
+
+		for (const scenario of [
+			{ item: archived, state: 'archived', allowed: archiver, denied: trasher },
+			{ item: trashed, state: 'trashed', allowed: trasher, denied: archiver },
+		]) {
+			const listUrl = `/projects/${project.slug}/translations?state=${scenario.state}`;
+			const restoreUrl = `/projects/${project.slug}/keys/${scenario.item.id}/restore`;
+
+			const deniedList = await client.get(listUrl).loginAs(scenario.denied).withInertia();
+			deniedList.assertInertiaPropsContains({ canRestore: false });
+			const allowedList = await client.get(listUrl).loginAs(scenario.allowed).withInertia();
+			allowedList.assertInertiaPropsContains({ canRestore: true });
+
+			const denied = await client.post(restoreUrl).loginAs(scenario.denied).withCsrfToken();
+			denied.assertStatus(403);
+			await scenario.item.refresh();
+			assert.equal(scenario.item.lifecycleState, scenario.state);
+
+			const allowed = await client.post(restoreUrl).loginAs(scenario.allowed).withCsrfToken().redirects(0);
+			allowed.assertStatus(302);
+			await scenario.item.refresh();
+			assert.equal(scenario.item.lifecycleState, 'active');
+		}
 	});
 
 	test('rejects trashing a key for a user without the source_item.delete permission', async ({ client }) => {

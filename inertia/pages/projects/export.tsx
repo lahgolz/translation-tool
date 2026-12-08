@@ -25,9 +25,10 @@ type PageProps = InertiaProps<{
 	project: Data.Projects.Project;
 	languages: string[];
 	namespaces: Data.SourceItems.ExportNamespace[];
+	stateOptions: ExportSelection['states'];
+	defaultStates: ExportSelection['states'];
 }>;
 
-const STATES: ExportSelection['states'] = ['untranslated', 'translated', 'reviewed', 'approved', 'outdated'];
 const FORMATS: { value: ExportSelection['format']; label: string }[] = [
 	{ value: 'flat-json', label: 'Flat JSON' },
 	{ value: 'structured-json', label: 'Structured JSON' },
@@ -35,9 +36,10 @@ const FORMATS: { value: ExportSelection['format']; label: string }[] = [
 	{ value: 'structured-yaml', label: 'Structured YAML' },
 ];
 
-export default function ExportsCreate({ project, languages, namespaces }: PageProps) {
+export default function ExportsCreate({ project, languages, namespaces, stateOptions, defaultStates }: PageProps) {
 	const [selectedLanguages, setLanguages] = useState(languages);
-	const [states, setStates] = useState<string[]>(['reviewed', 'approved']);
+
+	const [states, setStates] = useState<string[]>([...defaultStates]);
 	const [selectedNamespaces, setNamespaces] = useState(namespaces.map((namespace) => namespace.value ?? ''));
 	const [format, setFormat] = useState<ExportSelection['format']>('flat-json');
 	const [processing, setProcessing] = useState(false);
@@ -70,7 +72,7 @@ export default function ExportsCreate({ project, languages, namespaces }: PagePr
 
 		return { value: code, label: language ? formatLanguageLabel(language) : code };
 	});
-	const stateChoices = STATES.map((state) => ({ value: state, label: translationStateLabel(state) }));
+	const stateChoices = stateOptions.map((state) => ({ value: state, label: translationStateLabel(state) }));
 	const namespaceChoices = namespaces.map((namespace) => ({
 		value: namespace.value ?? '',
 		label: namespace.value ?? 'No namespace',

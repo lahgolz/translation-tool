@@ -19,8 +19,7 @@ import {
 	type ImportPreviewFile,
 	type ImportPreviewRow,
 	type ImportSummary,
-	REVIEWED_TRANSLATION_STATES,
-	type TranslationState,
+	isReviewedTranslationState,
 } from '../types.ts';
 import { compareText } from '../utils.ts';
 import { DomainEventService } from './domain_event_service.ts';
@@ -97,10 +96,6 @@ function keyId(namespace: string, keyName: string) {
 
 function digest(value: unknown) {
 	return createHash('sha256').update(JSON.stringify(value)).digest('hex');
-}
-
-function isReviewed(translation: Translation) {
-	return REVIEWED_TRANSLATION_STATES.includes(translation.state as TranslationState);
 }
 
 function mappingError(
@@ -221,7 +216,7 @@ function classify(row: ImportPreviewRow, key: ExistingKey | undefined, context: 
 	} else if (translation) {
 		row.outcome = 'update';
 
-		if (row.isSource || isReviewed(translation)) {
+		if (row.isSource || isReviewedTranslationState(translation.state)) {
 			resolveDecision(row, row.isSource ? 'source_changed' : 'reviewed_changed', context);
 		}
 	}
@@ -230,7 +225,7 @@ function classify(row: ImportPreviewRow, key: ExistingKey | undefined, context: 
 	if (key && row.isSource && row.outcome !== 'unchanged' && row.outcome !== 'skip') {
 		row.invalidates = key.translations
 			.values()
-			.filter((item) => item.languageCode !== context.project.defaultLanguage && isReviewed(item))
+			.filter((item) => item.languageCode !== context.project.defaultLanguage && isReviewedTranslationState(item.state))
 			.map((item) => ({ language: item.languageCode, state: item.state }))
 			.toArray()
 			.toSorted((a, b) => compareText(a.language, b.language));

@@ -200,9 +200,12 @@ export default function TranslationsIndex({
 										const canEdit =
 											state === 'active' &&
 											(code === project.defaultLanguage ? canEditSource : editableLanguageCodes.includes(code));
-										const canReview = state === 'active' && reviewableLanguageCodes.includes(code);
-										const canApprove = state === 'active' && approvableLanguageCodes.includes(code);
-										const canOpen = canEdit || canReview || canApprove;
+										const canReview =
+											state === 'active' &&
+											translation?.reviewDecisions.some((decision) =>
+												(decision === 'approve' ? approvableLanguageCodes : reviewableLanguageCodes).includes(code),
+											);
+										const canOpen = canEdit || canReview;
 										const translationState = translation?.state;
 
 										const content = <span>{translation?.text ?? ''}</span>;
@@ -249,13 +252,7 @@ export default function TranslationsIndex({
 
 									{showActions && (
 										<TableCell className="text-right align-top">
-											<KeyRowActions
-												project={project}
-												keyItem={key}
-												state={state}
-												canTrash={canTrash}
-												canRestore={canRestore}
-											/>
+											<KeyRowActions project={project} keyItem={key} canTrash={canTrash} canRestore={canRestore} />
 										</TableCell>
 									)}
 								</TableRow>

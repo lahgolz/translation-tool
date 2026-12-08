@@ -7,6 +7,7 @@ import ProjectTransformer from '#projects/transformers/project_transformer';
 import { SourceItemQuery } from '../queries/source_item_query.ts';
 import { ExportService } from '../services/export_service.ts';
 import ExportNamespaceTransformer from '../transformers/export_namespace_transformer.ts';
+import { REVIEWED_TRANSLATION_STATES, TRANSLATION_STATES } from '../types.ts';
 import { exportTranslationsValidator } from '../validators/export.ts';
 import { indexTranslationsValidator } from '../validators/translations.ts';
 
@@ -30,6 +31,8 @@ export default class ExportsController {
 				project: ProjectTransformer.transform(project),
 				languages,
 				namespaces: ExportNamespaceTransformer.transform(namespaces),
+				stateOptions: [...TRANSLATION_STATES],
+				defaultStates: [...REVIEWED_TRANSLATION_STATES],
 			},
 			{
 				route: 'projects.show',

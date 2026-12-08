@@ -114,6 +114,42 @@ test.group('SourceItemService', (group) => {
 		await assert.rejects(async () => sourceItemService.renameKey(second, 'auth.title', actor));
 	});
 
+	test('records the source edit actor and rejects duplicate source changes before writing', async ({ assert }) => {
+		const project = await ProjectFactory.create();
+		const actor = await UserFactory.create();
+		const editor = await UserFactory.create();
+		const item = await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Sign in' }, actor);
+
+		await assert.rejects(
+			async () =>
+				sourceItemService.updateSourceTexts(
+					project,
+					[
+						{ sourceItemId: item.id, text: 'First', minorChange: false },
+						{ sourceItemId: item.id, text: 'Second', minorChange: false },
+					],
+					editor,
+				),
+			/only once/,
+		);
+
+		const unchanged = await sourceItemService.updateSourceText(project, item, 'Sign in', editor, {
+			minorChange: false,
+		});
+		assert.equal(unchanged.versionNumber, 1);
+		assert.equal(unchanged.updatedBy, actor.id);
+		const updated = await sourceItemService.updateSourceText(project, item, 'Log in', editor, { minorChange: false });
+		assert.equal(updated.updatedBy, editor.id);
+		const versions = await TranslationVersion.query().where('translationId', updated.id).orderBy('versionNumber');
+		assert.deepEqual(
+			versions.map((version) => [version.versionNumber, version.textAfter, version.changedBy]),
+			[
+				[1, 'Sign in', actor.id],
+				[2, 'Log in', editor.id],
+			],
+		);
+	});
+
 	test('non-minor source text change flags reviewed and approved translations, leaves others alone', async ({
 		assert,
 	}) => {
@@ -356,7 +392,7 @@ test.group('SourceItemService', (group) => {
 		assert.exists(keyMetadata.archivedAt);
 		assert.equal(keyMetadata.archivedBy, actor.id);
 
-		const restored = await sourceItemService.restore(archived, actor);
+		const restored = await sourceItemService.restore(archived, actor, { canArchive: true, canTrash: false });
 		assert.equal(restored.lifecycleState, 'active');
 	});
 
@@ -373,8 +409,32 @@ test.group('SourceItemService', (group) => {
 		const trashed = await sourceItemService.trashKey(sourceItem, actor);
 		assert.equal(trashed.lifecycleState, 'trashed');
 
-		const restored = await sourceItemService.restore(trashed, actor);
+		const restored = await sourceItemService.restore(trashed, actor, { canArchive: false, canTrash: true });
 		assert.equal(restored.lifecycleState, 'active');
+	});
+
+	test('records real lifecycle changes once and rejects a different inactive transition', async ({ assert }) => {
+		const project = await ProjectFactory.create();
+		const actor = await UserFactory.create();
+		const item = await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Sign in' }, actor);
+
+		await sourceItemService.archiveKey(item, 'First reason', actor);
+		await sourceItemService.archiveKey(item, 'Retried reason', actor);
+		await assert.rejects(async () => sourceItemService.trashKey(item, actor), /from archived to trashed/);
+		const metadata = await KeyMetadata.findByOrFail('sourceItemId', item.id);
+		assert.equal(metadata.archiveReason, 'First reason');
+
+		const permissions = { canArchive: true, canTrash: false };
+		await sourceItemService.restore(item, actor, permissions);
+		await sourceItemService.restore(item, actor, permissions);
+		const events = await DomainEvent.query()
+			.where('entityId', item.id)
+			.where('entityType', 'source_item')
+			.orderBy('id');
+		assert.deepEqual(
+			events.map((event) => event.eventType),
+			['source_item.created', 'source_item.archived', 'source_item.restored'],
+		);
 	});
 
 	test('creates a key with a character limit', async ({ assert }) => {
@@ -470,7 +530,7 @@ test.group('SourceItemService', (group) => {
 
 		const archived = await sourceItemService.archiveKey(sourceItem, 'Cleanup', actor);
 
-		await sourceItemService.restore(archived, actor);
+		await sourceItemService.restore(archived, actor, { canArchive: true, canTrash: false });
 
 		const events = await DomainEvent.query().where('entityId', sourceItem.id).orderBy('id', 'asc');
 		const eventTypes = events.map((event) => event.eventType);
@@ -519,7 +579,7 @@ test.group('SourceItemService', (group) => {
 		assert.deepEqual(metadata.tags, []);
 	});
 
-	test('rejects updates to inactive keys before starting a transaction', async ({ assert }) => {
+	test('rejects key updates when a stale model still says the key is active', async ({ assert }) => {
 		const project = await ProjectFactory.create();
 		const actor = await UserFactory.create();
 		const sourceItem = await sourceItemService.createKey(
@@ -527,7 +587,8 @@ test.group('SourceItemService', (group) => {
 			{ keyName: 'auth.title', sourceText: 'Sign in' },
 			actor,
 		);
-		sourceItem.lifecycleState = 'archived';
+		await sourceItemService.archiveKey(sourceItem, 'No longer in use', actor);
+		assert.equal(sourceItem.lifecycleState, 'active');
 
 		await assert.rejects(
 			async () =>

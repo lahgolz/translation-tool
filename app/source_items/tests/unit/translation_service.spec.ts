@@ -48,6 +48,41 @@ test.group('TranslationService', (group) => {
 		);
 	});
 
+	test('rejects duplicate target changes and duplicate persisted versions', async ({ assert }) => {
+		const { actor, project, sourceItem } = await createSourceItem();
+		const translation = await translationService.update(project, sourceItem, 'fr', 'Se connecter', actor);
+
+		await assert.rejects(
+			async () =>
+				translationService.updateMany(
+					project,
+					[
+						{ sourceItemId: sourceItem.id, languageCode: 'fr', text: 'First' },
+						{ sourceItemId: sourceItem.id, languageCode: 'fr', text: 'Second' },
+					],
+					actor,
+				),
+			/only once/,
+		);
+
+		await translation.refresh();
+		assert.equal(translation.text, 'Se connecter');
+		assert.equal(translation.versionNumber, 1);
+
+		await assert.rejects(
+			async () =>
+				TranslationVersion.create({
+					translationId: translation.id,
+					versionNumber: 1,
+					textAfter: 'Duplicate',
+					stateAfter: 'translated',
+					changeSource: 'manual_edit',
+				}),
+			/translation_versions/,
+		);
+		assert.lengthOf(await TranslationVersion.query().where('translationId', translation.id), 1);
+	});
+
 	test('clears review and approval metadata when a translation changes', async ({ assert }) => {
 		const { actor, project, sourceItem } = await createSourceItem();
 		const reviewer = await UserFactory.create();

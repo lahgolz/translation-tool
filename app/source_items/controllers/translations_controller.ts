@@ -8,9 +8,11 @@ import { KeyPolicy } from '../policies/key_policy.ts';
 import { SourceItemQuery } from '../queries/source_item_query.ts';
 import { SourceItemService } from '../services/source_item_service.ts';
 import { TranslationService } from '../services/translation_service.ts';
+import { canEditSourceItem, canRestoreSourceItem } from '../source_item_lifecycle.ts';
 import KeyTransformer from '../transformers/key_transformer.ts';
 import KeyTranslationsTransformer from '../transformers/key_translations_transformer.ts';
 import TranslationTransformer from '../transformers/translation_transformer.ts';
+import { availableReviewDecisions } from '../translation_review.ts';
 import {
 	indexTranslationsValidator,
 	updateSourceTextValidator,
@@ -45,8 +47,8 @@ export default class TranslationsController {
 			state,
 			breadcrumbs: breadcrumbs.get(),
 			canCreate: permissions.canCreate,
-			canTrash: permissions.canTrash,
-			canRestore: permissions.canArchive || permissions.canTrash,
+			canTrash: canEditSourceItem(state) && permissions.canTrash,
+			canRestore: canRestoreSourceItem(state, permissions),
 			canEditSource: permissions.canEditSource,
 			editableLanguageCodes:
 				permissions.editableLanguageCodes ?? project.languages.map((language) => language.languageCode),
@@ -69,8 +71,23 @@ export default class TranslationsController {
 		const canEdit = isSourceMode
 			? await this.keyPolicy.canEditSource(user, project)
 			: await this.keyPolicy.canEditTranslation(user, project, params.language);
-		const canReview = await this.keyPolicy.canReviewTranslation(user, project, params.language);
-		const canApprove = await this.keyPolicy.canApproveTranslation(user, project, params.language);
+		const isReadOnly = !canEditSourceItem(item.lifecycleState);
+		const eligibleDecisions =
+			!isReadOnly && translation && project.languages.some((language) => language.languageCode === params.language)
+				? availableReviewDecisions(translation)
+				: [];
+		const decisions = await Promise.all(
+			eligibleDecisions.map(async (decision) => {
+				const canDecideTranslation = await this.keyPolicy.canDecideTranslation(
+					user,
+					project,
+					params.language,
+					decision,
+				);
+
+				return canDecideTranslation ? [decision] : [];
+			}),
+		);
 
 		return inertia.modal(
 			'projects/translations/edit',
@@ -80,11 +97,10 @@ export default class TranslationsController {
 				translation: TranslationTransformer.transform(translation),
 				languageCode: params.language,
 				filters,
-				readOnly: item.lifecycleState !== 'active',
+				readOnly: isReadOnly,
 				sourceMode: isSourceMode,
 				canEdit,
-				canReview,
-				canApprove,
+				reviewDecisions: decisions.flat(),
 			},
 			{
 				route: 'projects.translations.index',

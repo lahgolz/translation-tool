@@ -1,6 +1,7 @@
 import { Form } from '@adonisjs/inertia/react';
 
 import type { Data } from '#generated/data';
+import type { ReviewDecision } from '#source_items/translation_review';
 import type { TranslationFilters } from '#source_items/validators/translations';
 
 import { Button } from '~/components/ui/button';
@@ -10,9 +11,7 @@ type TranslationReviewActionsProps = {
 	keyItem: Data.SourceItems.Key;
 	languageCode: string;
 	filters: TranslationFilters;
-	translationState: string;
-	canReview: boolean;
-	canApprove: boolean;
+	decisions: ReviewDecision[];
 	onSuccess: () => void;
 };
 
@@ -21,21 +20,12 @@ export function TranslationReviewActions({
 	keyItem,
 	languageCode,
 	filters,
-	translationState,
-	canReview,
-	canApprove,
+	decisions,
 	onSuccess,
 }: TranslationReviewActionsProps) {
-	const canTakeAction =
-		(translationState === 'translated' && canReview) || (translationState === 'reviewed' && (canReview || canApprove));
-
-	if (!canTakeAction) {
-		return null;
-	}
-
 	return (
 		<div className="flex flex-wrap justify-end gap-2 border-t pt-4">
-			{translationState === 'translated' && (
+			{decisions.includes('review') && (
 				<Form
 					route="projects.keys.translations.review"
 					routeParams={{ slug: project.slug, id: keyItem.id, language: languageCode }}
@@ -50,7 +40,7 @@ export function TranslationReviewActions({
 				</Form>
 			)}
 
-			{translationState === 'reviewed' && canApprove && (
+			{decisions.includes('approve') && (
 				<Form
 					route="projects.keys.translations.approve"
 					routeParams={{ slug: project.slug, id: keyItem.id, language: languageCode }}
@@ -65,7 +55,7 @@ export function TranslationReviewActions({
 				</Form>
 			)}
 
-			{translationState === 'reviewed' && canReview && (
+			{decisions.includes('request_changes') && (
 				<Form
 					route="projects.keys.translations.requestChanges"
 					routeParams={{ slug: project.slug, id: keyItem.id, language: languageCode }}

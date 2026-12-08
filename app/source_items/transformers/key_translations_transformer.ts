@@ -1,6 +1,7 @@
 import { BaseTransformer } from '@adonisjs/core/transformers';
 
 import type SourceItem from '../models/source_item.ts';
+import { availableReviewDecisions } from '../translation_review.ts';
 
 export default class KeyTranslationsTransformer extends BaseTransformer<SourceItem> {
 	toObject() {
@@ -14,6 +15,7 @@ export default class KeyTranslationsTransformer extends BaseTransformer<SourceIt
 				languageCode: translation.languageCode,
 				text: translation.text,
 				state: translation.state,
+				reviewDecisions: availableReviewDecisions(translation),
 				versionNumber: translation.versionNumber,
 				lastSourceVersionSeen: translation.lastSourceVersionSeen,
 			})),

@@ -1,19 +1,23 @@
 import vine from '@vinejs/vine';
 
-import { uniqueKeyNameRule } from './unique_key_name.ts';
-
-export const createKeyValidator = vine.withMetaData<{ projectId: number }>().create({
+export const createKeyValidator = vine.create({
 	namespace: vine.string().trim().maxLength(120).optional().nullable(),
-	keyName: vine.string().trim().minLength(1).maxLength(200).use(uniqueKeyNameRule()),
+	keyName: vine.string().trim().minLength(1).maxLength(200),
 	sourceText: vine.string().trim().minLength(1),
 	description: vine.string().trim().maxLength(2000).optional().nullable(),
 	tags: vine.string().trim().maxLength(600).optional().nullable(),
 	characterLimit: vine.number().positive().max(10_000).optional().nullable(),
 });
 
-export const updateKeyValidator = vine.withMetaData<{ projectId: number; ignoreSourceItemId: number }>().create({
+export const updateKeyValidator = vine.withMetaData<{ canRename: boolean }>().create({
 	namespace: vine.string().trim().maxLength(120).optional().nullable(),
-	keyName: vine.string().trim().minLength(1).maxLength(200).use(uniqueKeyNameRule()),
+	keyName: vine
+		.string()
+		.trim()
+		.minLength(1)
+		.maxLength(200)
+		.optional()
+		.requiredWhen((field) => field.meta.canRename === true),
 	sourceText: vine.string().trim().minLength(1).optional(),
 	description: vine.string().trim().maxLength(2000).optional().nullable(),
 	tags: vine.string().trim().maxLength(600).optional().nullable(),

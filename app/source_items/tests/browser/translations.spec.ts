@@ -177,7 +177,11 @@ test.group('Translations (browser)', (group) => {
 			},
 		});
 
-		await indexPage.getByRole('button', { name: 'Mark as reviewed' }).click();
+		const markReviewed = indexPage.getByRole('button', { name: 'Mark as reviewed' });
+		await markReviewed.waitFor();
+		await indexPage.assertNotVisible('button:text-is("Approve")');
+		await indexPage.assertNotVisible('button:text-is("Request changes")');
+		await markReviewed.click();
 		await indexPage.assertNotVisible('.im-dialog');
 
 		const reviewedCell = indexPage.getByRole('cell', { name: /Se connecter/ });
@@ -190,6 +194,8 @@ test.group('Translations (browser)', (group) => {
 				y: Math.max((reviewedBox?.height ?? 16) - 8, 1),
 			},
 		});
+		await indexPage.getByRole('button', { name: 'Request changes' }).waitFor();
+		await indexPage.assertNotVisible('button:text-is("Mark as reviewed")');
 		await indexPage.getByRole('button', { name: 'Approve' }).click();
 		await indexPage.assertNotVisible('.im-dialog');
 		await reviewedCell.getByLabel('Approved').hover();

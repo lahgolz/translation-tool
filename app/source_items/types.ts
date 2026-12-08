@@ -9,7 +9,9 @@ export type SourceItemLifecycleState =
 	| 'trashed'
 	| 'deleted';
 
-export type TranslationState = 'untranslated' | 'translated' | 'reviewed' | 'approved' | 'outdated';
+export const TRANSLATION_STATES = ['untranslated', 'translated', 'reviewed', 'approved', 'outdated'] as const;
+
+export type TranslationState = (typeof TRANSLATION_STATES)[number];
 
 export type ChangeSource =
 	| 'manual_edit'
@@ -23,7 +25,11 @@ export type ChangeSource =
 	| 'api'
 	| 'system';
 
-export const REVIEWED_TRANSLATION_STATES: TranslationState[] = ['reviewed', 'approved'];
+export const REVIEWED_TRANSLATION_STATES = ['reviewed', 'approved'] as const satisfies readonly TranslationState[];
+
+export function isReviewedTranslationState(state: string) {
+	return REVIEWED_TRANSLATION_STATES.some((reviewed) => reviewed === state);
+}
 
 export interface ImportAttribution {
 	importEventId?: number | null;

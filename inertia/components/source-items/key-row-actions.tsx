@@ -20,13 +20,11 @@ import { Button } from '~/components/ui/button';
 export function KeyRowActions({
 	project,
 	keyItem,
-	state,
 	canTrash,
 	canRestore,
 }: {
 	project: Data.Projects.Project;
 	keyItem: Pick<Data.SourceItems.Key, 'id' | 'keyName'>;
-	state: 'active' | 'archived' | 'trashed';
 	canTrash: boolean;
 	canRestore: boolean;
 }) {
@@ -34,7 +32,7 @@ export function KeyRowActions({
 	const [open, setOpen] = useState(false);
 	const [pending, setPending] = useState(false);
 
-	if (state === 'active' && canTrash) {
+	if (canTrash) {
 		const handleTrash = () => {
 			setPending(true);
 
@@ -73,7 +71,7 @@ export function KeyRowActions({
 		);
 	}
 
-	if (state !== 'active' && canRestore) {
+	if (canRestore) {
 		const handleRestore = () => {
 			setPending(true);
 

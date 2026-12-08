@@ -28,6 +28,7 @@ import {
 	ImportTokenError,
 } from '../../services/import_service.ts';
 import { SourceItemService } from '../../services/source_item_service.ts';
+import { TranslationChanges } from '../../services/translation_changes.ts';
 import { TranslationService } from '../../services/translation_service.ts';
 import type { ImportPreview } from '../../types.ts';
 import { compareText } from '../../utils.ts';
@@ -482,7 +483,7 @@ test.group('Translation import', (group) => {
 			await app.container.make(PermissionResolver),
 			new DomainEventService(),
 			sourceItemService,
-			new FailingTranslationService(new DomainEventService()),
+			new FailingTranslationService(await app.container.make(TranslationChanges)),
 		);
 
 		await assert.rejects(async () => failing.apply(project, user, request, preview.token ?? ''), 'Disk full');

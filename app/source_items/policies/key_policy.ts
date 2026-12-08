@@ -4,12 +4,13 @@ import { PermissionResolver } from '#memberships/services/permission_resolver';
 import type Project from '#projects/models/project';
 import type User from '#users/models/user';
 
+import type { ReviewDecision } from '../translation_review.ts';
+
 export interface KeyPermissions {
 	canRename: boolean;
 	canEditMetadata: boolean;
 	canArchive: boolean;
 	canTrash: boolean;
-	canRestore: boolean;
 }
 
 @inject()
@@ -48,7 +49,6 @@ export class KeyPolicy {
 			canEditMetadata,
 			canArchive,
 			canTrash,
-			canRestore: canArchive || canTrash,
 		};
 	}
 
@@ -64,12 +64,10 @@ export class KeyPolicy {
 		return this.permissionResolver.canForLanguage(user, 'translation.update', project, languageCode);
 	}
 
-	async canReviewTranslation(user: User, project: Project, languageCode: string) {
-		return this.permissionResolver.canForLanguage(user, 'translation.review', project, languageCode);
-	}
+	async canDecideTranslation(user: User, project: Project, languageCode: string, decision: ReviewDecision) {
+		const permission = decision === 'approve' ? 'translation.approve' : 'translation.review';
 
-	async canApproveTranslation(user: User, project: Project, languageCode: string) {
-		return this.permissionResolver.canForLanguage(user, 'translation.approve', project, languageCode);
+		return this.permissionResolver.canForLanguage(user, permission, project, languageCode);
 	}
 }
 
