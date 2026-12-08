@@ -16,7 +16,7 @@ import KeyMetadata from '../../models/key_metadata.ts';
 import Translation from '../../models/translation.ts';
 import { ExportService } from '../../services/export_service.ts';
 import { SourceItemService } from '../../services/source_item_service.ts';
-import { namespaceFolder } from '../../utils.ts';
+import { namespaceFolder } from '../../translation_file_format.ts';
 
 const sourceItemService = await app.container.make(SourceItemService);
 const exportService = await app.container.make(ExportService);

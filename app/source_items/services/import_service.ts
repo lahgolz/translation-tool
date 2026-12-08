@@ -11,16 +11,7 @@ import type User from '#users/models/user';
 import KeyMetadata from '../models/key_metadata.ts';
 import SourceItem from '../models/source_item.ts';
 import Translation from '../models/translation.ts';
-import {
-	type ImportCounts,
-	type ImportDecision,
-	type ImportMode,
-	type ImportPreview,
-	type ImportPreviewFile,
-	type ImportPreviewRow,
-	type ImportSummary,
-	isReviewedTranslationState,
-} from '../types.ts';
+import type { ImportDecision, ImportMode, ImportPreview, ImportPreviewFile, ImportSummary } from '../types.ts';
 import { compareText } from '../utils.ts';
 import { DomainEventService } from './domain_event_service.ts';
 import {
@@ -30,6 +21,7 @@ import {
 	type ParsedImportFile,
 	parseImportUploads,
 } from './import_parser.ts';
+import { type ExistingImportKey, importKeyId, type MappedImportFile, planImport } from './import_plan.ts';
 import { SourceItemService } from './source_item_service.ts';
 import { TranslationService } from './translation_service.ts';
 
@@ -48,37 +40,17 @@ export interface ImportRequest {
 	decisions?: { entry: string; decision: ImportDecision }[];
 }
 
-interface ExistingKey {
-	sourceItem: SourceItem;
-	translations: Map<string, Translation>;
-}
-
-interface MappedFile {
-	file: ParsedImportFile;
-	language: string;
-	namespace: string;
-}
-
-interface PreviewState {
-	preview: ImportPreview;
-	inputDigest: string;
-	snapshotDigest: string;
-	canApply: boolean;
-	existing: Map<string, ExistingKey>;
-}
-
-interface RowContext {
-	project: Project;
-	mode: ImportMode;
-	decisions: Map<string, ImportDecision>;
-	errors: ImportFileError[];
-}
+type ImportPlan = ReturnType<typeof planImport>;
 
 export class ImportForbiddenError extends Error {}
 
 export class ImportBlockedError extends Error {}
 
-export class ImportTokenError extends Error {}
+export class ImportTokenError extends Error {
+	constructor() {
+		super('This preview has expired or no longer matches your files and settings. Refresh the preview.');
+	}
+}
 
 export class ImportStaleError extends Error {
 	constructor(public preview: ImportPreview) {
@@ -86,13 +58,7 @@ export class ImportStaleError extends Error {
 	}
 }
 
-export function importEntryId(namespace: string, keyName: string, language: string) {
-	return JSON.stringify([namespace, keyName, language]);
-}
-
-function keyId(namespace: string, keyName: string) {
-	return JSON.stringify([namespace, keyName]);
-}
+export { importEntryId } from './import_plan.ts';
 
 function digest(value: unknown) {
 	return createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -102,7 +68,7 @@ function mappingError(
 	mapping: NonNullable<ImportRequest['mappings']>[number] | undefined,
 	languageCodes: string[],
 	namespace: string,
-	duplicate: MappedFile | undefined,
+	duplicate: MappedImportFile | undefined,
 ) {
 	if (!mapping) {
 		return 'Confirm the language and namespace for this file.';
@@ -119,10 +85,6 @@ function mappingError(
 	return duplicate ? `Maps to the same language and namespace as ${duplicate.file.path}.` : null;
 }
 
-/**
- * Applies the confirmed language/namespace mappings. Without mappings the files
- * only get detected suggestions, so the user can confirm them first.
- */
 function mapFiles(
 	parsed: ParsedImportFile[],
 	request: ImportRequest,
@@ -131,7 +93,7 @@ function mapFiles(
 ) {
 	const mappings = new Map(request.mappings?.map((mapping) => [mapping.file, mapping]));
 	const files: ImportPreviewFile[] = [];
-	const mapped: MappedFile[] = [];
+	const mapped: MappedImportFile[] = [];
 
 	for (const file of parsed) {
 		const mapping = mappings.get(file.path);
@@ -167,129 +129,22 @@ function mapFiles(
 	return { files, mapped };
 }
 
-function resolveDecision(
-	row: ImportPreviewRow,
-	conflict: NonNullable<ImportPreviewRow['conflict']>,
-	context: RowContext,
-) {
-	row.conflict = conflict;
-	row.decision = context.decisions.get(row.id) ?? null;
-	const outcomes = { overwrite: 'update', skip: 'skip' } as const;
-	row.outcome = row.decision ? outcomes[row.decision] : 'conflict';
-}
-
-function classifyInactive(row: ImportPreviewRow, state: string, context: RowContext, file: string) {
-	row.reason = `Key is ${state}`;
-	resolveDecision(row, 'inactive', context);
-
-	if (row.decision !== 'overwrite') {
-		return;
-	}
-
-	row.decision = null;
-	row.outcome = 'conflict';
-	context.errors.push({
-		file,
-		message: `"${row.keyName}" is ${state} and can't be overwritten. Skip it, or restore the key and refresh the preview.`,
-	});
-}
-
-/**
- * Decides what happens to one imported value. Identical text is unchanged;
- * changed source text and reviewed targets need an explicit decision.
- */
-function classify(row: ImportPreviewRow, key: ExistingKey | undefined, context: RowContext, file: string) {
-	const translation = key?.translations.get(row.language);
-
-	if (!key) {
-		if (context.mode === 'update_existing') {
-			row.outcome = 'skip';
-			row.reason = 'Key does not exist';
-		}
-	} else if (context.mode === 'create_only') {
-		row.outcome = 'skip';
-		row.reason = 'Key already exists';
-	} else if (key.sourceItem.lifecycleState !== 'active') {
-		classifyInactive(row, key.sourceItem.lifecycleState, context, file);
-	} else if (translation?.text === row.after) {
-		row.outcome = 'unchanged';
-	} else if (translation) {
-		row.outcome = 'update';
-
-		if (row.isSource || isReviewedTranslationState(translation.state)) {
-			resolveDecision(row, row.isSource ? 'source_changed' : 'reviewed_changed', context);
-		}
-	}
-
-	// Shown for unresolved source conflicts too, so the decision can account for it.
-	if (key && row.isSource && row.outcome !== 'unchanged' && row.outcome !== 'skip') {
-		row.invalidates = key.translations
-			.values()
-			.filter((item) => item.languageCode !== context.project.defaultLanguage && isReviewedTranslationState(item.state))
-			.map((item) => ({ language: item.languageCode, state: item.state }))
-			.toArray()
-			.toSorted((a, b) => compareText(a.language, b.language));
-	}
-}
-
-function buildRows(mapped: MappedFile[], existing: Map<string, ExistingKey>, context: RowContext) {
-	const rows: ImportPreviewRow[] = [];
-
-	for (const { file, language, namespace } of mapped) {
-		for (const [keyName, text] of file.entries) {
-			const key = existing.get(keyId(namespace, keyName));
-			const translation = key?.translations.get(language);
-			const row: ImportPreviewRow = {
-				id: importEntryId(namespace, keyName, language),
-				file: file.path,
-				namespace,
-				keyName,
-				language,
-				isSource: language === context.project.defaultLanguage,
-				newKey: !key,
-				outcome: 'create',
-				conflict: null,
-				decision: null,
-				before: translation?.text ?? null,
-				after: text,
-				stateBefore: translation?.state ?? null,
-				reason: null,
-				invalidates: [],
-			};
-
-			classify(row, key, context, file.path);
-			rows.push(row);
-		}
-	}
-
-	return rows;
-}
-
-function countRows(rows: ImportPreviewRow[]): ImportCounts {
-	const count = (outcome: ImportPreviewRow['outcome']) => rows.filter((row) => row.outcome === outcome).length;
-
-	return {
-		keysCreated: new Set(
-			rows.filter((row) => row.newKey && row.outcome === 'create').map((row) => keyId(row.namespace, row.keyName)),
-		).size,
-		valuesCreated: count('create'),
-		valuesUpdated: count('update'),
-		unchanged: count('unchanged'),
-		skipped: count('skip'),
-		conflicts: count('conflict'),
-		invalidations: rows
-			.filter((row) => row.outcome === 'create' || row.outcome === 'update')
-			.reduce((total, row) => total + row.invalidates.length, 0),
-	};
-}
-
 function snapshotDigest(
 	project: Project,
 	languageCodes: string[],
-	rows: ImportPreviewRow[],
-	existing: Map<string, ExistingKey>,
+	mapped: MappedImportFile[],
+	existing: Map<string, ExistingImportKey>,
 ) {
-	const ids = [...new Set(rows.map((row) => keyId(row.namespace, row.keyName)))].toSorted(compareText);
+	const ids = [
+		...new Set(
+			mapped.flatMap(({ file, namespace }) =>
+				file.entries
+					.keys()
+					.map((keyName) => importKeyId(namespace, keyName))
+					.toArray(),
+			),
+		),
+	].toSorted(compareText);
 
 	return digest({
 		defaultLanguage: project.defaultLanguage,
@@ -322,7 +177,7 @@ export class ImportService {
 	) {}
 
 	async preview(project: Project, actor: User, request: ImportRequest) {
-		const state = await this.build(project, actor, request);
+		const state = await this.build(project, actor, request, parseImportUploads(request.uploads));
 
 		return state.preview;
 	}
@@ -337,24 +192,21 @@ export class ImportService {
 			throw new ImportForbiddenError("You don't have permission to import translations.");
 		}
 
+		const claims = encryption.decrypt<{ input: string; snapshot: string }>(token, `${TOKEN_PURPOSE}:${project.id}`);
+
+		if (!claims) {
+			throw new ImportTokenError();
+		}
+
+		const parsed = parseImportUploads(request.uploads);
+
 		return database.transaction(async (transaction) => {
 			const lockedProject = await Project.query({ client: transaction })
 				.where('id', project.id)
 				.preload('languages')
 				.forUpdate()
 				.firstOrFail();
-			const state = await this.build(lockedProject, actor, request, transaction);
-			const claims = encryption.decrypt<{ input: string; snapshot: string }>(token, `${TOKEN_PURPOSE}:${project.id}`);
-
-			if (!claims || claims.input !== state.inputDigest) {
-				throw new ImportTokenError(
-					'This preview has expired or no longer matches your files and settings. Refresh the preview.',
-				);
-			}
-
-			if (claims.snapshot !== state.snapshotDigest) {
-				throw new ImportStaleError(state.preview);
-			}
+			const state = await this.build(lockedProject, actor, request, parsed, { transaction, claims });
 
 			if (!state.canApply) {
 				const { errors, counts } = state.preview;
@@ -373,7 +225,7 @@ export class ImportService {
 	private async write(
 		project: Project,
 		actor: User,
-		{ preview, existing }: PreviewState,
+		{ preview, plan }: { preview: ImportPreview; plan: ImportPlan },
 		transaction: TransactionClientContract,
 	): Promise<ImportSummary> {
 		const event = await this.domainEventService.record(
@@ -389,58 +241,32 @@ export class ImportService {
 			transaction,
 		);
 		const attribution = { importEventId: event.id };
-		const sourceItems = new Map([...existing].map(([id, key]) => [id, key.sourceItem]));
-		const writes = preview.rows.filter((row) => row.outcome === 'create' || row.outcome === 'update');
-		const sourceTexts = new Map(
-			writes.filter((row) => row.isSource).map((row) => [keyId(row.namespace, row.keyName), row.after]),
-		);
-		const sourceItemFor = (row: ImportPreviewRow) => {
-			const sourceItem = sourceItems.get(keyId(row.namespace, row.keyName));
-
-			if (!sourceItem) {
-				throw new Error(`Key "${row.keyName}" was not found.`);
-			}
-
-			return sourceItem;
-		};
-
-		const newKeys = new Map(writes.filter((row) => row.newKey).map((row) => [keyId(row.namespace, row.keyName), row]))
-			.values()
-			.toArray();
+		const createdIds = new Map<string, number>();
 		const created = await this.sourceItemService.createKeys(
 			project,
-			newKeys.map((row) => ({
-				keyName: row.keyName,
-				namespace: row.namespace,
-				sourceText: sourceTexts.get(keyId(row.namespace, row.keyName)) ?? '',
-			})),
+			plan.newKeys.values().toArray(),
 			actor,
 			transaction,
 			attribution,
 		);
 
-		for (const [index, row] of newKeys.entries()) {
-			sourceItems.set(keyId(row.namespace, row.keyName), created[index]);
+		for (const [index, key] of plan.newKeys.keys().toArray().entries()) {
+			createdIds.set(key, created[index].id);
 		}
 
-		await this.sourceItemService.updateSourceTexts(
-			project,
-			writes
-				.filter((row) => row.isSource && !row.newKey)
-				.map((row) => ({ sourceItemId: sourceItemFor(row).id, text: row.after, minorChange: false })),
-			actor,
-			transaction,
-			attribution,
-		);
-		await this.translationService.updateMany(
-			project,
-			writes
-				.filter((row) => !row.isSource)
-				.map((row) => ({ sourceItemId: sourceItemFor(row).id, languageCode: row.language, text: row.after })),
-			actor,
-			transaction,
-			attribution,
-		);
+		await this.sourceItemService.updateSourceTexts(project, plan.sourceChanges, actor, transaction, attribution);
+
+		const enrichedTargets = plan.targets.map(({ key, sourceItemId: existingId, ...target }) => {
+			const sourceItemId = existingId ?? createdIds.get(key);
+
+			if (sourceItemId === undefined) {
+				throw new Error(`Source item for ${key} was not found.`);
+			}
+
+			return { ...target, sourceItemId };
+		});
+
+		await this.translationService.updateMany(project, enrichedTargets, actor, transaction, attribution);
 
 		const { counts } = preview;
 
@@ -449,7 +275,7 @@ export class ImportService {
 			files: preview.files.map((file) => file.path),
 			mappings: preview.files.map((file) => ({ file: file.path, language: file.language, namespace: file.namespace })),
 			mode: preview.mode,
-			decisions: preview.rows
+			decisions: plan.rows
 				.filter((row) => row.conflict)
 				.map((row) => ({ entry: row.id, conflict: row.conflict, decision: row.decision })),
 			counts,
@@ -464,57 +290,67 @@ export class ImportService {
 		project: Project,
 		actor: User,
 		request: ImportRequest,
-		transaction?: TransactionClientContract,
-	): Promise<PreviewState> {
-		const parsed = parseImportUploads(request.uploads);
+		parsed: ReturnType<typeof parseImportUploads>,
+		apply?: { transaction: TransactionClientContract; claims: { input: string; snapshot: string } },
+	) {
 		const errors = [...parsed.errors];
 		const languageCodes = project.languages.map((language) => language.languageCode).toSorted(compareText);
 		const { files, mapped } = mapFiles(parsed.files, request, languageCodes, errors);
-		const existing = await this.loadExisting(project, mapped, transaction);
 		const decisions = new Map(request.decisions?.map((item) => [item.entry, item.decision]));
-		const rows = buildRows(mapped, existing, { project, mode: request.mode, decisions, errors });
-		const counts = countRows(rows);
-		const hasChanges = counts.keysCreated + counts.valuesCreated + counts.valuesUpdated > 0;
-		const warnings = rows
-			.filter((row) => row.invalidates.length > 0)
-			.map(
-				(row) =>
-					`Overwriting the source of "${row.keyName}" marks ${row.invalidates.length} reviewed or approved translation${row.invalidates.length === 1 ? '' : 's'} as outdated.`,
-			);
-
-		if (!hasChanges && request.mappings && errors.length === 0 && counts.conflicts === 0) {
-			warnings.push('Nothing to import: every entry is unchanged or skipped.');
-		}
-
-		const inputDigest = digest({
+		const input = {
 			actor: actor.id,
 			project: project.id,
 			files: parsed.files.map((file) => [file.path, file.digest]),
 			mappings: files.map((file) => [file.path, file.language, file.namespace]),
 			mode: request.mode,
 			decisions: [...decisions].toSorted(([left], [right]) => compareText(left, right)),
-		});
-		const snapshot = snapshotDigest(project, languageCodes, rows, existing);
-		const canApply = Boolean(request.mappings) && errors.length === 0 && counts.conflicts === 0 && hasChanges;
-		const token = canApply
-			? encryption.encrypt({ input: inputDigest, snapshot }, TOKEN_LIFETIME, `${TOKEN_PURPOSE}:${project.id}`)
-			: null;
-
-		return {
-			preview: { mode: request.mode, files, rows, errors, warnings, counts, token },
-			inputDigest,
-			snapshotDigest: snapshot,
-			canApply,
-			existing,
 		};
+		const inputDigest = digest(input);
+
+		if (apply && apply.claims.input !== inputDigest) {
+			throw new ImportTokenError();
+		}
+
+		const existing = await this.loadExisting(project, mapped, apply?.transaction);
+		const snapshot = snapshotDigest(project, languageCodes, mapped, existing);
+		const isStale = Boolean(apply && apply.claims.snapshot !== snapshot);
+		const plan = planImport(mapped, existing, {
+			defaultLanguage: project.defaultLanguage,
+			mode: request.mode,
+			decisions: isStale ? new Map() : decisions,
+			errors,
+		});
+		const { rows, counts, warnings } = plan;
+		const hasChanges = counts.keysCreated + counts.valuesCreated + counts.valuesUpdated > 0;
+
+		if (!hasChanges && request.mappings && errors.length === 0 && counts.conflicts === 0) {
+			warnings.push('Nothing to import: every entry is unchanged or skipped.');
+		}
+
+		const canApply = Boolean(request.mappings) && errors.length === 0 && counts.conflicts === 0 && hasChanges;
+		const token =
+			canApply && (!apply || isStale)
+				? encryption.encrypt(
+						{ input: isStale ? digest({ ...input, decisions: [] }) : inputDigest, snapshot },
+						TOKEN_LIFETIME,
+						`${TOKEN_PURPOSE}:${project.id}`,
+					)
+				: null;
+		const preview = { mode: request.mode, files, rows, errors, warnings, counts, token };
+
+		if (isStale) {
+			throw new ImportStaleError(preview);
+		}
+
+		return { preview, plan, canApply };
 	}
 
-	private async loadExisting(project: Project, mapped: MappedFile[], transaction?: TransactionClientContract) {
+	private async loadExisting(project: Project, mapped: MappedImportFile[], transaction?: TransactionClientContract) {
 		const wanted = new Set(
 			mapped.flatMap(({ file, namespace }) =>
 				file.entries
 					.keys()
-					.map((name) => keyId(namespace, name))
+					.map((name) => importKeyId(namespace, name))
 					.toArray(),
 			),
 		);
@@ -528,7 +364,7 @@ export class ImportService {
 				.whereIn('namespace', namespaces)
 				.whereIn('keyName', names.slice(index, index + BATCH_SIZE));
 
-			matches.push(...metadata.filter((item) => wanted.has(keyId(item.namespace, item.keyName))));
+			matches.push(...metadata.filter((item) => wanted.has(importKeyId(item.namespace, item.keyName))));
 		}
 
 		const sourceItemIds = matches.map((item) => item.sourceItemId).toSorted((a, b) => a - b);
@@ -564,13 +400,13 @@ export class ImportService {
 			}
 		}
 
-		const existing = new Map<string, ExistingKey>();
+		const existing = new Map<string, ExistingImportKey>();
 
 		for (const keyMetadata of matches) {
 			const sourceItem = sourceItems.get(keyMetadata.sourceItemId);
 
 			if (sourceItem) {
-				existing.set(keyId(keyMetadata.namespace, keyMetadata.keyName), {
+				existing.set(importKeyId(keyMetadata.namespace, keyMetadata.keyName), {
 					sourceItem,
 					translations: translations.get(keyMetadata.sourceItemId) ?? new Map(),
 				});

@@ -4,39 +4,29 @@ import type { exportTranslationsValidator } from '#source_items/validators/expor
 
 import { urlFor } from '~/client';
 
+import { fieldErrors, postFileRequest, readJsonResponse } from './file-request';
+
 const OBJECT_URL_REVOKE_DELAY_MS = 1000;
+const DOWNLOAD_TYPES = new Set(['application/json', 'application/yaml', 'application/zip']);
 
 export type ExportSelection = InferInput<typeof exportTranslationsValidator>;
 
 export async function downloadExport(slug: string, selection: ExportSelection) {
-	const token = document.cookie
-		.split(';')
-		.map((cookie) => cookie.trim())
-		.find((cookie) => cookie.startsWith('XSRF-TOKEN='))
-		?.slice('XSRF-TOKEN='.length);
-	const response = await fetch(urlFor('projects.export.store', { slug }), {
-		method: 'POST',
-		credentials: 'same-origin',
-		headers: {
-			'Content-Type': 'application/json',
-			Accept: 'application/json',
-			...(token && { 'X-XSRF-TOKEN': token }),
-		},
-		body: JSON.stringify(selection),
-	});
+	const response = await postFileRequest(urlFor('projects.export.store', { slug }), JSON.stringify(selection));
 
 	if (!response.ok) {
-		const body = (await response.json()) as { errors?: { field: string; message: string }[]; message?: string };
-		const errors: Record<string, string> = body.errors?.length
-			? Object.fromEntries(body.errors.map((error) => [error.field.split('.', 1)[0], error.message]))
-			: { download: body.message ?? 'Could not export translations.' };
+		const body = await readJsonResponse(response);
+		const errors = fieldErrors(body);
 
-		return errors;
+		return Object.keys(errors).length > 0
+			? errors
+			: { download: typeof body?.message === 'string' ? body.message : 'Could not export translations.' };
 	}
 
-	const filename = response.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1];
+	const filename = response.headers.get('Content-Disposition')?.match(/^attachment; filename="([^"]+)"$/i)?.[1];
+	const contentType = response.headers.get('Content-Type')?.split(';', 1)[0].trim();
 
-	if (!filename) {
+	if (!filename || !contentType || !DOWNLOAD_TYPES.has(contentType)) {
 		throw new Error('Your session may have expired. Reload the page and try again.');
 	}
 

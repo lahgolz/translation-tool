@@ -1,11 +1,12 @@
 import { inject } from '@adonisjs/core';
 import type { HttpContext } from '@adonisjs/core/http';
+import { ValidationError } from '@vinejs/vine';
 import { readFile } from 'node:fs/promises';
 
 import { ProjectQuery } from '#projects/queries/project_query';
 import ProjectTransformer from '#projects/transformers/project_transformer';
 
-import { SourceItemQuery } from '../queries/source_item_query.ts';
+import { ExportQuery } from '../queries/export_query.ts';
 import { IMPORT_LIMITS } from '../services/import_parser.ts';
 import {
 	ImportService,
@@ -16,20 +17,23 @@ import {
 	type ImportRequest,
 } from '../services/import_service.ts';
 import ExportNamespaceTransformer from '../transformers/export_namespace_transformer.ts';
-import { invalid } from '../utils.ts';
 import { importSettingsValidator, importUploadValidator } from '../validators/import.ts';
+
+function invalid(field: string, message: string): never {
+	throw new ValidationError([{ field, message, rule: 'import' }]);
+}
 
 @inject()
 export default class ImportsController {
 	constructor(
 		private projectQuery: ProjectQuery,
-		private sourceItemQuery: SourceItemQuery,
+		private exportQuery: ExportQuery,
 		private importService: ImportService,
 	) {}
 
 	async create({ params, inertia, breadcrumbs }: HttpContext) {
 		const project = await this.projectQuery.findBySlug(params.slug);
-		const namespaces = await this.sourceItemQuery.exportNamespaces(project);
+		const namespaces = await this.exportQuery.namespaces(project);
 
 		breadcrumbs.add(project.name, `/projects/${project.slug}`);
 		breadcrumbs.add('Import', `/projects/${project.slug}/import`);

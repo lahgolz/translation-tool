@@ -11,11 +11,10 @@ import { Field, FieldDescription, FieldError, FieldLabel } from '~/components/ui
 import { Input } from '~/components/ui/input';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '~/components/ui/table';
+import type { ImportMapping } from '~/lib/source-items/use-import-session';
 
 const BYTES_PER_KIB = 1024;
 const BYTES_PER_MIB = BYTES_PER_KIB * BYTES_PER_KIB;
-
-export type ImportMapping = { language: string | null; namespace: string };
 
 const MODES: { value: ImportMode; label: string; description: string }[] = [
 	{ value: 'upsert', label: 'Create and update', description: 'Create missing keys and update existing ones.' },
@@ -38,6 +37,7 @@ type Props = {
 	namespaces: string[];
 	limits: { uploadBytes: number; files: number; entries: number; namespaceLength: number };
 	processing: boolean;
+	canPreview: boolean;
 	onChoose: (files: File[]) => void;
 	onModeChange: (mode: ImportMode) => void;
 	onMap: (path: string, mapping: ImportMapping) => void;
@@ -61,6 +61,7 @@ export function ImportFilesStep({
 	namespaces,
 	limits,
 	processing,
+	canPreview,
 	onChoose,
 	onModeChange,
 	onMap,
@@ -274,11 +275,7 @@ export function ImportFilesStep({
 					</Button>
 				)}
 
-				<Button
-					type="button"
-					disabled={!mappable || processing || preview.files.some((file) => !mappings[file.path]?.language)}
-					onClick={onPreview}
-				>
+				<Button type="button" disabled={!canPreview || processing} onClick={onPreview}>
 					{processing ? processingLabel : 'Preview changes'}
 				</Button>
 			</div>

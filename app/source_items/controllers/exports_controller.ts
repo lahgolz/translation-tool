@@ -4,6 +4,7 @@ import type { HttpContext } from '@adonisjs/core/http';
 import { ProjectQuery } from '#projects/queries/project_query';
 import ProjectTransformer from '#projects/transformers/project_transformer';
 
+import { ExportQuery } from '../queries/export_query.ts';
 import { SourceItemQuery } from '../queries/source_item_query.ts';
 import { ExportService } from '../services/export_service.ts';
 import ExportNamespaceTransformer from '../transformers/export_namespace_transformer.ts';
@@ -16,6 +17,7 @@ export default class ExportsController {
 	constructor(
 		private projectQuery: ProjectQuery,
 		private sourceItemQuery: SourceItemQuery,
+		private exportQuery: ExportQuery,
 		private exportService: ExportService,
 	) {}
 
@@ -23,7 +25,7 @@ export default class ExportsController {
 		const { languages: requested } = await request.validateUsing(indexTranslationsValidator);
 		const project = await this.projectQuery.findBySlug(params.slug);
 		const languages = this.sourceItemQuery.languageCodes(project, requested);
-		const namespaces = await this.sourceItemQuery.exportNamespaces(project);
+		const namespaces = await this.exportQuery.namespaces(project);
 
 		return inertia.modal(
 			'projects/export',

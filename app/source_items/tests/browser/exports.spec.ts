@@ -204,6 +204,19 @@ test.group('Translation export (browser)', (group) => {
 
 		await page.assertVisible(page.getByRole('alert'));
 
+		await page.route(
+			`**/projects/${project.slug}/export`,
+			async (request) =>
+				request.fulfill({
+					contentType: 'text/html',
+					body: '<p>Sign in</p>',
+					headers: { 'Content-Disposition': 'attachment; filename="fr.json"' },
+				}),
+			{ times: 1 },
+		);
+		await page.getByRole('button', { name: 'Download export', exact: true }).click();
+		await page.assertVisible(page.getByText('Your session may have expired.', { exact: false }));
+
 		const pending = page.waitForEvent('download');
 		await page.getByRole('button', { name: 'Download export', exact: true }).click();
 		const download = await pending;

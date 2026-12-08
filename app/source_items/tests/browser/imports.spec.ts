@@ -220,6 +220,89 @@ test.group('Translation import (browser)', (group) => {
 		await page.assertDisabled(apply);
 	});
 
+	test('changes mode without carrying an earlier overwrite decision', async ({
+		visit,
+		route,
+		browserContext,
+		assert,
+	}) => {
+		const { project, user } = await setupImport();
+
+		await visit(route('home'));
+		await browserContext.loginAs(user);
+		const page = await visit(route('projects.import.create', { slug: project.slug }));
+
+		await page.waitForFunction("document.activeElement?.id === 'import-step-heading'");
+		await page.getByLabel('Files', { exact: true }).setInputFiles(jsonFile('en.json', { title: 'Replacement' }));
+		await page.getByRole('button', { name: 'Preview changes' }).click();
+		const overwrite = page.getByRole('button', { name: 'Overwrite', exact: true });
+		await overwrite.click();
+		await page.getByRole('button', { name: 'Refresh preview' }).click();
+		await page.assertNotDisabled(page.getByRole('button', { name: 'Apply import' }));
+
+		await page.getByRole('button', { name: 'Back', exact: true }).click();
+		await page.locator('#import-mode').click();
+		await page.getByRole('option', { name: 'Update existing', exact: false }).click();
+		await page.getByRole('button', { name: 'Preview changes' }).click();
+
+		await page.assertVisible(overwrite);
+		assert.equal(await overwrite.getAttribute('aria-pressed'), 'false');
+		await page.assertDisabled(page.getByRole('button', { name: 'Apply import' }));
+	});
+
+	test('reconfirms stale conflicts and retries a malformed apply reply without navigating', async ({
+		visit,
+		route,
+		browserContext,
+		assert,
+	}) => {
+		const { project, user, key, actor } = await setupImport();
+
+		await visit(route('home'));
+		await browserContext.loginAs(user);
+		const page = await visit(route('projects.import.create', { slug: project.slug }));
+
+		await page.waitForFunction("document.activeElement?.id === 'import-step-heading'");
+		await page.getByLabel('Files', { exact: true }).setInputFiles(jsonFile('en.json', { title: 'Replacement' }));
+		await page.getByRole('button', { name: 'Preview changes' }).click();
+		const overwrite = page.getByRole('button', { name: 'Overwrite', exact: true });
+		const refresh = page.getByRole('button', { name: 'Refresh preview' });
+		const apply = page.getByRole('button', { name: 'Apply import' });
+		await overwrite.click();
+		await sourceItemService.updateSourceText(project, key, 'Changed before refresh', actor, { minorChange: false });
+		await refresh.click();
+		await page.assertVisible(page.getByText('Review the refreshed conflicts before applying.', { exact: false }));
+		assert.equal(await overwrite.getAttribute('aria-pressed'), 'false');
+		await page.assertDisabled(apply);
+
+		await overwrite.click();
+		await refresh.click();
+		await page.assertNotDisabled(apply);
+
+		await sourceItemService.updateSourceText(project, key, 'Concurrent edit', actor, { minorChange: false });
+		await apply.click();
+		await page.assertVisible(page.getByText('Translations changed since this preview.', { exact: false }));
+		assert.equal(await overwrite.getAttribute('aria-pressed'), 'false');
+		await page.assertDisabled(apply);
+		await page.assertVisible(page.getByText('Concurrent edit', { exact: true }));
+
+		await overwrite.click();
+		await refresh.click();
+		await page.assertNotDisabled(apply);
+		await page.route(
+			`**/projects/${project.slug}/import`,
+			async (request) => request.fulfill({ json: { unexpected: true } }),
+			{ times: 1 },
+		);
+		await apply.click();
+		await page.assertVisible(page.getByText('The server returned an unexpected import response.', { exact: false }));
+		assert.equal(await overwrite.getAttribute('aria-pressed'), 'true');
+		await page.assertNotDisabled(apply);
+
+		await apply.click();
+		await page.waitForURL(route('projects.translations.index', { slug: project.slug }));
+	});
+
 	test('structural errors block until the offending file is removed', async ({ visit, route, browserContext }) => {
 		const { project, user } = await setupImport();
 

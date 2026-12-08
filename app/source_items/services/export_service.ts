@@ -1,58 +1,52 @@
 import { inject } from '@adonisjs/core';
+import { ValidationError } from '@vinejs/vine';
 import type { Infer } from '@vinejs/vine/types';
 import { zipSync } from 'fflate';
 import { stringify } from 'yaml';
 
 import type Project from '#projects/models/project';
 
-import type SourceItem from '../models/source_item.ts';
-import { SourceItemQuery } from '../queries/source_item_query.ts';
-import { compareText, dictionaryFor, invalid, namespaceFolder } from '../utils.ts';
+import { type ExportEntry, ExportQuery } from '../queries/export_query.ts';
+import { dictionaryFor, InvalidStructuredKey, namespaceFolder } from '../translation_file_format.ts';
+import { compareText } from '../utils.ts';
 import type { exportTranslationsValidator } from '../validators/export.ts';
 
 export type ExportSelection = Infer<typeof exportTranslationsValidator>;
 
 const JSON_INDENT = 2;
 
-function entriesFor(keys: SourceItem[], language: string, states: Set<string>) {
-	const entries: [string, string][] = [];
-
-	for (const key of keys) {
-		const translation = key.translations.find((item) => item.languageCode === language);
-
-		if (translation && states.has(translation.state)) {
-			entries.push([key.keyMetadata.keyName, translation.text]);
-		}
-	}
-
-	return entries;
+function invalid(field: string, message: string): never {
+	throw new ValidationError([{ field, message, rule: 'export' }]);
 }
 
 function buildExportFiles(
-	keys: SourceItem[],
+	entries: ExportEntry[],
 	selection: ExportSelection,
 	namespaces: string[],
 	languages: string[],
 	isJson: boolean,
 ) {
-	const sortedKeys = keys.toSorted((a, b) => compareText(a.keyMetadata.keyName, b.keyMetadata.keyName));
-	const groups = Map.groupBy(sortedKeys, (key) => key.keyMetadata.namespace);
-	const states = new Set<string>(selection.states);
+	const sorted = entries.toSorted((a, b) => compareText(a.keyName, b.keyName));
+	const groups = Map.groupBy(sorted, (entry) => JSON.stringify([entry.namespace, entry.languageCode]));
 	const isStructured = selection.format.startsWith('structured');
 	const files: Record<string, Uint8Array> = Object.create(null);
 
 	for (const namespace of namespaces) {
-		const keysInNamespace = groups.get(namespace) ?? [];
 		const folder = namespace ? `${namespaceFolder(namespace)}/` : '';
 
 		for (const language of languages) {
-			const entries = entriesFor(keysInNamespace, language, states);
+			const group = groups.get(JSON.stringify([namespace, language]));
 
-			if (entries.length === 0) {
+			if (!group) {
 				continue;
 			}
 
-			const dictionary = dictionaryFor(entries, isStructured, namespace, language);
+			const dictionary = dictionaryFor(
+				group.map(({ keyName, text }) => [keyName, text]),
+				isStructured,
+				namespace,
+				language,
+			);
 			const path = `${folder}${language}.${isJson ? 'json' : 'yaml'}`;
 
 			files[path] = Buffer.from(isJson ? `${JSON.stringify(dictionary, null, JSON_INDENT)}\n` : stringify(dictionary));
@@ -64,12 +58,12 @@ function buildExportFiles(
 
 @inject()
 export class ExportService {
-	constructor(private sourceItemQuery: SourceItemQuery) {}
+	constructor(private exportQuery: ExportQuery) {}
 
 	async download(project: Project, selection: ExportSelection) {
 		const languages = [...new Set(selection.languages)].toSorted(compareText);
 		const namespaces = [...new Set(selection.namespaces.map((namespace) => namespace ?? ''))].toSorted(compareText);
-		const availableNamespaces = await this.sourceItemQuery.exportNamespaces(project);
+		const availableNamespaces = await this.exportQuery.namespaces(project);
 
 		if (languages.some((code) => project.languages.every((language) => language.languageCode !== code))) {
 			invalid('languages', 'Select enabled languages from this project.');
@@ -79,9 +73,19 @@ export class ExportService {
 			invalid('namespaces', 'Select namespaces containing active keys in this project.');
 		}
 
-		const keys = await this.sourceItemQuery.exportKeys(project, namespaces, languages);
+		const entries = await this.exportQuery.entries(project, { namespaces, languages, states: selection.states });
 		const isJson = selection.format.endsWith('json');
-		const files = buildExportFiles(keys, selection, namespaces, languages, isJson);
+		let files: Record<string, Uint8Array>;
+
+		try {
+			files = buildExportFiles(entries, selection, namespaces, languages, isJson);
+		} catch (error) {
+			if (error instanceof InvalidStructuredKey) {
+				invalid('format', error.message);
+			}
+
+			throw error;
+		}
 
 		const paths = Object.keys(files);
 

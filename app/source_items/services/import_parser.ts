@@ -2,10 +2,10 @@ import { Unzip, UnzipInflate, unzipSync } from 'fflate';
 import { createHash } from 'node:crypto';
 import { isAlias, isMap, isScalar, isSeq, type Node, parseDocument } from 'yaml';
 
-import { compareText, namespaceFolder } from '../utils.ts';
+import { namespaceFromFolder, TRANSLATION_FILE_DEPTH_LIMIT } from '../translation_file_format.ts';
+import { compareText } from '../utils.ts';
 
 const MIB = 1_048_576;
-const HEX_RADIX = 16;
 const ESCAPE_LENGTH = 2;
 const NAMESPACED_PATH_LENGTH = 2;
 const ZIP_SIGNATURE = 'PK\u{3}\u{4}';
@@ -17,7 +17,7 @@ export const IMPORT_LIMITS = {
 	expandedBytes: 20 * MIB,
 	files: 100,
 	entries: 10_000,
-	depth: 50,
+	depth: TRANSLATION_FILE_DEPTH_LIMIT,
 	valueLength: 100_000,
 	keyNameLength: 200,
 	namespaceLength: 120,
@@ -380,32 +380,6 @@ function parseDocumentBytes(
 	};
 }
 
-function decodeNamespaceFolder(folder: string) {
-	if (!/^(?:[A-Za-z0-9_-]|%[0-9A-F]{2})+$/.test(folder)) {
-		fail(`Folder "${folder}" is not an exported namespace folder.`);
-	}
-
-	const bytes = Buffer.from(
-		folder.replaceAll(/%([0-9A-F]{2})|./g, (match, hex: string | undefined) =>
-			hex ? String.fromCodePoint(Number.parseInt(hex, HEX_RADIX)) : match,
-		),
-		'latin1',
-	);
-	let namespace: string;
-
-	try {
-		namespace = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-	} catch {
-		fail(`Folder "${folder}" is not an exported namespace folder.`);
-	}
-
-	if (namespaceFolder(namespace) !== folder) {
-		fail(`Folder "${folder}" is not an exported namespace folder.`);
-	}
-
-	return namespace;
-}
-
 function hasControlCharacter(value: string) {
 	for (const character of value) {
 		if (character === '\u{7F}' || character < ' ') {
@@ -630,7 +604,11 @@ export function parseImportUploads(uploads: ImportUpload[]) {
 		try {
 			const documents = readZipEntries(archive.bytes).map((entry) => {
 				const segments = entry.name.split('/');
-				const namespace = segments.length === NAMESPACED_PATH_LENGTH ? decodeNamespaceFolder(segments[0]) : '';
+				const namespace = segments.length === NAMESPACED_PATH_LENGTH ? namespaceFromFolder(segments[0]) : '';
+
+				if (namespace === null) {
+					fail(`Folder "${segments[0]}" is not an exported namespace folder.`);
+				}
 
 				return { path: entry.name, bytes: entry.bytes, namespace };
 			});

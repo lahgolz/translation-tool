@@ -100,7 +100,11 @@ export function ImportRowsTable({ rows, decisions, onDecide, disabled }: Props) 
 										<span className="block">
 											Marks outdated:{' '}
 											{row.invalidates
-												.map((item) => `${item.language} (${translationStateLabel(item.state)})`)
+												.map((item) =>
+													item.finalState
+														? `${item.language} (${translationStateLabel(item.state)} → Outdated → ${translationStateLabel(item.finalState)})`
+														: `${item.language} (${translationStateLabel(item.state)})`,
+												)
 												.join(', ')}
 										</span>
 									)}

@@ -375,6 +375,86 @@ test.group('Translation import', (group) => {
 		}
 	});
 
+	test('plans the invalidation and final state when the source and a reviewed target are both overwritten', async ({
+		assert,
+	}) => {
+		const { project, actor, user } = await setupImport();
+		const item = await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Title' }, actor);
+
+		for (const language of ['fr', 'de']) {
+			await translationService.update(project, item, language, `Old ${language}`, actor);
+			await translationService.review(project, item, language, actor);
+		}
+
+		const { request, preview } = await previewFor(
+			project,
+			user,
+			{
+				'fr.json': { title: '' },
+				'en.json': { title: 'New source' },
+			},
+			{
+				decisions: ['en', 'fr'].map((language) => ({
+					entry: importEntryId('', 'title', language),
+					decision: 'overwrite',
+				})),
+			},
+		);
+
+		assert.isString(preview.token);
+		assert.deepEqual(preview.rows.find((row) => row.isSource)?.invalidates, [
+			{ language: 'de', state: 'reviewed' },
+			{ language: 'fr', state: 'reviewed', finalState: 'untranslated' },
+		]);
+		const summary = await importService.apply(project, user, request, preview.token ?? '');
+		assert.deepEqual(summary.counts, preview.counts);
+		assert.equal(summary.counts.invalidations, 2);
+		const german = await translationOf(project, 'title', 'de');
+		assert.equal(german?.state, 'outdated');
+		const french = await translationOf(project, 'title', 'fr');
+		assert.equal(french?.state, 'untranslated');
+		const versions = await versionsOf(french);
+		assert.deepEqual(
+			versions
+				.filter((version) => version.importEventId === summary.importEventId)
+				.map((version) => [version.stateAfter, version.changeSource]),
+			[
+				['outdated', 'source_change'],
+				['untranslated', 'import'],
+			],
+		);
+	});
+
+	test('reopens conflict decisions when a preview is stale', async ({ assert }) => {
+		const { project, actor, user } = await setupImport();
+		const item = await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Title' }, actor);
+		const french = importEntryId('', 'title', 'fr');
+		const source = importEntryId('', 'title', 'en');
+		await translationService.update(project, item, 'fr', 'Titre', actor);
+		await translationService.review(project, item, 'fr', actor);
+		const files = { 'en.json': { title: 'New source' }, 'fr.json': { title: 'Replacement' } };
+		const { request, preview } = await previewFor(project, user, files, {
+			decisions: [
+				{ entry: source, decision: 'skip' },
+				{ entry: french, decision: 'overwrite' },
+			],
+		});
+		assert.isString(preview.token);
+
+		await translationService.update(project, item, 'fr', 'New reviewed value', actor);
+		await translationService.review(project, item, 'fr', actor);
+
+		const error = await rejection(importService.apply(project, user, request, preview.token ?? ''));
+		assert.instanceOf(error, ImportStaleError);
+		const refreshed = (error as ImportStaleError).preview;
+		assert.isNull(refreshed.token);
+		assert.equal(refreshed.counts.conflicts, 2);
+		assert.isTrue(refreshed.rows.every((row) => row.decision === null && row.outcome === 'conflict'));
+		assert.equal(refreshed.rows.find((row) => row.id === french)?.before, 'New reviewed value');
+		const unchanged = await translationOf(project, 'title', 'fr');
+		assert.equal(unchanged?.text, 'New reviewed value');
+	});
+
 	test('reviewed target overwrite replaces review and unreviewed changes are proposed updates', async ({ assert }) => {
 		const { project, actor, user } = await setupImport();
 		const key = await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Title' }, actor);
@@ -744,6 +824,7 @@ test.group('Translation import (HTTP)', (group) => {
 		);
 
 		unchangedTokenless.assertStatus(422);
+		unchangedTokenless.assertBodyContains({ errors: [{ field: 'token', rule: 'import' }] });
 	});
 
 	test('requires authentication, CSRF, both permissions, and the requested project', async ({ client, assert }) => {
@@ -810,6 +891,7 @@ test.group('Translation import (HTTP)', (group) => {
 			.field('settings', '{not json');
 
 		malformed.assertStatus(422);
+		malformed.assertBodyContains({ errors: [{ field: 'settings', rule: 'import' }] });
 		assert.lengthOf(await KeyMetadata.query().where('projectId', project.id), 0);
 	});
 

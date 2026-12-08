@@ -12,7 +12,8 @@ import SourceItem from '../models/source_item.ts';
 import Translation from '../models/translation.ts';
 import type { KeyPermissions } from '../policies/key_policy.ts';
 import { canEditSourceItem, canRestoreSourceItem, shouldChangeKeyLifecycle } from '../source_item_lifecycle.ts';
-import { type ImportAttribution, isReviewedTranslationState } from '../types.ts';
+import { sourceChangeInvalidatesTranslation } from '../translation_review.ts';
+import type { ImportAttribution } from '../types.ts';
 import { DomainEventService, type RecordDomainEventInput } from './domain_event_service.ts';
 import {
 	CLEARED_REVIEW,
@@ -563,7 +564,7 @@ export class SourceItemService {
 		}
 
 		for (const translation of item.translations) {
-			if (translation.languageCode === project.defaultLanguage || !isReviewedTranslationState(translation.state)) {
+			if (!sourceChangeInvalidatesTranslation(project.defaultLanguage, translation)) {
 				continue;
 			}
 

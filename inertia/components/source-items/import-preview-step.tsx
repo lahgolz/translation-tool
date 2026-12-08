@@ -11,18 +11,29 @@ type Props = {
 	preview: ImportPreview;
 	decisions: Partial<Record<string, ImportDecision>>;
 	processing: boolean;
+	isCurrent: boolean;
+	canApply: boolean;
 	onDecide: (entry: string, decision: ImportDecision) => void;
 	onBack: () => void;
 	onRefresh: () => void;
 	onApply: () => void;
 };
 
-export function ImportPreviewStep({ preview, decisions, processing, onDecide, onBack, onRefresh, onApply }: Props) {
+export function ImportPreviewStep({
+	preview,
+	decisions,
+	processing,
+	isCurrent,
+	canApply,
+	onDecide,
+	onBack,
+	onRefresh,
+	onApply,
+}: Props) {
 	const [openGroups, setOpenGroups] = useState<Partial<Record<string, boolean>>>({});
 
 	const { rows, counts } = preview;
 	const conflictRows = rows.filter((row) => row.conflict);
-	const decisionsChanged = conflictRows.some((row) => (decisions[row.id] ?? null) !== row.decision);
 	const groups = [
 		{ title: 'New', rows: rows.filter((row) => row.outcome === 'create' && !row.conflict) },
 		{ title: 'Updated', rows: rows.filter((row) => row.outcome === 'update' && !row.conflict) },
@@ -34,10 +45,10 @@ export function ImportPreviewStep({ preview, decisions, processing, onDecide, on
 		<section className="flex flex-col gap-4" aria-labelledby="import-step-heading">
 			<ImportStepHeading>Review changes</ImportStepHeading>
 
-			{decisionsChanged ? (
-				<output className="text-sm">Refresh the preview to update counts before applying your decisions.</output>
-			) : (
+			{isCurrent ? (
 				<ImportCounts counts={counts} />
+			) : (
+				<output className="text-sm">Refresh the preview to update counts before applying your decisions.</output>
 			)}
 
 			{preview.errors.length > 0 && (
@@ -51,7 +62,7 @@ export function ImportPreviewStep({ preview, decisions, processing, onDecide, on
 				</div>
 			)}
 
-			{!decisionsChanged && preview.warnings.length > 0 && (
+			{isCurrent && preview.warnings.length > 0 && (
 				<div className="flex flex-col gap-1">
 					<h3 className="font-medium">Warnings</h3>
 					<ul className="text-muted-foreground ml-4 list-disc text-sm">
@@ -104,7 +115,7 @@ export function ImportPreviewStep({ preview, decisions, processing, onDecide, on
 					{processing ? 'Previewing...' : 'Refresh preview'}
 				</Button>
 
-				<Button type="button" disabled={!preview.token || decisionsChanged || processing} onClick={onApply}>
+				<Button type="button" disabled={!canApply || processing} onClick={onApply}>
 					{processing ? 'Applying...' : 'Apply import'}
 				</Button>
 			</div>

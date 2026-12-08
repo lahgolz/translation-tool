@@ -1,3 +1,5 @@
+import { isReviewedTranslationState } from './types.ts';
+
 export const REVIEW_TRANSITIONS = {
 	review: {
 		from: 'translated',
@@ -32,4 +34,11 @@ export function availableReviewDecisions(translation: { text: string; state: str
 	return (Object.keys(REVIEW_TRANSITIONS) as ReviewDecision[]).filter((decision) =>
 		canApplyReviewDecision(translation, decision),
 	);
+}
+
+export function sourceChangeInvalidatesTranslation(
+	sourceLanguage: string,
+	translation: { languageCode: string; state: string },
+) {
+	return translation.languageCode !== sourceLanguage && isReviewedTranslationState(translation.state);
 }

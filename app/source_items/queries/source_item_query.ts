@@ -1,6 +1,5 @@
 import type Project from '#projects/models/project';
 
-import KeyMetadata from '../models/key_metadata.ts';
 import SourceItem from '../models/source_item.ts';
 import Translation from '../models/translation.ts';
 import type { SourceItemLifecycleState } from '../types.ts';
@@ -42,25 +41,6 @@ export class SourceItemQuery {
 
 	async findTranslation(sourceItemId: number, languageCode: string) {
 		return Translation.query().where('sourceItemId', sourceItemId).andWhere('languageCode', languageCode).first();
-	}
-
-	async exportNamespaces(project: Project) {
-		return KeyMetadata.query()
-			.where('projectId', project.id)
-			.whereHas('sourceItem', (query) => query.where('type', 'key').where('lifecycleState', 'active'))
-			.select('namespace')
-			.distinct()
-			.orderBy('namespace');
-	}
-
-	async exportKeys(project: Project, namespaces: string[], languages: string[]) {
-		return SourceItem.query()
-			.where('projectId', project.id)
-			.where('type', 'key')
-			.where('lifecycleState', 'active')
-			.whereHas('keyMetadata', (query) => query.whereIn('namespace', namespaces))
-			.preload('keyMetadata')
-			.preload('translations', (query) => query.whereIn('languageCode', languages));
 	}
 }
 

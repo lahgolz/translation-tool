@@ -69,7 +69,7 @@ export interface ImportPreviewRow {
 	after: string;
 	stateBefore: string | null;
 	reason: string | null;
-	invalidates: { language: string; state: string }[];
+	invalidates: { language: string; state: string; finalState?: 'translated' | 'untranslated' }[];
 }
 
 export interface ImportCounts {

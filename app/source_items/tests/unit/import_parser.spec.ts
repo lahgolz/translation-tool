@@ -5,7 +5,8 @@ import { mock } from 'node:test';
 import { stringify } from 'yaml';
 
 import { IMPORT_LIMITS, parseImportUploads } from '../../services/import_parser.ts';
-import { compareText, dictionaryFor, namespaceFolder } from '../../utils.ts';
+import { dictionaryFor, namespaceFolder, TRANSLATION_FILE_DEPTH_LIMIT } from '../../translation_file_format.ts';
+import { compareText } from '../../utils.ts';
 
 function upload(name: string, content: string | Uint8Array) {
 	return { name, bytes: typeof content === 'string' ? Buffer.from(content) : content };
@@ -76,6 +77,35 @@ test.group('Import parser', (group) => {
 			['x.w', 'flat'],
 			['x.y.z', 'deep'],
 		]);
+	});
+
+	test('structured export keeps over-depth paths flat and round-trips both formats', ({ assert }) => {
+		const maximumDepth = Array.from({ length: TRANSLATION_FILE_DEPTH_LIMIT }, () => 'a').join('.');
+		const overDepth = `b.${maximumDepth}`;
+		const entries: [string, string][] = [
+			[maximumDepth, 'parent'],
+			[overDepth, 'child'],
+			['other.deep', 'nested'],
+		];
+		const dictionary = dictionaryFor(entries, true, '', 'en');
+
+		assert.equal(dictionary[overDepth], 'child');
+		assert.deepEqual(Object.keys(dictionary.other ?? {}), ['deep']);
+		for (const [name, content] of [
+			['en.json', JSON.stringify(dictionary)],
+			['en.yaml', stringify(dictionary)],
+		]) {
+			const result = parseOne(name, content);
+
+			assert.deepEqual(result.errors, []);
+			assert.deepEqual(sorted(result.files[0].entries), sorted(entries));
+		}
+
+		const atLimit = dictionaryFor([[maximumDepth, 'allowed']], true, '', 'en');
+		const nested = parseOne('en.json', JSON.stringify(atLimit));
+		assert.deepEqual(nested.errors, []);
+		assert.equal(nested.files[0].structure, 'nested');
+		assert.equal(nested.files[0].entries.get(maximumDepth), 'allowed');
 	});
 
 	test('rejects duplicate definitions', ({ assert }) => {
