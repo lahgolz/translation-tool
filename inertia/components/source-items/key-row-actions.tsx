@@ -3,6 +3,7 @@ import { Trash2Icon } from 'lucide-react';
 import { useState } from 'react';
 
 import type { Data } from '#generated/data';
+import type { TranslationFilters } from '#source_items/validators/translations';
 
 import {
 	AlertDialog,
@@ -16,77 +17,91 @@ import {
 	AlertDialogTrigger,
 } from '~/components/ui/alert-dialog';
 import { Button } from '~/components/ui/button';
+import { EDITOR_MUTATION_OPTIONS, updateEditorWindow } from '~/lib/source-items/editor-navigation';
 
 export function KeyRowActions({
 	project,
 	keyItem,
-	canTrash,
-	canRestore,
+	action,
+	filters,
 }: {
 	project: Data.Projects.Project;
 	keyItem: Pick<Data.SourceItems.Key, 'id' | 'keyName'>;
-	canTrash: boolean;
-	canRestore: boolean;
+	action: Data.SourceItems.KeyTranslations['action'];
+	filters: TranslationFilters;
 }) {
 	const router = useRouter();
+
 	const [open, setOpen] = useState(false);
 	const [pending, setPending] = useState(false);
 
-	if (canTrash) {
-		const handleTrash = () => {
-			setPending(true);
+	switch (action) {
+		case 'trash': {
+			const handleTrash = () => {
+				setPending(true);
 
-			router.visit(
-				{ route: 'projects.keys.trash', routeParams: { slug: project.slug, id: keyItem.id } },
-				{
-					method: 'delete',
-					preserveScroll: true,
-					onSuccess: () => setOpen(false),
-					onFinish: () => setPending(false),
-				},
+				router.visit(
+					{ route: 'projects.keys.trash', routeParams: { slug: project.slug, id: keyItem.id }, qs: filters },
+					{
+						method: 'delete',
+						...EDITOR_MUTATION_OPTIONS,
+						onSuccess: (page) => {
+							updateEditorWindow(page);
+							setOpen(false);
+						},
+						onFinish: () => setPending(false),
+					},
+				);
+			};
+
+			return (
+				<AlertDialog open={open} onOpenChange={setOpen}>
+					<AlertDialogTrigger render={<Button variant="ghost" size="icon-sm" />}>
+						<Trash2Icon className="pointer-events-none" />
+						<span className="sr-only">Move {keyItem.keyName} to trash</span>
+					</AlertDialogTrigger>
+
+					<AlertDialogContent>
+						<AlertDialogHeader>
+							<AlertDialogTitle>Move &quot;{keyItem.keyName}&quot; to trash?</AlertDialogTitle>
+							<AlertDialogDescription>You can restore it later from the Trashed tab.</AlertDialogDescription>
+						</AlertDialogHeader>
+
+						<AlertDialogFooter>
+							<AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
+							<AlertDialogAction variant="destructive" disabled={pending} onClick={handleTrash}>
+								Move to trash
+							</AlertDialogAction>
+						</AlertDialogFooter>
+					</AlertDialogContent>
+				</AlertDialog>
 			);
-		};
+		}
 
-		return (
-			<AlertDialog open={open} onOpenChange={setOpen}>
-				<AlertDialogTrigger render={<Button variant="ghost" size="icon-sm" />}>
-					<Trash2Icon className="pointer-events-none" />
-					<span className="sr-only">Move {keyItem.keyName} to trash</span>
-				</AlertDialogTrigger>
+		case 'restore': {
+			const handleRestore = () => {
+				setPending(true);
 
-				<AlertDialogContent>
-					<AlertDialogHeader>
-						<AlertDialogTitle>Move &quot;{keyItem.keyName}&quot; to trash?</AlertDialogTitle>
-						<AlertDialogDescription>You can restore it later from the Trashed tab.</AlertDialogDescription>
-					</AlertDialogHeader>
+				router.visit(
+					{ route: 'projects.keys.restore', routeParams: { slug: project.slug, id: keyItem.id }, qs: filters },
+					{
+						method: 'post',
+						...EDITOR_MUTATION_OPTIONS,
+						onSuccess: updateEditorWindow,
+						onFinish: () => setPending(false),
+					},
+				);
+			};
 
-					<AlertDialogFooter>
-						<AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
-						<AlertDialogAction variant="destructive" disabled={pending} onClick={handleTrash}>
-							Move to trash
-						</AlertDialogAction>
-					</AlertDialogFooter>
-				</AlertDialogContent>
-			</AlertDialog>
-		);
-	}
-
-	if (canRestore) {
-		const handleRestore = () => {
-			setPending(true);
-
-			router.visit(
-				{ route: 'projects.keys.restore', routeParams: { slug: project.slug, id: keyItem.id } },
-				{ method: 'post', preserveScroll: true, onFinish: () => setPending(false) },
+			return (
+				<Button variant="outline" size="sm" onClick={handleRestore} disabled={pending}>
+					Restore
+				</Button>
 			);
-		};
+		}
 
-		return (
-			<Button variant="outline" size="sm" onClick={handleRestore} disabled={pending}>
-				Restore
-			</Button>
-		);
+		default: {
+			return null;
+		}
 	}
-
-	return null;
 }

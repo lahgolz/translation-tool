@@ -18,21 +18,29 @@ export class KeyPolicy {
 	constructor(private permissionResolver: PermissionResolver) {}
 
 	async indexPermissions(user: User, project: Project) {
-		const [canCreate, canArchive, canTrash, canEditSource] = await Promise.all([
-			this.canCreate(user, project),
-			this.permissionResolver.can(user, 'source_item.archive', project),
-			this.permissionResolver.can(user, 'source_item.delete', project),
-			this.canEditSource(user, project),
-		]);
-
-		return {
-			canCreate,
+		const [
 			canArchive,
 			canTrash,
 			canEditSource,
-			editableLanguageCodes: await this.permissionResolver.languagesFor(user, 'translation.update', project),
-			reviewableLanguageCodes: await this.permissionResolver.languagesFor(user, 'translation.review', project),
-			approvableLanguageCodes: await this.permissionResolver.languagesFor(user, 'translation.approve', project),
+			editableLanguageCodes,
+			reviewableLanguageCodes,
+			approvableLanguageCodes,
+		] = await Promise.all([
+			this.permissionResolver.can(user, 'source_item.archive', project),
+			this.permissionResolver.can(user, 'source_item.delete', project),
+			this.canEditSource(user, project),
+			this.permissionResolver.languagesFor(user, 'translation.update', project),
+			this.permissionResolver.languagesFor(user, 'translation.review', project),
+			this.permissionResolver.languagesFor(user, 'translation.approve', project),
+		]);
+
+		return {
+			canArchive,
+			canTrash,
+			canEditSource,
+			editableLanguageCodes,
+			reviewableLanguageCodes,
+			approvableLanguageCodes,
 		};
 	}
 

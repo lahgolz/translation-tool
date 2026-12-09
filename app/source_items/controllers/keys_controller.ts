@@ -5,13 +5,13 @@ import { ValidationError } from '@vinejs/vine';
 import { ProjectQuery } from '#projects/queries/project_query';
 import ProjectTransformer from '#projects/transformers/project_transformer';
 
+import { editorLocation, editorSaved } from '../editor_location.ts';
 import { KeyPolicy } from '../policies/key_policy.ts';
 import { SourceItemQuery } from '../queries/source_item_query.ts';
 import { KeyIdentityConflict, SourceItemService } from '../services/source_item_service.ts';
+import { TranslationEditor } from '../services/translation_editor.ts';
 import { canEditSourceItem } from '../source_item_lifecycle.ts';
-import KeyTransformer from '../transformers/key_transformer.ts';
 import { archiveKeyValidator, createKeyValidator, updateKeyValidator } from '../validators/keys.ts';
-import { indexTranslationsValidator } from '../validators/translations.ts';
 
 @inject()
 export default class KeysController {
@@ -20,29 +20,33 @@ export default class KeysController {
 		private sourceItemService: SourceItemService,
 		private keyPolicy: KeyPolicy,
 		private sourceItemQuery: SourceItemQuery,
+		private editor: TranslationEditor,
 	) {}
 
-	async create({ params, inertia }: HttpContext) {
+	async create({ params, request, inertia }: HttpContext) {
 		const project = await this.projectQuery.findBySlug(params.slug);
+		const location = await editorLocation(project, request, this.sourceItemQuery);
 
-		return inertia.modal(
-			'projects/keys/create',
-			{ project: ProjectTransformer.transform(project) },
-			{ route: 'projects.translations.index', params: { slug: project.slug } },
-		);
+		return inertia
+			.modal(
+				'projects/keys/create',
+				{ project: ProjectTransformer.transform(project), filters: location.filters },
+				location.backdrop,
+			)
+			.forceBase();
 	}
 
 	async store({ params, request, auth, response, session }: HttpContext) {
 		const user = auth.getUserOrFail();
 		const project = await this.projectQuery.findBySlug(params.slug);
+		const location = await editorLocation(project, request, this.sourceItemQuery);
 		const data = await request.validateUsing(createKeyValidator);
 
 		try {
-			await this.sourceItemService.createKey(project, data, user);
+			const item = await this.sourceItemService.createKey(project, data, user);
+			const message = location.state === 'active' ? 'Key created' : 'Key created in Active';
 
-			session.flash('success', 'Key created');
-
-			return response.redirect().toRoute('projects.translations.index', { slug: project.slug });
+			return editorSaved({ response, session }, location, item.id, message);
 		} catch (error) {
 			if (error instanceof KeyIdentityConflict) {
 				throw new ValidationError([
@@ -59,32 +63,34 @@ export default class KeysController {
 	async edit({ params, request, auth, inertia }: HttpContext) {
 		const user = auth.getUserOrFail();
 		const project = await this.projectQuery.findBySlug(params.slug);
-		const item = await this.sourceItemQuery.findKey(project, params.id);
-		const permissions = await this.keyPolicy.permissions(user, project);
-		const filters = await request.validateUsing(indexTranslationsValidator);
+		const location = await editorLocation(project, request, this.sourceItemQuery);
+		const [{ item, keyItem }, permissions] = await Promise.all([
+			this.editor.key(project, params.id),
+			this.keyPolicy.permissions(user, project),
+		]);
+		const canEdit = canEditSourceItem(item.lifecycleState);
 
-		return inertia.modal(
-			'projects/keys/edit',
-			{
-				project: ProjectTransformer.transform(project),
-				keyItem: KeyTransformer.transform(item),
-				filters,
-				readOnly: !canEditSourceItem(item.lifecycleState),
-				canRename: permissions.canRename,
-				canEditMetadata: permissions.canEditMetadata,
-			},
-			{
-				route: 'projects.translations.index',
-				params: { slug: project.slug },
-				qs: filters,
-			},
-		);
+		return inertia
+			.modal(
+				'projects/keys/edit',
+				{
+					project: ProjectTransformer.transform(project),
+					keyItem,
+					filters: location.filters,
+					readOnly: !canEdit,
+					canRename: canEdit && permissions.canRename,
+					canEditMetadata: canEdit && permissions.canEditMetadata,
+				},
+				location.backdrop,
+			)
+			.forceBase();
 	}
 
 	async update({ params, request, auth, response, session }: HttpContext) {
 		const user = auth.getUserOrFail();
 		const project = await this.projectQuery.findBySlug(params.slug);
 		const item = await this.sourceItemQuery.findKey(project, params.id);
+		const location = await editorLocation(project, request, this.sourceItemQuery);
 		const permissions = await this.keyPolicy.permissions(user, project);
 		const data = await request.validateUsing(updateKeyValidator, {
 			meta: { canRename: permissions.canRename },
@@ -104,47 +110,42 @@ export default class KeysController {
 			return response.redirect().back();
 		}
 
-		session.flash('success', 'Key updated');
-
-		return response.redirect().toRoute('projects.translations.index', { slug: project.slug });
+		return editorSaved({ response, session }, location, item.id, 'Key updated');
 	}
 
 	async archive({ params, request, auth, response, session }: HttpContext) {
 		const user = auth.getUserOrFail();
-		const project = await this.projectQuery.findBySlug(params.slug, false);
+		const project = await this.projectQuery.findBySlug(params.slug);
 		const item = await this.sourceItemQuery.findKey(project, params.id);
+		const location = await editorLocation(project, request, this.sourceItemQuery);
 		const { reason } = await request.validateUsing(archiveKeyValidator);
 
 		await this.sourceItemService.archiveKey(item, reason, user);
 
-		session.flash('success', 'Key archived');
-
-		return response.redirect().back();
+		return editorSaved({ response, session }, location, item.id, 'Key archived');
 	}
 
-	async trash({ params, auth, response, session }: HttpContext) {
+	async trash({ params, request, auth, response, session }: HttpContext) {
 		const user = auth.getUserOrFail();
-		const project = await this.projectQuery.findBySlug(params.slug, false);
+		const project = await this.projectQuery.findBySlug(params.slug);
 		const item = await this.sourceItemQuery.findKey(project, params.id);
+		const location = await editorLocation(project, request, this.sourceItemQuery);
 
 		await this.sourceItemService.trashKey(item, user);
 
-		session.flash('success', 'Key moved to trash');
-
-		return response.redirect().back();
+		return editorSaved({ response, session }, location, item.id, 'Key moved to trash');
 	}
 
-	async restore({ params, auth, response, session }: HttpContext) {
+	async restore({ params, request, auth, response, session }: HttpContext) {
 		const user = auth.getUserOrFail();
-		const project = await this.projectQuery.findBySlug(params.slug, false);
+		const project = await this.projectQuery.findBySlug(params.slug);
 		const item = await this.sourceItemQuery.findKey(project, params.id);
+		const location = await editorLocation(project, request, this.sourceItemQuery);
 
 		const permissions = await this.keyPolicy.permissions(user, project);
 
 		await this.sourceItemService.restore(item, user, permissions);
 
-		session.flash('success', 'Key restored');
-
-		return response.redirect().back();
+		return editorSaved({ response, session }, location, item.id, 'Key restored');
 	}
 }

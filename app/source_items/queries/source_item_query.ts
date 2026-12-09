@@ -1,7 +1,6 @@
 import type Project from '#projects/models/project';
 
 import SourceItem from '../models/source_item.ts';
-import Translation from '../models/translation.ts';
 import type { SourceItemLifecycleState } from '../types.ts';
 
 export class SourceItemQuery {
@@ -20,27 +19,22 @@ export class SourceItemQuery {
 	}
 
 	async findKey(project: Project, id: string | number) {
-		return SourceItem.query()
-			.where('projectId', project.id)
-			.andWhere('id', id)
-			.andWhere('type', 'key')
-			.preload('keyMetadata')
-			.preload('translations', (query) => query.where('languageCode', project.defaultLanguage))
-			.firstOrFail();
+		return SourceItem.query().where('projectId', project.id).where('type', 'key').where('id', id).firstOrFail();
 	}
 
-	async listKeys(project: Project, state: SourceItemLifecycleState, languageCodes: string[]) {
-		return SourceItem.query()
-			.where('projectId', project.id)
-			.andWhere('type', 'key')
-			.andWhere('lifecycleState', state)
-			.preload('keyMetadata')
-			.preload('translations', (query) => query.whereIn('languageCode', languageCodes))
-			.orderBy('id', 'desc');
+	async findEditorKey(project: Project, id: string | number, languages: string[]) {
+		return this.editorKeys(project, undefined, languages).where('id', id).firstOrFail();
 	}
 
-	async findTranslation(sourceItemId: number, languageCode: string) {
-		return Translation.query().where('sourceItemId', sourceItemId).andWhere('languageCode', languageCode).first();
+	editorKeys(project: Project, state: SourceItemLifecycleState | undefined, languageCodes: string[]) {
+		const languages = [...new Set([project.defaultLanguage, ...languageCodes])];
+
+		return SourceItem.query()
+			.where('projectId', project.id)
+			.where('type', 'key')
+			.if(!!state, (query) => query.where('lifecycleState', state ?? 'active'))
+			.preload('keyMetadata')
+			.preload('translations', (query) => query.whereIn('languageCode', languages));
 	}
 }
 

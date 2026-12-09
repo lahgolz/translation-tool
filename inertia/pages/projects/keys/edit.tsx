@@ -7,6 +7,7 @@ import type { TranslationFilters } from '#source_items/validators/translations';
 import { KeyFormFields } from '~/components/source-items/key-form-fields';
 import { Badge } from '~/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '~/components/ui/dialog';
+import { closeEditorModal, EDITOR_MUTATION_OPTIONS, updateEditorWindow } from '~/lib/source-items/editor-navigation';
 import type { InertiaProps } from '~/types';
 
 type PageProps = InertiaProps<{
@@ -23,8 +24,8 @@ export default function KeysEdit({ project, keyItem, filters, readOnly, canRenam
 
 	return (
 		<HeadlessModal>
-			{({ close }) => (
-				<Dialog open onOpenChange={(open) => !open && close()}>
+			{() => (
+				<Dialog open onOpenChange={(open) => !open && closeEditorModal(project.slug, filters)}>
 					<DialogContent className="sm:max-w-2xl">
 						<div className="flex flex-col gap-6">
 							<DialogHeader className="flex-row flex-wrap items-center gap-2">
@@ -45,7 +46,8 @@ export default function KeysEdit({ project, keyItem, filters, readOnly, canRenam
 								route="projects.keys.update"
 								routeParams={{ slug: project.slug, id: keyItem.id }}
 								qs={filters}
-								onSuccess={close}
+								options={EDITOR_MUTATION_OPTIONS}
+								onSuccess={updateEditorWindow}
 							>
 								{({ errors, processing }) => (
 									<KeyFormFields

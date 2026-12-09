@@ -2,6 +2,7 @@ import { Form } from '@adonisjs/inertia/react';
 import { HeadlessModal } from 'adonis-inertia-modal/react';
 
 import type { Data } from '#generated/data';
+import type { TranslationFilters } from '#source_items/validators/translations';
 
 import { Button } from '~/components/ui/button';
 import {
@@ -16,17 +17,24 @@ import {
 import { Field, FieldError, FieldGroup, FieldLabel } from '~/components/ui/field';
 import { Input } from '~/components/ui/input';
 import { Textarea } from '~/components/ui/textarea';
+import { closeEditorModal, EDITOR_MUTATION_OPTIONS, updateEditorWindow } from '~/lib/source-items/editor-navigation';
 import type { FormErrors, InertiaProps } from '~/types';
 
-type PageProps = InertiaProps<{ project: Data.Projects.Project }>;
+type PageProps = InertiaProps<{ project: Data.Projects.Project; filters: TranslationFilters }>;
 
-export default function KeysCreate({ project }: PageProps) {
+export default function KeysCreate({ project, filters }: PageProps) {
 	return (
 		<HeadlessModal>
-			{({ close }) => (
-				<Dialog open onOpenChange={(open) => !open && close()}>
+			{() => (
+				<Dialog open onOpenChange={(open) => !open && closeEditorModal(project.slug, filters)}>
 					<DialogContent className="sm:max-w-2xl">
-						<Form route="projects.keys.store" routeParams={{ slug: project.slug }} onSuccess={close}>
+						<Form
+							route="projects.keys.store"
+							routeParams={{ slug: project.slug }}
+							qs={filters}
+							options={EDITOR_MUTATION_OPTIONS}
+							onSuccess={updateEditorWindow}
+						>
 							{({ errors, processing }: { errors: FormErrors; processing: boolean }) => (
 								<div className="flex flex-col gap-6">
 									<DialogHeader>

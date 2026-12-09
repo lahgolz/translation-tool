@@ -5,6 +5,7 @@ import type { ReviewDecision } from '#source_items/translation_review';
 import type { TranslationFilters } from '#source_items/validators/translations';
 
 import { Button } from '~/components/ui/button';
+import { EDITOR_MUTATION_OPTIONS, updateEditorWindow } from '~/lib/source-items/editor-navigation';
 
 type TranslationReviewActionsProps = {
 	project: Data.Projects.Project;
@@ -12,7 +13,6 @@ type TranslationReviewActionsProps = {
 	languageCode: string;
 	filters: TranslationFilters;
 	decisions: ReviewDecision[];
-	onSuccess: () => void;
 };
 
 export function TranslationReviewActions({
@@ -21,7 +21,6 @@ export function TranslationReviewActions({
 	languageCode,
 	filters,
 	decisions,
-	onSuccess,
 }: TranslationReviewActionsProps) {
 	return (
 		<div className="flex flex-wrap justify-end gap-2 border-t pt-4">
@@ -30,7 +29,8 @@ export function TranslationReviewActions({
 					route="projects.keys.translations.review"
 					routeParams={{ slug: project.slug, id: keyItem.id, language: languageCode }}
 					qs={filters}
-					onSuccess={onSuccess}
+					options={EDITOR_MUTATION_OPTIONS}
+					onSuccess={updateEditorWindow}
 				>
 					{({ processing }: { processing: boolean }) => (
 						<Button type="submit" variant="secondary" disabled={processing}>
@@ -45,7 +45,8 @@ export function TranslationReviewActions({
 					route="projects.keys.translations.approve"
 					routeParams={{ slug: project.slug, id: keyItem.id, language: languageCode }}
 					qs={filters}
-					onSuccess={onSuccess}
+					options={EDITOR_MUTATION_OPTIONS}
+					onSuccess={updateEditorWindow}
 				>
 					{({ processing }: { processing: boolean }) => (
 						<Button type="submit" disabled={processing}>
@@ -60,7 +61,8 @@ export function TranslationReviewActions({
 					route="projects.keys.translations.requestChanges"
 					routeParams={{ slug: project.slug, id: keyItem.id, language: languageCode }}
 					qs={filters}
-					onSuccess={onSuccess}
+					options={EDITOR_MUTATION_OPTIONS}
+					onSuccess={updateEditorWindow}
 				>
 					{({ processing }: { processing: boolean }) => (
 						<Button type="submit" variant="outline" disabled={processing}>

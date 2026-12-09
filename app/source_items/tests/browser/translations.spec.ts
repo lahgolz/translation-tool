@@ -79,6 +79,116 @@ test.group('Translations (browser)', (group) => {
 		await indexPage.assertTextContains('body', 'auth.title');
 	});
 
+	test('keeps loaded keys and filters through Back, Cancel, and Save', async ({
+		visit,
+		route,
+		browserContext,
+		assert,
+	}) => {
+		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
+		const user = await createEditor(project);
+		await sourceItemService.createKeys(
+			project,
+			Array.from({ length: 105 }, (_, index) => ({ keyName: `key.${index + 1}`, sourceText: 'Source' })),
+			user,
+		);
+		await visit(route('home'));
+		await browserContext.loginAs(user);
+
+		const indexUrl = route('projects.translations.index', { slug: project.slug }, { qs: { languages: 'fr' } });
+		const page = await visit(indexUrl);
+		const rows = page.getByRole('row');
+		const target = page.getByRole('link', { name: 'Edit key.1 in French' });
+		const firstPageEnd = page.getByRole('link', { name: 'key.56', exact: true });
+		const secondPageEnd = page.getByRole('link', { name: 'key.6', exact: true });
+		await firstPageEnd.waitFor();
+		assert.equal(await rows.count(), 51);
+		await firstPageEnd.scrollIntoViewIfNeeded();
+		await secondPageEnd.waitFor();
+		assert.equal(await rows.count(), 101);
+		assert.equal(new URL(page.url()).search, '?languages=fr');
+		await secondPageEnd.scrollIntoViewIfNeeded();
+		await target.waitFor();
+		assert.equal(await rows.count(), 106);
+		assert.equal(new URL(page.url()).search, '?languages=fr');
+
+		await target.scrollIntoViewIfNeeded();
+		const scrollTop = await page.evaluate('window.scrollY');
+		assert.isAbove(Number(scrollTop), 0);
+		await target.click();
+		await page.getByLabel('Translation', { exact: true }).waitFor();
+		assert.equal(new URL(page.url()).search, '?languages=fr');
+		await page.goBack();
+		await page.waitForURL(indexUrl);
+		await page.getByRole('dialog').waitFor({ state: 'hidden' });
+		assert.equal(await rows.count(), 106);
+
+		await target.click();
+		await page.getByRole('button', { name: 'Cancel' }).click();
+		await page.waitForURL(indexUrl);
+		await page.getByRole('dialog').waitFor({ state: 'hidden' });
+		assert.equal(await page.evaluate('window.scrollY'), scrollTop);
+
+		await target.click();
+		await page.getByLabel('Translation', { exact: true }).fill('Traduction');
+		await page.getByRole('button', { name: 'Save translation' }).click();
+		await page.waitForURL(indexUrl);
+		await page.getByRole('link', { name: 'Traduction', exact: true }).waitFor();
+		assert.equal(await rows.count(), 106);
+		assert.equal(await page.evaluate('window.scrollY'), scrollTop);
+	});
+
+	test('creates an Active key while staying on the filtered Archived list', async ({
+		visit,
+		route,
+		browserContext,
+		assert,
+	}) => {
+		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+		await project.related('languages').create({ languageCode: 'en' });
+		const user = await createEditor(project);
+		await visit(route('home'));
+		await browserContext.loginAs(user);
+
+		const filters = { languages: 'en', state: 'archived' };
+		const indexUrl = route('projects.translations.index', { slug: project.slug }, { qs: filters });
+		const page = await visit(indexUrl);
+		await page.getByRole('button', { name: 'New key' }).click();
+		await page.getByLabel('Key name').fill('auth.title');
+		await page.getByLabel('Source text').fill('Sign in');
+		await page.getByRole('button', { name: 'Create key' }).click();
+		await page.waitForURL(indexUrl);
+		await page.getByText('Key created in Active').waitFor();
+		await page.getByText('Nothing archived').waitFor();
+		await page.getByRole('button', { name: 'Active', exact: true }).click();
+		await page.getByRole('link', { name: 'auth.title', exact: true }).waitFor();
+		assert.equal(new URL(page.url()).search, '?languages=en');
+	});
+
+	test('returns from a direct editor link and restores a key within the filtered Archived list', async ({
+		visit,
+		route,
+		browserContext,
+	}) => {
+		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
+		const user = await createEditor(project);
+		const item = await sourceItemService.createKey(project, { keyName: 'auth.title', sourceText: 'Sign in' }, user);
+		await sourceItemService.archiveKey(item, 'No longer used', user);
+		await visit(route('home'));
+		await browserContext.loginAs(user);
+
+		const filters = { languages: 'fr', state: 'archived' };
+		const page = await visit(route('projects.keys.edit', { slug: project.slug, id: item.id }, { qs: filters }));
+		await page.getByRole('dialog').getByText('auth.title', { exact: true }).waitFor();
+		await page.keyboard.press('Escape');
+		await page.waitForURL(route('projects.translations.index', { slug: project.slug }, { qs: filters }));
+		await page.getByRole('button', { name: 'Restore', exact: true }).click();
+		await page.getByText('Nothing archived').waitFor();
+		await page.waitForURL(route('projects.translations.index', { slug: project.slug }, { qs: filters }));
+	});
+
 	test('edits a target-language translation from the translations table', async ({ visit, route, browserContext }) => {
 		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
@@ -98,14 +208,7 @@ test.group('Translations (browser)', (group) => {
 			route('projects.translations.index', { slug: project.slug }, { qs: { languages: 'en,fr' } }),
 		);
 
-		const targetCell = indexPage.getByRole('cell', { name: '', exact: true });
-		const targetBox = await targetCell.boundingBox();
-		await targetCell.click({
-			position: {
-				x: Math.max((targetBox?.width ?? 16) - 8, 1),
-				y: Math.max((targetBox?.height ?? 16) - 8, 1),
-			},
-		});
+		await indexPage.getByRole('link', { name: 'Edit auth.title in French' }).click();
 		await indexPage.getByLabel('Translation').fill('Se connecter');
 		await indexPage.assertTextContains('body', 'characters over the limit');
 		await indexPage.getByRole('button', { name: 'Save translation' }).click();

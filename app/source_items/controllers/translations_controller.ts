@@ -1,20 +1,18 @@
 import { inject } from '@adonisjs/core';
 import type { HttpContext } from '@adonisjs/core/http';
+import { urlFor } from '@adonisjs/core/services/url_builder';
 
 import { ProjectQuery } from '#projects/queries/project_query';
 import ProjectTransformer from '#projects/transformers/project_transformer';
 
+import { EDITOR_CHANGED_KEY, editorLocation, editorSaved, TRANSLATION_EDITOR_ROUTE } from '../editor_location.ts';
 import { KeyPolicy } from '../policies/key_policy.ts';
 import { SourceItemQuery } from '../queries/source_item_query.ts';
 import { SourceItemService } from '../services/source_item_service.ts';
+import { TranslationEditor } from '../services/translation_editor.ts';
 import { TranslationService } from '../services/translation_service.ts';
-import { canEditSourceItem, canRestoreSourceItem } from '../source_item_lifecycle.ts';
-import KeyTransformer from '../transformers/key_transformer.ts';
-import KeyTranslationsTransformer from '../transformers/key_translations_transformer.ts';
-import TranslationTransformer from '../transformers/translation_transformer.ts';
-import { availableReviewDecisions } from '../translation_review.ts';
 import {
-	indexTranslationsValidator,
+	editorCursorValidator,
 	updateSourceTextValidator,
 	updateTranslationValidator,
 } from '../validators/translations.ts';
@@ -27,93 +25,68 @@ export default class TranslationsController {
 		private translationService: TranslationService,
 		private keyPolicy: KeyPolicy,
 		private sourceItemQuery: SourceItemQuery,
+		private editor: TranslationEditor,
 	) {}
 
-	async index({ params, request, auth, inertia, breadcrumbs }: HttpContext) {
+	async index({ params, request, auth, inertia, breadcrumbs, session }: HttpContext) {
 		const user = auth.getUserOrFail();
-		const { languages, state = 'active' } = await request.validateUsing(indexTranslationsValidator);
 		const project = await this.projectQuery.findBySlug(params.slug);
-		const languageCodes = this.sourceItemQuery.languageCodes(project, languages);
-		const keys = await this.sourceItemQuery.listKeys(project, state, languageCodes);
-		const permissions = await this.keyPolicy.indexPermissions(user, project);
+		const location = await editorLocation(project, request, this.sourceItemQuery);
+		const indexPath = urlFor(TRANSLATION_EDITOR_ROUTE, location.backdrop.params);
+		const { before } = inertia.requestInfo().onlyProps?.includes('keys')
+			? await editorCursorValidator.validate(request.qs())
+			: {};
 
 		breadcrumbs.add(project.name, `/projects/${project.slug}`);
-		breadcrumbs.add('Translations', `/projects/${project.slug}/translations`);
+		breadcrumbs.add('Translations', indexPath);
 
 		return inertia.render('projects/translations/index', {
 			project: ProjectTransformer.transform(project),
-			languages: languageCodes,
-			keys: KeyTranslationsTransformer.transform(keys),
-			state,
+			languages: location.languageCodes,
+			filters: location.filters,
+			keys: inertia
+				.scroll(
+					async () => this.editor.window(project, user, location, before),
+					(window) => ({
+						pageName: 'before',
+						currentPage: before ?? 'initial',
+						nextPage: window.nextCursor,
+						previousPage: null,
+					}),
+				)
+				.matchOn('id'),
+			state: location.state,
 			breadcrumbs: breadcrumbs.get(),
-			canCreate: permissions.canCreate,
-			canTrash: canEditSourceItem(state) && permissions.canTrash,
-			canRestore: canRestoreSourceItem(state, permissions),
-			canEditSource: permissions.canEditSource,
-			editableLanguageCodes:
-				permissions.editableLanguageCodes ?? project.languages.map((language) => language.languageCode),
-			reviewableLanguageCodes:
-				permissions.reviewableLanguageCodes ?? project.languages.map((language) => language.languageCode),
-			approvableLanguageCodes:
-				permissions.approvableLanguageCodes ?? project.languages.map((language) => language.languageCode),
+			canCreate: async () => this.keyPolicy.canCreate(user, project),
+			editorChange: inertia.optional(async () => {
+				const id: unknown = session.flashMessages.get(EDITOR_CHANGED_KEY);
+
+				return typeof id === 'number' ? this.editor.changedKey(project, user, location, id) : null;
+			}),
+			...(request.url() === indexPath && { modal: null }),
 		});
 	}
 
 	async edit({ params, request, auth, inertia }: HttpContext) {
 		const user = auth.getUserOrFail();
 		const project = await this.projectQuery.findBySlug(params.slug);
-		const item = await this.sourceItemQuery.findKey(project, params.id);
-		const isSourceMode = params.language === project.defaultLanguage;
-		const filters = await request.validateUsing(indexTranslationsValidator);
-		const translation = isSourceMode
-			? (item.translations.at(0) ?? null)
-			: await this.sourceItemQuery.findTranslation(item.id, params.language);
-		const canEdit = isSourceMode
-			? await this.keyPolicy.canEditSource(user, project)
-			: await this.keyPolicy.canEditTranslation(user, project, params.language);
-		const isReadOnly = !canEditSourceItem(item.lifecycleState);
-		const eligibleDecisions =
-			!isReadOnly && translation && project.languages.some((language) => language.languageCode === params.language)
-				? availableReviewDecisions(translation)
-				: [];
-		const decisions = await Promise.all(
-			eligibleDecisions.map(async (decision) => {
-				const canDecideTranslation = await this.keyPolicy.canDecideTranslation(
-					user,
-					project,
-					params.language,
-					decision,
-				);
+		const location = await editorLocation(project, request, this.sourceItemQuery);
+		const detail = await this.editor.translation(project, user, params.id, params.language);
 
-				return canDecideTranslation ? [decision] : [];
-			}),
-		);
-
-		return inertia.modal(
-			'projects/translations/edit',
-			{
-				project: ProjectTransformer.transform(project),
-				keyItem: KeyTransformer.transform(item),
-				translation: TranslationTransformer.transform(translation),
-				languageCode: params.language,
-				filters,
-				readOnly: isReadOnly,
-				sourceMode: isSourceMode,
-				canEdit,
-				reviewDecisions: decisions.flat(),
-			},
-			{
-				route: 'projects.translations.index',
-				params: { slug: project.slug },
-				qs: filters,
-			},
-		);
+		return inertia
+			.modal(
+				'projects/translations/edit',
+				{ project: ProjectTransformer.transform(project), filters: location.filters, ...detail },
+				location.backdrop,
+			)
+			.forceBase();
 	}
 
 	async update({ params, request, auth, response, session }: HttpContext) {
 		const user = auth.getUserOrFail();
 		const project = await this.projectQuery.findBySlug(params.slug);
 		const item = await this.sourceItemQuery.findKey(project, params.id);
+		const location = await editorLocation(project, request, this.sourceItemQuery);
 		const isSourceMode = params.language === project.defaultLanguage;
 		const canEdit = isSourceMode
 			? await this.keyPolicy.canEditSource(user, project)
@@ -134,11 +107,7 @@ export default class TranslationsController {
 			if (isSourceMode) {
 				const { text, minorChange } = await request.validateUsing(updateSourceTextValidator);
 
-				if (text !== (item.translations.at(0)?.text ?? '')) {
-					await this.sourceItemService.updateSourceText(project, item, text, user, {
-						minorChange: minorChange ?? false,
-					});
-				}
+				await this.sourceItemService.updateSourceText(project, item, text, user, { minorChange: minorChange ?? false });
 			} else {
 				const { text } = await request.validateUsing(updateTranslationValidator);
 
@@ -152,8 +121,11 @@ export default class TranslationsController {
 			return response.redirect().back();
 		}
 
-		session.flash('success', isSourceMode ? 'Source text updated' : 'Translation updated');
-
-		return response.redirect().toRoute('projects.translations.index', { slug: project.slug });
+		return editorSaved(
+			{ response, session },
+			location,
+			item.id,
+			isSourceMode ? 'Source text updated' : 'Translation updated',
+		);
 	}
 }

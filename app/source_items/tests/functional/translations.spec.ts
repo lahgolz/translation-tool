@@ -55,7 +55,7 @@ test.group('Translations', (group) => {
 		response.assertInertiaComponent('projects/translations/index');
 		response.assertInertiaPropsContains({
 			languages: ['en'],
-			keys: [{ keyName: 'auth.title', translations: [{ languageCode: 'en', text: 'Sign in' }] }],
+			keys: { data: [{ keyName: 'auth.title', cells: { en: { text: 'Sign in' } } }] },
 		});
 	});
 
@@ -77,8 +77,8 @@ test.group('Translations', (group) => {
 			.loginAs(user)
 			.withInertia();
 
-		const props = response.body().props as { keys: unknown[] };
-		assert.lengthOf(props.keys, 0);
+		const props = response.body().props as { keys: { data: unknown[] } };
+		assert.lengthOf(props.keys.data, 0);
 	});
 
 	test('filters keys by state', async ({ client, assert }) => {
@@ -100,8 +100,8 @@ test.group('Translations', (group) => {
 			.withInertia();
 
 		response.assertInertiaPropsContains({ state: 'archived' });
-		const props = response.body().props as { keys: unknown[] };
-		assert.lengthOf(props.keys, 1);
+		const props = response.body().props as { keys: { data: unknown[] } };
+		assert.lengthOf(props.keys.data, 1);
 	});
 
 	test('defaults to active keys when no state is requested', async ({ client }) => {
@@ -128,7 +128,7 @@ test.group('Translations', (group) => {
 
 		const response = await client.get(`/projects/${project.slug}/translations`).loginAs(user).withInertia();
 
-		response.assertInertiaPropsContains({ canCreate: false, canTrash: false, canRestore: false });
+		response.assertInertiaPropsContains({ canCreate: false });
 	});
 
 	test('falls back to all project languages when none are requested', async ({ client }) => {
@@ -267,7 +267,14 @@ test.group('Translations', (group) => {
 			.loginAs(user)
 			.withInertia();
 		editResponse.assertStatus(200);
-		assert.equal(editResponse.body().props.modal.component, 'projects/translations/edit');
+		editResponse.assertInertiaPropsContains({
+			state: 'active',
+			filters: {},
+			modal: {
+				component: 'projects/translations/edit',
+				props: { sourceMode: true, keyItem: { sourceText: '' }, canEdit: true },
+			},
+		});
 
 		const updateResponse = await client
 			.put(`/projects/${project.slug}/keys/${sourceItem.id}/translations/fr`)
@@ -301,6 +308,26 @@ test.group('Translations', (group) => {
 			{ keyName: 'auth.title', sourceText: 'Sign in' },
 			user,
 		);
+		const list = await client
+			.get(`/projects/${project.slug}/translations`)
+			.qs({ languages: 'de,fr' })
+			.loginAs(user)
+			.withInertia();
+		list.assertInertiaPropsContains({
+			languages: ['de', 'fr'],
+			keys: {
+				data: [
+					{
+						id: sourceItem.id,
+						cells: {
+							de: { text: '', canEdit: false },
+							fr: { text: '', canEdit: true },
+							en: { text: 'Sign in', canEdit: false },
+						},
+					},
+				],
+			},
+		});
 
 		const allowedResponse = await client
 			.put(`/projects/${project.slug}/keys/${sourceItem.id}/translations/fr`)
@@ -440,6 +467,18 @@ test.group('Translations', (group) => {
 			reviewer,
 		);
 		const germanTranslation = await createFRTranslation(sourceItem, { languageCode: 'de', text: 'Anmelden' });
+		await createFRTranslation(sourceItem);
+		const list = await client.get(`/projects/${project.slug}/translations`).loginAs(reviewer).withInertia();
+		list.assertInertiaPropsContains({
+			keys: {
+				data: [
+					{
+						id: sourceItem.id,
+						cells: { de: { reviewDecisions: [] }, fr: { reviewDecisions: ['review'] } },
+					},
+				],
+			},
+		});
 
 		const deniedResponse = await client
 			.post(`/projects/${project.slug}/keys/${sourceItem.id}/translations/de/review`)

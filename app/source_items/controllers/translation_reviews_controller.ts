@@ -3,6 +3,7 @@ import type { HttpContext } from '@adonisjs/core/http';
 
 import { ProjectQuery } from '#projects/queries/project_query';
 
+import { editorLocation, editorSaved } from '../editor_location.ts';
 import { KeyPolicy } from '../policies/key_policy.ts';
 import { SourceItemQuery } from '../queries/source_item_query.ts';
 import { TranslationService } from '../services/translation_service.ts';
@@ -34,6 +35,7 @@ export default class TranslationReviewsController {
 		const user = auth.getUserOrFail();
 		const project = await this.projectQuery.findBySlug(params.slug);
 		const sourceItem = await this.sourceItemQuery.findKey(project, params.id);
+		const location = await editorLocation(project, request, this.sourceItemQuery);
 		const languageCode = params.language;
 		const canDecideTranslation = await this.keyPolicy.canDecideTranslation(user, project, languageCode, decision);
 
@@ -61,8 +63,6 @@ export default class TranslationReviewsController {
 			review: `${subject} marked as reviewed`,
 		};
 
-		session.flash('success', messages[decision]);
-
-		return response.redirect().toRoute('projects.translations.index', { slug: project.slug });
+		return editorSaved({ response, session }, location, sourceItem.id, messages[decision]);
 	}
 }

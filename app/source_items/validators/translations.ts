@@ -8,6 +8,10 @@ export const indexTranslationsValidator = vine.create({
 
 export type TranslationFilters = Infer<typeof indexTranslationsValidator>;
 
+export const editorCursorValidator = vine.create({
+	before: vine.number().positive().withoutDecimals().optional(),
+});
+
 export const updateTranslationValidator = vine.create({
 	text: vine.string().maxLength(100_000).nullable(),
 });

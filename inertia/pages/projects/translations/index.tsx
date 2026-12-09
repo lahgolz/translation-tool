@@ -1,9 +1,10 @@
 import { Link } from '@adonisjs/inertia/react';
-import { ModalLink } from 'adonis-inertia-modal/react';
+import { InfiniteScroll, usePage } from '@inertiajs/react';
 import { cn } from 'cn';
 import { Fragment } from 'react';
 
 import type { Data } from '#generated/data';
+import type { TranslationFilters } from '#source_items/validators/translations';
 
 import { urlFor } from '~/client';
 import { FlagIcon } from '~/components/shared/flag-icon';
@@ -23,6 +24,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '~/components/u
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '~/components/ui/table';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import { findLanguage } from '~/lib/languages';
+import type { EditorChange, EditorWindow } from '~/lib/source-items/editor-navigation';
 import type { InertiaProps } from '~/types';
 
 type KeyState = 'active' | 'archived' | 'trashed';
@@ -30,16 +32,12 @@ type KeyState = 'active' | 'archived' | 'trashed';
 type PageProps = InertiaProps<{
 	project: Data.Projects.Project;
 	languages: string[];
-	keys: Data.SourceItems.KeyTranslations[];
+	keys: EditorWindow;
+	editorChange?: EditorChange | null;
+	filters: TranslationFilters;
 	state: KeyState;
 	breadcrumbs: { title: string; url: string; name?: string }[];
 	canCreate: boolean;
-	canTrash: boolean;
-	canRestore: boolean;
-	canEditSource: boolean;
-	editableLanguageCodes: string[];
-	reviewableLanguageCodes: string[];
-	approvableLanguageCodes: string[];
 }>;
 
 const STATE_TABS: { value: KeyState; label: string }[] = [
@@ -70,19 +68,12 @@ export default function TranslationsIndex({
 	state,
 	breadcrumbs,
 	canCreate,
-	canTrash,
-	canRestore,
-	canEditSource,
-	editableLanguageCodes,
-	reviewableLanguageCodes,
-	approvableLanguageCodes,
+	filters,
 }: PageProps) {
-	const showActions = canTrash || canRestore;
-	const languageQs = languages.join(',');
-	const filters = {
-		languages: languageQs,
-		...(state !== 'active' && { state }),
-	};
+	const isModalOpen = !!usePage().props.modal;
+
+	const { data } = keys;
+	const showActions = data.some((key) => key.action);
 
 	return (
 		<div className="mx-auto flex max-w-6xl flex-col gap-6 p-6">
@@ -111,9 +102,19 @@ export default function TranslationsIndex({
 
 				<div className="ml-auto flex gap-2">
 					{canCreate && (
-						<ModalLink href={`/projects/${project.slug}/keys/create`} as={Button}>
+						<Button
+							nativeButton={false}
+							render={
+								<Link
+									href={urlFor('projects.keys.create', { slug: project.slug }, { qs: filters })}
+									only={['modal']}
+									preserveState
+									preserveScroll
+								/>
+							}
+						>
 							New key
-						</ModalLink>
+						</Button>
 					)}
 				</div>
 			</div>
@@ -130,7 +131,7 @@ export default function TranslationsIndex({
 								href={urlFor(
 									'projects.translations.index',
 									{ slug: project.slug },
-									{ qs: { ...filters, state: tab.value } },
+									{ qs: { ...filters, state: tab.value === 'active' ? undefined : tab.value } },
 								)}
 							/>
 						}
@@ -140,7 +141,7 @@ export default function TranslationsIndex({
 				))}
 			</div>
 
-			{keys.length === 0 ? (
+			{data.length === 0 ? (
 				<Empty>
 					<EmptyHeader>
 						<EmptyTitle>{EMPTY_COPY[state].title}</EmptyTitle>
@@ -149,116 +150,128 @@ export default function TranslationsIndex({
 				</Empty>
 			) : (
 				<TooltipProvider>
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead className="w-56">Key</TableHead>
-
-								{languages.map((code) => {
-									const language = findLanguage(code);
-
-									return (
-										<TableHead key={code}>
-											<span className="flex items-center gap-1.5">
-												{language && <FlagIcon countryCode={language.countryCode} variant="rectangle" />}
-												{language ? language.name : code}
-											</span>
-										</TableHead>
-									);
-								})}
-
-								{showActions && <TableHead className="text-right">Actions</TableHead>}
-							</TableRow>
-						</TableHeader>
-
-						<TableBody>
-							{keys.map((key) => (
-								<TableRow key={key.id}>
-									<TableCell className="p-0 align-top whitespace-normal">
-										<ModalLink
-											href={urlFor('projects.keys.edit', { slug: project.slug, id: key.id }, { qs: filters })}
-											className="hover:bg-muted/50 flex h-full flex-col gap-1 p-2"
-										>
-											<span className="font-medium">{key.keyName}</span>
-
-											{key.description && <span className="text-muted-foreground text-xs">{key.description}</span>}
-
-											{key.tags.length > 0 && (
-												<div className="flex flex-wrap gap-1">
-													{key.tags.map((tag) => (
-														<Badge key={tag} variant="outline">
-															{tag}
-														</Badge>
-													))}
-												</div>
-											)}
-										</ModalLink>
-									</TableCell>
+					<InfiniteScroll
+						data="keys"
+						buffer={160}
+						preserveUrl
+						onlyNext
+						manual={isModalOpen}
+						key={JSON.stringify([project.slug, state, languages])}
+						loading={<output className="text-muted-foreground block py-2 text-sm">Loading more keys…</output>}
+					>
+						<Table>
+							<TableHeader>
+								<TableRow>
+									<TableHead className="w-56">Key</TableHead>
 
 									{languages.map((code) => {
-										const translation = key.translations.find((item) => item.languageCode === code);
-										const canEdit =
-											state === 'active' &&
-											(code === project.defaultLanguage ? canEditSource : editableLanguageCodes.includes(code));
-										const canReview =
-											state === 'active' &&
-											translation?.reviewDecisions.some((decision) =>
-												(decision === 'approve' ? approvableLanguageCodes : reviewableLanguageCodes).includes(code),
-											);
-										const canOpen = canEdit || canReview;
-										const translationState = translation?.state;
-
-										const content = <span>{translation?.text ?? ''}</span>;
+										const language = findLanguage(code);
 
 										return (
-											<TableCell
-												key={code}
-												className="text-muted-foreground relative p-0 align-top wrap-break-word whitespace-normal"
-											>
-												{canOpen ? (
-													<>
-														<div aria-hidden="true" className={cn('p-2', translationState && 'pl-5')}>
-															{content}
-														</div>
-
-														<ModalLink
-															href={urlFor(
-																'projects.keys.translations.edit',
-																{
-																	slug: project.slug,
-																	id: key.id,
-																	language: code,
-																},
-																{ qs: filters },
-															)}
-															className={cn('hover:bg-muted/50 absolute inset-0 p-2', translationState && 'pl-5')}
-														>
-															{content}
-														</ModalLink>
-													</>
-												) : (
-													<div className={cn('p-2', translationState && 'pl-5')}>{content}</div>
-												)}
-
-												{translationState && (
-													<TranslationStateIndicator
-														state={translationState}
-														className="absolute inset-y-0 z-10 h-auto"
-													/>
-												)}
-											</TableCell>
+											<TableHead key={code}>
+												<span className="flex items-center gap-1.5">
+													{language && <FlagIcon countryCode={language.countryCode} variant="rectangle" />}
+													{language ? language.name : code}
+												</span>
+											</TableHead>
 										);
 									})}
 
-									{showActions && (
-										<TableCell className="text-right align-top">
-											<KeyRowActions project={project} keyItem={key} canTrash={canTrash} canRestore={canRestore} />
-										</TableCell>
-									)}
+									{showActions && <TableHead className="text-right">Actions</TableHead>}
 								</TableRow>
-							))}
-						</TableBody>
-					</Table>
+							</TableHeader>
+
+							<TableBody>
+								{data.map((key) => (
+									<TableRow key={key.id}>
+										<TableCell className="p-0 align-top whitespace-normal">
+											<Link
+												only={['modal']}
+												preserveState
+												preserveScroll
+												href={urlFor('projects.keys.edit', { slug: project.slug, id: key.id }, { qs: filters })}
+												className="hover:bg-muted/50 flex h-full flex-col gap-1 p-2"
+											>
+												<span className="font-medium">{key.keyName}</span>
+
+												{key.description && <span className="text-muted-foreground text-xs">{key.description}</span>}
+
+												{key.tags.length > 0 && (
+													<div className="flex flex-wrap gap-1">
+														{key.tags.map((tag) => (
+															<Badge key={tag} variant="outline">
+																{tag}
+															</Badge>
+														))}
+													</div>
+												)}
+											</Link>
+										</TableCell>
+
+										{languages.map((code) => {
+											const translation = key.cells[code];
+											const canOpen = translation.canEdit || translation.reviewDecisions.length > 0;
+											const translationState = translation.state;
+											const content = <span>{translation.text}</span>;
+
+											return (
+												<TableCell
+													key={code}
+													className="text-muted-foreground relative p-0 align-top wrap-break-word whitespace-normal"
+												>
+													{canOpen ? (
+														<>
+															<div aria-hidden="true" className={cn('p-2', translationState && 'pl-5')}>
+																{content}
+															</div>
+
+															<Link
+																only={['modal']}
+																preserveState
+																preserveScroll
+																href={urlFor(
+																	'projects.keys.translations.edit',
+																	{
+																		slug: project.slug,
+																		id: key.id,
+																		language: code,
+																	},
+																	{ qs: filters },
+																)}
+																aria-label={
+																	translation.text
+																		? undefined
+																		: `Edit ${key.keyName} in ${findLanguage(code)?.name ?? code}`
+																}
+																className={cn('hover:bg-muted/50 absolute inset-0 p-2', translationState && 'pl-5')}
+															>
+																{content}
+															</Link>
+														</>
+													) : (
+														<div className={cn('p-2', translationState && 'pl-5')}>{content}</div>
+													)}
+
+													{translationState && (
+														<TranslationStateIndicator
+															state={translationState}
+															className="absolute inset-y-0 z-10 h-auto"
+														/>
+													)}
+												</TableCell>
+											);
+										})}
+
+										{showActions && (
+											<TableCell className="text-right align-top">
+												<KeyRowActions project={project} keyItem={key} action={key.action} filters={filters} />
+											</TableCell>
+										)}
+									</TableRow>
+								))}
+							</TableBody>
+						</Table>
+					</InfiniteScroll>
 				</TooltipProvider>
 			)}
 		</div>

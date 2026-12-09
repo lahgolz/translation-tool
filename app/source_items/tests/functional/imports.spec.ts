@@ -806,16 +806,16 @@ test.group('Translation import (HTTP)', (group) => {
 
 		listing.assertStatus(200);
 
-		const keys = listing.inertiaProps.keys as { keyName: string }[];
+		const keys = listing.inertiaProps.keys as { data: { keyName: string }[] };
 
 		assert.deepEqual(
-			keys.map((key) => key.keyName),
+			keys.data.map((key) => key.keyName),
 			['auth.title', 'untouched'],
 		);
 		const other = await setupImport();
 		const foreign = await client.get(`/projects/${other.project.slug}/translations`).loginAs(other.user).withInertia();
 
-		foreign.assertInertiaPropsContains({ keys: [] });
+		foreign.assertInertiaPropsContains({ keys: { data: [] } });
 
 		const unchangedTokenless = await multipart(
 			client.post(url).loginAs(user).withCsrfToken().header('Accept', 'application/json'),

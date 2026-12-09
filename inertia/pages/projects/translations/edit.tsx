@@ -23,6 +23,7 @@ import { Field, FieldError, FieldGroup, FieldLabel } from '~/components/ui/field
 import { Textarea } from '~/components/ui/textarea';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import { findLanguage, formatLanguageLabel } from '~/lib/languages';
+import { closeEditorModal, EDITOR_MUTATION_OPTIONS, updateEditorWindow } from '~/lib/source-items/editor-navigation';
 import type { FormErrors, InertiaProps } from '~/types';
 
 type PageProps = InertiaProps<{
@@ -64,8 +65,8 @@ export default function TranslationEdit({
 
 	return (
 		<HeadlessModal>
-			{({ close }) => (
-				<Dialog open onOpenChange={(open) => !open && close()}>
+			{() => (
+				<Dialog open onOpenChange={(open) => !open && closeEditorModal(project.slug, filters)}>
 					<DialogContent className={cn('sm:max-w-2xl', !sourceMode && 'lg:max-w-4xl')}>
 						<TooltipProvider>
 							<div className={cn('grid min-w-0 gap-6', !sourceMode && 'lg:grid-cols-2')}>
@@ -108,7 +109,8 @@ export default function TranslationEdit({
 										route="projects.keys.translations.update"
 										routeParams={{ slug: project.slug, id: keyItem.id, language: languageCode }}
 										qs={filters}
-										onSuccess={() => close()}
+										options={EDITOR_MUTATION_OPTIONS}
+										onSuccess={updateEditorWindow}
 									>
 										{({ errors, processing }: { errors: FormErrors; processing: boolean }) => (
 											<FieldGroup className="gap-6">
@@ -170,7 +172,6 @@ export default function TranslationEdit({
 											keyItem={keyItem}
 											languageCode={languageCode}
 											filters={filters}
-											onSuccess={close}
 											decisions={reviewDecisions}
 										/>
 									</div>

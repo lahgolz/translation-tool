@@ -459,9 +459,9 @@ test.group('Keys', (group) => {
 			const restoreUrl = `/projects/${project.slug}/keys/${scenario.item.id}/restore`;
 
 			const deniedList = await client.get(listUrl).loginAs(scenario.denied).withInertia();
-			deniedList.assertInertiaPropsContains({ canRestore: false });
+			deniedList.assertInertiaPropsContains({ keys: { data: [{ id: scenario.item.id, action: null }] } });
 			const allowedList = await client.get(listUrl).loginAs(scenario.allowed).withInertia();
-			allowedList.assertInertiaPropsContains({ canRestore: true });
+			allowedList.assertInertiaPropsContains({ keys: { data: [{ id: scenario.item.id, action: 'restore' }] } });
 
 			const denied = await client.post(restoreUrl).loginAs(scenario.denied).withCsrfToken();
 			denied.assertStatus(403);
