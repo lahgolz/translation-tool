@@ -1,3 +1,4 @@
+import testUtils from '@adonisjs/core/services/test_utils';
 import { test } from '@japa/runner';
 
 import Project from '#projects/models/project';
@@ -20,7 +21,9 @@ function projectWithLanguages(...languageCodes: string[]) {
 	return project;
 }
 
-test.group('SourceItemQuery.languageCodes', () => {
+test.group('SourceItemQuery.languageCodes', (group) => {
+	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
+
 	test('returns every project language when no filter is requested', ({ assert }) => {
 		const project = projectWithLanguages('en', 'fr', 'de');
 

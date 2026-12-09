@@ -1,4 +1,5 @@
 import app from '@adonisjs/core/services/app';
+import testUtils from '@adonisjs/core/services/test_utils';
 import { test } from '@japa/runner';
 import { DateTime } from 'luxon';
 
@@ -27,7 +28,9 @@ function user(email: string) {
 	return account;
 }
 
-test.group('InvitationService.statusOf', () => {
+test.group('InvitationService.statusOf', (group) => {
+	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
+
 	test('reports a missing invitation', ({ assert }) => {
 		assert.equal(invitationService.statusOf(null), 'not_found');
 	});

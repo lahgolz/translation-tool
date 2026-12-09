@@ -1,3 +1,4 @@
+import testUtils from '@adonisjs/core/services/test_utils';
 import { test } from '@japa/runner';
 import { strToU8, UnzipInflate, zipSync } from 'fflate';
 import { mock } from 'node:test';
@@ -35,7 +36,9 @@ const ENTRIES: [string, string][] = [
 	['emoji', '👋🏽 \t tab'],
 ];
 
-test.group('Import parser', () => {
+test.group('Import parser', (group) => {
+	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
+
 	for (const structured of [false, true]) {
 		for (const json of [true, false]) {
 			test(`reads ${structured ? 'structured' : 'flat'} ${json ? 'JSON' : 'YAML'} export output exactly`, ({
