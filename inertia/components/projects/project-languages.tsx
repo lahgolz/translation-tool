@@ -4,19 +4,9 @@ import { useState } from 'react';
 import type { Data } from '#generated/data';
 
 import { LanguageListItem } from '~/components/projects/language-list-item';
-import { FlagIcon } from '~/components/shared/flag-icon';
+import { LanguageChoiceList } from '~/components/shared/language-choices';
 import { Button } from '~/components/ui/button';
-import {
-	Combobox,
-	ComboboxCollection,
-	ComboboxContent,
-	ComboboxEmpty,
-	ComboboxGroup,
-	ComboboxInput,
-	ComboboxItem,
-	ComboboxLabel,
-	ComboboxList,
-} from '~/components/ui/combobox';
+import { Combobox, ComboboxContent, ComboboxInput } from '~/components/ui/combobox';
 import { Field, FieldError, FieldGroup, FieldLabel } from '~/components/ui/field';
 import {
 	formatLanguageLabel,
@@ -24,12 +14,12 @@ import {
 	LANGUAGES,
 	doesLanguageMatchQuery,
 	sortProjectLanguages,
-	type LanguageOption,
+	type LanguageChoice,
 } from '~/lib/languages';
 import type { FormErrors } from '~/types';
 
 export function ProjectLanguages({ project }: { project: Data.Projects.Project }) {
-	const [selectedLanguage, setSelectedLanguage] = useState<LanguageOption | null>(null);
+	const [selectedLanguage, setSelectedLanguage] = useState<LanguageChoice | null>(null);
 
 	const availableLanguageGroups = groupLanguages(
 		LANGUAGES.filter((language) => !project.languages.includes(language.code)),
@@ -45,7 +35,7 @@ export function ProjectLanguages({ project }: { project: Data.Projects.Project }
 
 			<Form
 				route="projects.languages.store"
-				routeParams={{ slug: project.slug }}
+				routeParams={{ projectId: project.id }}
 				options={{ preserveState: true, preserveScroll: true }}
 				onSuccess={() => setSelectedLanguage(null)}
 			>
@@ -60,8 +50,8 @@ export function ProjectLanguages({ project }: { project: Data.Projects.Project }
 								items={availableLanguageGroups}
 								value={selectedLanguage}
 								onValueChange={setSelectedLanguage}
-								filter={(language, query) => doesLanguageMatchQuery(language, query)}
-								itemToStringLabel={(language) => `${language.name} (${language.code})`}
+								filter={doesLanguageMatchQuery}
+								itemToStringLabel={formatLanguageLabel}
 								itemToStringValue={(language) => language.code}
 							>
 								<ComboboxInput
@@ -70,22 +60,7 @@ export function ProjectLanguages({ project }: { project: Data.Projects.Project }
 									aria-invalid={errors.language ? true : undefined}
 								/>
 								<ComboboxContent>
-									<ComboboxEmpty>No languages found.</ComboboxEmpty>
-									<ComboboxList>
-										{(group) => (
-											<ComboboxGroup key={group.name} items={group.items}>
-												<ComboboxLabel>{group.name}</ComboboxLabel>
-												<ComboboxCollection>
-													{(language: LanguageOption) => (
-														<ComboboxItem key={language.code} value={language}>
-															<FlagIcon countryCode={language.countryCode} />
-															{formatLanguageLabel(language)}
-														</ComboboxItem>
-													)}
-												</ComboboxCollection>
-											</ComboboxGroup>
-										)}
-									</ComboboxList>
+									<LanguageChoiceList />
 								</ComboboxContent>
 							</Combobox>
 

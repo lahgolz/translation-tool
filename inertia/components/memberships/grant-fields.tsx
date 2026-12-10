@@ -2,12 +2,12 @@ import { useMemo } from 'react';
 
 import type { Data } from '#generated/data';
 
-import { LanguageMultiSelect } from '~/components/memberships/language-multi-select';
 import { RoleSelectField } from '~/components/memberships/role-select-field';
 import { PermissionPicker } from '~/components/permissions/permission-picker';
+import { LanguageMultiSelect } from '~/components/shared/language-multi-select';
 import { Button } from '~/components/ui/button';
 import { Field, FieldError, FieldLabel } from '~/components/ui/field';
-import { findLanguage, type LanguageOption } from '~/lib/languages';
+import { groupLanguages, languageChoice } from '~/lib/languages';
 
 export interface GrantValue {
 	mode: 'role' | 'permissions';
@@ -25,19 +25,6 @@ interface GrantFieldsProps {
 	errors?: Partial<Record<'roleId' | 'permissions' | 'languages', string>>;
 }
 
-function toLanguageOption(code: string): LanguageOption {
-	return (
-		findLanguage(code) ?? {
-			code,
-			name: code,
-			nativeName: code,
-			countryCode: '',
-			countryName: '',
-			nativeCountryName: '',
-		}
-	);
-}
-
 export function GrantFields({
 	value,
 	onValueChange,
@@ -50,14 +37,11 @@ export function GrantFields({
 		() => roleOptions.find((role) => role.id.toString() === value.roleId?.toString()) ?? null,
 		[roleOptions, value.roleId],
 	);
-	const languageChoices = useMemo(
-		() => (projectLanguages ?? []).map((language) => toLanguageOption(language)),
+	const languageGroups = useMemo(
+		() => groupLanguages((projectLanguages ?? []).map((code) => languageChoice(code))),
 		[projectLanguages],
 	);
-	const selectedLanguages = useMemo(
-		() => value.languages.map((language) => toLanguageOption(language)),
-		[value.languages],
-	);
+	const selectedLanguages = useMemo(() => value.languages.map((code) => languageChoice(code)), [value.languages]);
 
 	const showLanguages = projectLanguages !== null && (selectedRole?.isLanguageScoped ?? false);
 
@@ -100,7 +84,8 @@ export function GrantFields({
 
 					{showLanguages && (
 						<LanguageMultiSelect
-							languageChoices={languageChoices}
+							groups={languageGroups}
+							description="Assigned languages control edit and review permissions."
 							value={selectedLanguages}
 							onValueChange={(languages) =>
 								onValueChange({ ...value, languages: languages.map((language) => language.code) })

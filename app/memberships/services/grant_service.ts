@@ -5,6 +5,7 @@ import Role from '#permissions/models/role';
 import { RoleService } from '#permissions/services/role_service';
 import PermissionTransformer from '#permissions/transformers/permission_transformer';
 import type Project from '#projects/models/project';
+import { hasActiveLanguages } from '#projects/project_language_scope';
 import type User from '#users/models/user';
 
 import AssignableRoleTransformer from '../transformers/assignable_role_transformer.ts';
@@ -146,10 +147,7 @@ export class GrantService {
 			return { languages: [], error: `Select at least one language for the ${role.title ?? role.slug} role` };
 		}
 
-		const active = await project.related('languages').query();
-		const activeCodes = new Set(active.map((language) => language.languageCode));
-
-		if (languages.some((code) => !activeCodes.has(code))) {
+		if (!(await hasActiveLanguages(project.id, languages))) {
 			return { languages: [], error: 'Languages must be active languages of this project' };
 		}
 

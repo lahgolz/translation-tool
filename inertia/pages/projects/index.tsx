@@ -18,9 +18,13 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '~/components/u
 import { findLanguage, formatLanguageLabel, sortProjectLanguages } from '~/lib/languages';
 import type { InertiaProps } from '~/types';
 
-type PageProps = InertiaProps<{ projects: Data.Projects.Project[]; manageableProjectIds: number[] }>;
+type PageProps = InertiaProps<{
+	projects: Data.Projects.Project[];
+	projectNavigation: Record<number, { canView: boolean; canOpenSettings: boolean }>;
+	canCreate: boolean;
+}>;
 
-export default function ProjectsIndex({ projects, manageableProjectIds }: PageProps) {
+export default function ProjectsIndex({ projects, projectNavigation, canCreate }: PageProps) {
 	return (
 		<div className="mx-auto flex max-w-4xl flex-col gap-6 p-6">
 			<div className="flex flex-col items-center justify-between gap-3 sm:flex-row sm:gap-0">
@@ -29,17 +33,21 @@ export default function ProjectsIndex({ projects, manageableProjectIds }: PagePr
 					<p className="text-muted-foreground text-sm">Top-level boundaries for source content and translations.</p>
 				</div>
 
-				<ModalLink href="/projects/create" className="ml-auto" as={Button}>
-					New project
-				</ModalLink>
+				{canCreate && (
+					<ModalLink href="/projects/create" className="ml-auto" as={Button}>
+						New project
+					</ModalLink>
+				)}
 			</div>
 
 			{projects.length === 0 ? (
 				<Empty>
 					<EmptyHeader>
-						<EmptyTitle>No projects yet</EmptyTitle>
+						<EmptyTitle>{canCreate ? 'No projects yet' : 'No accessible projects'}</EmptyTitle>
 						<EmptyDescription>
-							Create your first project to start adding source content and translations.
+							{canCreate
+								? 'Create your first project to start adding source content and translations.'
+								: 'Projects appear here once you are granted access.'}
 						</EmptyDescription>
 					</EmptyHeader>
 				</Empty>
@@ -49,7 +57,11 @@ export default function ProjectsIndex({ projects, manageableProjectIds }: PagePr
 						<div key={project.id} className="relative">
 							<Card className="flex flex-col gap-3 sm:flex-row sm:gap-0">
 								<div className="absolute inset-0 [&>a]:block [&>a]:size-full">
-									<Link route="projects.show" routeParams={{ slug: project.slug }} aria-label={project.name} />
+									<Link
+										route={projectNavigation[project.id].canView ? 'projects.show' : 'projects.settings'}
+										routeParams={{ projectId: project.id }}
+										aria-label={project.name}
+									/>
 								</div>
 
 								<CardHeader className="max-w-content flex-1 gap-3">
@@ -60,13 +72,7 @@ export default function ProjectsIndex({ projects, manageableProjectIds }: PagePr
 											<div className="bg-muted size-14 rounded" />
 										)}
 
-										<div className="min-w-0">
-											<CardTitle>
-												<span className="block truncate">{project.name}</span>
-											</CardTitle>
-
-											<p className="text-muted-foreground truncate text-sm">{project.slug}</p>
-										</div>
+										<CardTitle className="min-w-0 truncate">{project.name}</CardTitle>
 									</div>
 								</CardHeader>
 
@@ -83,7 +89,7 @@ export default function ProjectsIndex({ projects, manageableProjectIds }: PagePr
 										})}
 									</div>
 
-									{manageableProjectIds.includes(project.id) && (
+									{projectNavigation[project.id].canView && projectNavigation[project.id].canOpenSettings && (
 										<div className="w-8">
 											<div className="absolute top-4 right-4 z-10">
 												<DropdownMenu>
@@ -95,7 +101,7 @@ export default function ProjectsIndex({ projects, manageableProjectIds }: PagePr
 													<DropdownMenuContent align="end">
 														<DropdownMenuGroup>
 															<DropdownMenuItem
-																render={<Link route="projects.settings" routeParams={{ slug: project.slug }} />}
+																render={<Link route="projects.settings" routeParams={{ projectId: project.id }} />}
 															>
 																<SettingsIcon />
 																Settings

@@ -14,9 +14,10 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from '~/components/ui/dialog';
-import { Field, FieldError, FieldGroup, FieldLabel } from '~/components/ui/field';
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '~/components/ui/field';
 import { Input } from '~/components/ui/input';
 import { Textarea } from '~/components/ui/textarea';
+import { formatLanguageLabel, languageChoice } from '~/lib/languages';
 import { closeEditorModal, EDITOR_MUTATION_OPTIONS, updateEditorWindow } from '~/lib/source-items/editor-navigation';
 import type { FormErrors, InertiaProps } from '~/types';
 
@@ -26,17 +27,19 @@ export default function KeysCreate({ project, filters }: PageProps) {
 	return (
 		<HeadlessModal>
 			{() => (
-				<Dialog open onOpenChange={(open) => !open && closeEditorModal(project.slug, filters)}>
+				<Dialog open onOpenChange={(open) => !open && closeEditorModal(project.id, filters)}>
 					<DialogContent className="sm:max-w-2xl">
 						<Form
 							route="projects.keys.store"
-							routeParams={{ slug: project.slug }}
+							routeParams={{ projectId: project.id }}
 							qs={filters}
 							options={EDITOR_MUTATION_OPTIONS}
 							onSuccess={updateEditorWindow}
 						>
 							{({ errors, processing }: { errors: FormErrors; processing: boolean }) => (
 								<div className="flex flex-col gap-6">
+									<input type="hidden" name="expectedDefaultLanguage" value={project.defaultLanguage} />
+
 									<DialogHeader>
 										<DialogTitle>New key</DialogTitle>
 										<DialogDescription>Add a translation key to {project.name}.</DialogDescription>
@@ -64,6 +67,9 @@ export default function KeysCreate({ project, filters }: PageProps) {
 
 										<Field className="sm:col-span-2" data-invalid={errors.sourceText ? true : undefined}>
 											<FieldLabel htmlFor="sourceText">Source text</FieldLabel>
+											<FieldDescription>
+												{formatLanguageLabel(languageChoice(project.defaultLanguage))}
+											</FieldDescription>
 											<Textarea id="sourceText" name="sourceText" aria-invalid={errors.sourceText ? true : undefined} />
 
 											{errors.sourceText && <FieldError>{errors.sourceText}</FieldError>}

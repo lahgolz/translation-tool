@@ -149,22 +149,22 @@ function requestError(response: Response, data: Record<string, unknown> | null):
 }
 
 export async function previewImport(
-	slug: string,
+	projectId: number,
 	files: File[],
 	settings: ImportSettings,
 ): Promise<PreviewResult | ImportRequestError> {
-	const { response, data } = await send(urlFor('projects.import.preview', { slug }), files, settings);
+	const { response, data } = await send(urlFor('projects.import.preview', { projectId }), files, settings);
 
 	return response.ok && isPreview(data) ? { kind: 'preview', preview: data } : requestError(response, data);
 }
 
 export async function applyImport(
-	slug: string,
+	projectId: number,
 	files: File[],
 	settings: ImportSettings,
 	token: string,
 ): Promise<ApplyResult | ImportRequestError> {
-	const { response, data } = await send(urlFor('projects.import.store', { slug }), files, settings, token);
+	const { response, data } = await send(urlFor('projects.import.store', { projectId }), files, settings, token);
 
 	if (response.ok && isCount(data?.importEventId) && hasCounts(data?.counts)) {
 		return { kind: 'applied' };

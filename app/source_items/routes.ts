@@ -52,7 +52,7 @@ router
 				router.get('/', [controllers.sourceItems.Exports, 'create']).as('create');
 				router.post('/', [controllers.sourceItems.Exports, 'store']).as('store');
 			})
-			.prefix(':slug/export')
+			.prefix(':projectId/export')
 			.as('export')
 			.use(middleware.acl({ permission: 'project.view', scope: 'project' }))
 			.use(middleware.acl({ permission: 'translation.export', scope: 'project' }));
@@ -63,7 +63,7 @@ router
 				router.post('/preview', [controllers.sourceItems.Imports, 'preview']).as('preview');
 				router.post('/', [controllers.sourceItems.Imports, 'store']).as('store');
 			})
-			.prefix(':slug/import')
+			.prefix(':projectId/import')
 			.as('import')
 			.use(middleware.acl({ permission: 'project.view', scope: 'project' }))
 			.use(middleware.acl({ permission: 'translation.import', scope: 'project' }));
@@ -118,14 +118,14 @@ router
 					.as('restore')
 					.use(middleware.acl(restoreKeyAcl));
 			})
-			.prefix(':slug/keys')
+			.prefix(':projectId/keys')
 			.as('keys');
 
 		router
 			.group(() => {
 				router.get('/', [controllers.sourceItems.Translations, 'index']).as('index').use(middleware.acl(viewKeys));
 			})
-			.prefix(':slug/translations')
+			.prefix(':projectId/translations')
 			.as('translations');
 	})
 	.prefix('projects')

@@ -749,7 +749,7 @@ test.group('Translation import (HTTP)', (group) => {
 		const { project, actor, user } = await setupImport();
 		await sourceItemService.createKey(project, { keyName: 'untouched', sourceText: 'Same' }, actor);
 		const files = { 'fr.json': { auth: { title: 'Se connecter' } } };
-		const url = `/projects/${project.slug}/import`;
+		const url = `/projects/${project.id}/import`;
 
 		const detected = await multipart(
 			client.post(`${url}/preview`).loginAs(user).withCsrfToken().header('Accept', 'application/json'),
@@ -802,7 +802,7 @@ test.group('Translation import (HTTP)', (group) => {
 		assert.equal(repeated.body().preview.counts.unchanged, 1);
 
 		const viewer = await createUserWithGrants(['project.view'], project);
-		const listing = await client.get(`/projects/${project.slug}/translations`).loginAs(viewer).withInertia();
+		const listing = await client.get(`/projects/${project.id}/translations`).loginAs(viewer).withInertia();
 
 		listing.assertStatus(200);
 
@@ -813,7 +813,7 @@ test.group('Translation import (HTTP)', (group) => {
 			['auth.title', 'untouched'],
 		);
 		const other = await setupImport();
-		const foreign = await client.get(`/projects/${other.project.slug}/translations`).loginAs(other.user).withInertia();
+		const foreign = await client.get(`/projects/${other.project.id}/translations`).loginAs(other.user).withInertia();
 
 		foreign.assertInertiaPropsContains({ keys: { data: [] } });
 
@@ -829,7 +829,7 @@ test.group('Translation import (HTTP)', (group) => {
 
 	test('requires authentication, CSRF, both permissions, and the requested project', async ({ client, assert }) => {
 		const { project } = await setupImport();
-		const url = `/projects/${project.slug}/import`;
+		const url = `/projects/${project.id}/import`;
 		const files = { 'fr.json': { title: 'Titre' } };
 		const settings = { mode: 'upsert' };
 
@@ -869,7 +869,7 @@ test.group('Translation import (HTTP)', (group) => {
 		page.assertStatus(200);
 		page.assertTextIncludes('projects/import');
 
-		const show = await client.get(`/projects/${project.slug}`).loginAs(user).withInertia();
+		const show = await client.get(`/projects/${project.id}`).loginAs(user).withInertia();
 
 		show.assertInertiaPropsContains({ canImport: true, canExport: false });
 
@@ -901,7 +901,7 @@ test.group('Translation import (HTTP)', (group) => {
 		const files = { 'fr.json': { title: 'Titre' } };
 		const settings = { mode: 'upsert', mappings: [{ file: 'fr.json', language: 'fr', namespace: '' }] };
 		const preview = await multipart(
-			client.post(`/projects/${project.slug}/import/preview`).loginAs(user).withCsrfToken(),
+			client.post(`/projects/${project.id}/import/preview`).loginAs(user).withCsrfToken(),
 			files,
 			settings,
 		);
@@ -909,7 +909,7 @@ test.group('Translation import (HTTP)', (group) => {
 		await Membership.query().where('userId', user.id).delete();
 
 		const applied = await multipart(
-			client.post(`/projects/${project.slug}/import`).loginAs(user).withCsrfToken(),
+			client.post(`/projects/${project.id}/import`).loginAs(user).withCsrfToken(),
 			files,
 			settings,
 			preview.body().token,

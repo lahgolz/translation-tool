@@ -17,7 +17,7 @@ export default class MembershipsController {
 
 	async update({ params, request, auth, response, session }: HttpContext) {
 		const user = auth.getUserOrFail();
-		const project = await this.projectQuery.findOptionalBySlug(params.slug);
+		const project = await this.projectQuery.findOptionalById(params.projectId);
 		const membership = await this.membershipQuery.findInScope(params.id, project);
 		const data = await request.validateUsing(updateMembershipValidator);
 		const result = await this.membershipService.updateFromInput(membership, project, data, user);
@@ -34,7 +34,7 @@ export default class MembershipsController {
 	}
 
 	async destroy({ params, response, session }: HttpContext) {
-		const project = await this.projectQuery.findOptionalBySlug(params.slug);
+		const project = await this.projectQuery.findOptionalById(params.projectId);
 		const membership = await this.membershipQuery.findInScope(params.id, project);
 
 		await this.membershipService.remove(membership);

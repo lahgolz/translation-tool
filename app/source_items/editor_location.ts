@@ -25,7 +25,7 @@ export async function editorLocation(project: Project, request: HttpContext['req
 		languageCodes,
 		state,
 		filters,
-		backdrop: { route: TRANSLATION_EDITOR_ROUTE, params: { slug: project.slug }, qs: filters },
+		backdrop: { route: TRANSLATION_EDITOR_ROUTE, params: { projectId: project.id }, qs: filters },
 	};
 }
 

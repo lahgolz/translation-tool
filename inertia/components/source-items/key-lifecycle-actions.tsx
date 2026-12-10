@@ -42,7 +42,7 @@ export function KeyLifecycleActions({
 		setPending(true);
 
 		router.visit(
-			{ route: 'projects.keys.archive', routeParams: { slug: project.slug, id: keyItem.id } },
+			{ route: 'projects.keys.archive', routeParams: { projectId: project.id, id: keyItem.id } },
 			{
 				method: 'post',
 				data: { reason: archiveReason },
@@ -57,7 +57,7 @@ export function KeyLifecycleActions({
 		setPending(true);
 
 		router.visit(
-			{ route: 'projects.keys.trash', routeParams: { slug: project.slug, id: keyItem.id } },
+			{ route: 'projects.keys.trash', routeParams: { projectId: project.id, id: keyItem.id } },
 			{ method: 'delete', preserveScroll: true, onFinish: () => setPending(false) },
 		);
 	};
@@ -66,7 +66,7 @@ export function KeyLifecycleActions({
 		setPending(true);
 
 		router.visit(
-			{ route: 'projects.keys.restore', routeParams: { slug: project.slug, id: keyItem.id } },
+			{ route: 'projects.keys.restore', routeParams: { projectId: project.id, id: keyItem.id } },
 			{ method: 'post', preserveScroll: true, onFinish: () => setPending(false) },
 		);
 	};

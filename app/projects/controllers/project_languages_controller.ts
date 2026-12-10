@@ -13,36 +13,50 @@ export default class ProjectLanguagesController {
 	) {}
 
 	async store({ params, request, response, session }: HttpContext) {
-		const project = await this.projectQuery.findBySlug(params.slug, false);
+		const project = await this.projectQuery.findById(params.projectId, false);
 		const { language } = await request.validateUsing(addProjectLanguageValidator);
 
-		const added = await this.projectService.addLanguage(project, language);
+		const result = await this.projectService.addLanguage(project, language);
 
-		if (added) {
+		if (result === 'added') {
 			session.flash('success', 'Language added');
 		} else {
-			session.flash('error', 'That language has already been added');
+			const messages = {
+				duplicate: 'That language has already been added',
+				memberships: 'Remove existing membership assignments for this language before adding it again',
+				invitations: 'Revoke pending invitations for this language before adding it again',
+			};
+
+			session.flash('error', messages[result]);
 		}
 
 		return response.redirect().back();
 	}
 
 	async destroy({ params, response, session }: HttpContext) {
-		const project = await this.projectQuery.findBySlug(params.slug, false);
+		const project = await this.projectQuery.findById(params.projectId, false);
 
-		const removed = await this.projectService.removeLanguage(project, params.language);
+		const result = await this.projectService.removeLanguage(project, params.language);
 
-		if (removed) {
+		if (result === 'removed') {
 			session.flash('success', 'Language removed');
 		} else {
-			session.flash('error', 'The default language cannot be removed');
+			const messages = {
+				default: 'The default language cannot be removed',
+				missing: 'That language is not part of this project',
+				translations: 'This language cannot be removed because it has saved translations',
+				memberships: 'Remove membership assignments for this language before removing it',
+				invitations: 'Revoke pending invitations for this language before removing it',
+			};
+
+			session.flash('error', messages[result]);
 		}
 
 		return response.redirect().back();
 	}
 
 	async setDefault({ params, response, session }: HttpContext) {
-		const project = await this.projectQuery.findBySlug(params.slug, false);
+		const project = await this.projectQuery.findById(params.projectId, false);
 
 		const updated = await this.projectService.setDefaultLanguage(project, params.language);
 

@@ -1,5 +1,3 @@
-// oxlint-disable unbound-method
-
 import app from '@adonisjs/core/services/app';
 import testUtils from '@adonisjs/core/services/test_utils';
 import { test } from '@japa/runner';
@@ -7,6 +5,7 @@ import { test } from '@japa/runner';
 import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
 import Project from '#projects/models/project';
+import { ProjectService } from '#projects/services/project_service';
 import { createUserWithGrants } from '#test-helpers/grants';
 import { createFRTranslation } from '#test-helpers/translations';
 
@@ -44,10 +43,10 @@ test.group('Translations (browser)', (group) => {
 		const actor = await UserFactory.create();
 		await sourceItemService.createKey(project, { keyName: 'auth.title', sourceText: 'Sign in' }, actor);
 
-		const showPage = await visit(route('projects.show', { slug: project.slug }));
+		const showPage = await visit(route('projects.show', { projectId: project.id }));
 
 		await showPage.getByRole('link', { name: 'English | English (en)' }).click();
-		await showPage.assertUrlContains(`/projects/${project.slug}/translations`);
+		await showPage.assertUrlContains(`/projects/${project.id}/translations`);
 		await showPage.assertTextContains('body', 'auth.title');
 
 		const keyCell = showPage.getByRole('cell', { name: 'auth.title', exact: true });
@@ -69,7 +68,7 @@ test.group('Translations (browser)', (group) => {
 		const user = await createEditor(project);
 		await browserContext.loginAs(user);
 
-		const indexPage = await visit(route('projects.translations.index', { slug: project.slug }));
+		const indexPage = await visit(route('projects.translations.index', { projectId: project.id }));
 
 		await indexPage.getByRole('button', { name: 'New key' }).click();
 		await indexPage.getByLabel('Key name').fill('auth.title');
@@ -96,7 +95,7 @@ test.group('Translations (browser)', (group) => {
 		await visit(route('home'));
 		await browserContext.loginAs(user);
 
-		const indexUrl = route('projects.translations.index', { slug: project.slug }, { qs: { languages: 'fr' } });
+		const indexUrl = route('projects.translations.index', { projectId: project.id }, { qs: { languages: 'fr' } });
 		const page = await visit(indexUrl);
 		const rows = page.getByRole('row');
 		const target = page.getByRole('link', { name: 'Edit key.1 in French' });
@@ -152,7 +151,7 @@ test.group('Translations (browser)', (group) => {
 		await browserContext.loginAs(user);
 
 		const filters = { languages: 'en', state: 'archived' };
-		const indexUrl = route('projects.translations.index', { slug: project.slug }, { qs: filters });
+		const indexUrl = route('projects.translations.index', { projectId: project.id }, { qs: filters });
 		const page = await visit(indexUrl);
 		await page.getByRole('button', { name: 'New key' }).click();
 		await page.getByLabel('Key name').fill('auth.title');
@@ -180,13 +179,13 @@ test.group('Translations (browser)', (group) => {
 		await browserContext.loginAs(user);
 
 		const filters = { languages: 'fr', state: 'archived' };
-		const page = await visit(route('projects.keys.edit', { slug: project.slug, id: item.id }, { qs: filters }));
+		const page = await visit(route('projects.keys.edit', { projectId: project.id, id: item.id }, { qs: filters }));
 		await page.getByRole('dialog').getByText('auth.title', { exact: true }).waitFor();
 		await page.keyboard.press('Escape');
-		await page.waitForURL(route('projects.translations.index', { slug: project.slug }, { qs: filters }));
+		await page.waitForURL(route('projects.translations.index', { projectId: project.id }, { qs: filters }));
 		await page.getByRole('button', { name: 'Restore', exact: true }).click();
 		await page.getByText('Nothing archived').waitFor();
-		await page.waitForURL(route('projects.translations.index', { slug: project.slug }, { qs: filters }));
+		await page.waitForURL(route('projects.translations.index', { projectId: project.id }, { qs: filters }));
 	});
 
 	test('edits a target-language translation from the translations table', async ({ visit, route, browserContext }) => {
@@ -205,7 +204,7 @@ test.group('Translations (browser)', (group) => {
 			actor,
 		);
 		const indexPage = await visit(
-			route('projects.translations.index', { slug: project.slug }, { qs: { languages: 'en,fr' } }),
+			route('projects.translations.index', { projectId: project.id }, { qs: { languages: 'en,fr' } }),
 		);
 
 		await indexPage.getByRole('link', { name: 'Edit auth.title in French' }).click();
@@ -215,6 +214,31 @@ test.group('Translations (browser)', (group) => {
 
 		await indexPage.assertTextContains('body', 'Se connecter');
 		await indexPage.assertNotVisible('.im-dialog');
+	});
+
+	test('rejects a stale source edit submitted from the translation dialog', async ({
+		visit,
+		route,
+		browserContext,
+	}) => {
+		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
+		const user = await createEditor(project);
+		await sourceItemService.createKey(project, { keyName: 'auth.title', sourceText: 'Sign in' }, user);
+		const projects = await app.container.make(ProjectService);
+
+		await visit(route('home'));
+		await browserContext.loginAs(user);
+		const page = await visit(route('projects.translations.index', { projectId: project.id }));
+		await page.getByRole('link', { name: 'Sign in', exact: true }).click();
+		await page.getByRole('textbox', { name: 'Source text' }).fill('Stale source text');
+
+		await projects.setDefaultLanguage(project, 'fr');
+		await page.getByRole('button', { name: 'Save source text' }).click();
+
+		await page
+			.getByText('The project’s default language changed. Reopen the editor before submitting again.')
+			.waitFor();
 	});
 
 	test('edits source text from the translations table', async ({ visit, route, browserContext }) => {
@@ -233,7 +257,7 @@ test.group('Translations (browser)', (group) => {
 			actor,
 		);
 		const indexPage = await visit(
-			route('projects.translations.index', { slug: project.slug }, { qs: { languages: 'en,fr' } }),
+			route('projects.translations.index', { projectId: project.id }, { qs: { languages: 'en,fr' } }),
 		);
 
 		const sourceCell = indexPage.getByRole('cell', { name: /^Sign in/ });
@@ -269,7 +293,7 @@ test.group('Translations (browser)', (group) => {
 		await createFRTranslation(sourceItem);
 
 		const indexPage = await visit(
-			route('projects.translations.index', { slug: project.slug }, { qs: { languages: 'en,fr' } }),
+			route('projects.translations.index', { projectId: project.id }, { qs: { languages: 'en,fr' } }),
 		);
 		const targetCell = indexPage.getByRole('cell', { name: /Se connecter/ });
 		const targetBox = await targetCell.boundingBox();
@@ -325,7 +349,7 @@ test.group('Translations (browser)', (group) => {
 		await createFRTranslation(sourceItem);
 
 		const indexPage = await visit(
-			route('projects.translations.index', { slug: project.slug }, { qs: { languages: 'fr' } }),
+			route('projects.translations.index', { projectId: project.id }, { qs: { languages: 'fr' } }),
 		);
 		await indexPage.setViewportSize({ width: 375, height: 480 });
 		const targetCell = indexPage.getByRole('cell', { name: /Se connecter/ });
@@ -388,7 +412,7 @@ test.group('Translations (browser)', (group) => {
 		await createFRTranslation(sourceItem, { state: 'reviewed' });
 
 		const indexPage = await visit(
-			route('projects.translations.index', { slug: project.slug }, { qs: { languages: 'fr' } }),
+			route('projects.translations.index', { projectId: project.id }, { qs: { languages: 'fr' } }),
 		);
 		const targetCell = indexPage.getByRole('cell', { name: /Se connecter/ });
 		const targetBox = await targetCell.boundingBox();

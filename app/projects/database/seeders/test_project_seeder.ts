@@ -62,7 +62,7 @@ export default class TestProjectSeeder extends BaseSeeder {
 	static readonly environment = ['development'];
 
 	async run() {
-		const existingProject = await Project.findBy('slug', 'test');
+		const existingProject = await Project.findBy('name', 'Test');
 
 		if (existingProject) {
 			return;
@@ -73,10 +73,7 @@ export default class TestProjectSeeder extends BaseSeeder {
 		const translations = await app.container.make(TranslationService);
 
 		await database.transaction(async (transaction) => {
-			const project = await Project.create(
-				{ name: 'Test', slug: 'test', defaultLanguage: 'en' },
-				{ client: transaction },
-			);
+			const project = await Project.create({ name: 'Test', defaultLanguage: 'en' }, { client: transaction });
 			await project.related('languages').createMany(LANGUAGES.map((languageCode) => ({ languageCode })));
 
 			for (const key of KEYS) {

@@ -52,7 +52,7 @@ export default function ExportsCreate({ project, languages, namespaces, stateOpt
 		setErrors({});
 
 		try {
-			const result = await downloadExport(project.slug, {
+			const result = await downloadExport(project.id, {
 				languages: selectedLanguages,
 				states: states as ExportSelection['states'],
 				namespaces: selectedNamespaces.map((namespace) => namespace || null),

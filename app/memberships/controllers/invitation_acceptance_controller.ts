@@ -1,6 +1,8 @@
 import { inject } from '@adonisjs/core';
 import type { HttpContext } from '@adonisjs/core/http';
 
+import { ProjectPolicy } from '#projects/policies/project_policy';
+
 import { InvitationAcceptanceService } from '../services/invitation_acceptance_service.ts';
 import { InvitationService, type InvitationFailure } from '../services/invitation_service.ts';
 import { loginForInvitationValidator, registerForInvitationValidator } from '../validators/memberships.ts';
@@ -11,6 +13,7 @@ const FAILURE_MESSAGES: Record<InvitationFailure, string> = {
 	accepted: 'This invitation has already been used.',
 	wrong_account: 'This invitation was sent to a different email address.',
 	already_member: 'You already have access, this invitation is no longer needed.',
+	languages_unavailable: 'This invitation includes a language that is no longer available. Ask for a new invitation.',
 };
 
 @inject()
@@ -18,6 +21,7 @@ export default class InvitationAcceptanceController {
 	constructor(
 		private invitationAcceptanceService: InvitationAcceptanceService,
 		private invitationService: InvitationService,
+		private projectPolicy: ProjectPolicy,
 	) {}
 
 	async show({ params, auth, inertia }: HttpContext) {
@@ -78,8 +82,11 @@ export default class InvitationAcceptanceController {
 			`You now have access to ${result.invitation.project ? result.invitation.project.name : 'all projects'}`,
 		);
 
-		return result.invitation.project
-			? response.redirect().toRoute('projects.show', { slug: result.invitation.project.slug })
+		const project = result.invitation.project;
+		const destination = project ? await this.projectPolicy.destination(acceptedAs, project) : null;
+
+		return project && destination
+			? response.redirect().toRoute(destination, { projectId: project.id })
 			: response.redirect().toRoute('projects.index');
 	}
 

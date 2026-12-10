@@ -2,13 +2,17 @@ import app from '@adonisjs/core/services/app';
 import testUtils from '@adonisjs/core/services/test_utils';
 import drive from '@adonisjs/drive/services/main';
 import { test } from '@japa/runner';
+import { DateTime } from 'luxon';
 
+import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
+import { InvitationService } from '#memberships/services/invitation_service';
+import { MembershipService } from '#memberships/services/membership_service';
 import Project from '#projects/models/project';
 import { ProjectService } from '#projects/services/project_service';
 import { SourceItemService } from '#source_items/services/source_item_service';
 import { PNG_BUFFER } from '#test-helpers/files';
-import { createUserWithGrants } from '#test-helpers/grants';
+import { createUserWithGrants, grantMembership } from '#test-helpers/grants';
 
 const projectService = await app.container.make(ProjectService);
 const sourceItemService = await app.container.make(SourceItemService);
@@ -30,19 +34,40 @@ test.group('Projects', (group) => {
 		response.assertHeader('location', '/login');
 	});
 
-	test('rejects a user without the project.view permission from the list', async ({ client }) => {
+	test('shows an empty landing page to users with no project access', async ({ client }) => {
 		const user = await UserFactory.create();
+		await Project.create({ name: 'Hidden project', defaultLanguage: 'en' });
 
-		const response = await client.get('/projects').loginAs(user);
+		const response = await client.get('/projects').loginAs(user).withInertia();
 
-		response.assertStatus(403);
+		response.assertStatus(200);
+		response.assertInertiaPropsContains({ projects: [], canCreate: false });
+	});
+
+	test('lists a Settings-only project without granting overview or creation access', async ({ client }) => {
+		const project = await ProjectFactory.create();
+		await ProjectFactory.create();
+		const user = await createUserWithGrants(['members.manage'], project);
+
+		const list = await client.get('/projects').loginAs(user).withInertia();
+
+		list.assertInertiaPropsContains({
+			projects: [{ id: project.id }],
+			projectNavigation: { [project.id]: { canView: false, canOpenSettings: true } },
+			canCreate: false,
+		});
+		const overview = await client.get(`/projects/${project.id}`).loginAs(user).redirects(0);
+		overview.assertHeader('location', '/projects');
+		const settings = await client.get(`/projects/${project.id}/settings`).loginAs(user).withInertia();
+		settings.assertInertiaPropsContains({ canManageProject: false, canManageMembers: true });
+		const create = await client.get('/projects/create').loginAs(user);
+		create.assertStatus(403);
 	});
 
 	test('lists projects for an authorized user', async ({ client }) => {
 		const user = await createProjectManager();
 		await Project.create({
 			name: 'Marketing site',
-			slug: 'marketing-site',
 			defaultLanguage: 'en',
 		});
 
@@ -51,7 +76,7 @@ test.group('Projects', (group) => {
 		response.assertStatus(200);
 		response.assertInertiaComponent('projects/index');
 		response.assertInertiaPropsContains({
-			projects: [{ name: 'Marketing site', slug: 'marketing-site', defaultLanguage: 'en' }],
+			projects: [{ name: 'Marketing site', defaultLanguage: 'en' }],
 		});
 	});
 
@@ -65,9 +90,8 @@ test.group('Projects', (group) => {
 			.withCsrfToken()
 			.form({ name: 'Marketing site', 'languages[]': ['en'], defaultLanguage: 'en' });
 
-		response.assertHeader('location', '/projects/marketing-site');
-
-		const project = await Project.findByOrFail('slug', 'marketing-site');
+		const project = await Project.findByOrFail('name', 'Marketing site');
+		response.assertHeader('location', `/projects/${project.id}`);
 		assert.equal(project.name, 'Marketing site');
 		assert.equal(project.defaultLanguage, 'en');
 	});
@@ -82,7 +106,7 @@ test.group('Projects', (group) => {
 			.withCsrfToken()
 			.form({ name: 'Marketing site', 'languages[]': ['en', 'fr', 'de'], defaultLanguage: 'fr' });
 
-		const project = await Project.findByOrFail('slug', 'marketing-site');
+		const project = await Project.findByOrFail('name', 'Marketing site');
 		await project.load('languages');
 
 		assert.equal(project.defaultLanguage, 'fr');
@@ -94,7 +118,7 @@ test.group('Projects', (group) => {
 		const response = await client.get('/projects').loginAs(user).withInertia();
 
 		response.assertInertiaPropsContains({
-			projects: [{ slug: 'marketing-site', languages: ['en', 'fr', 'de'] }],
+			projects: [{ id: project.id, languages: ['en', 'fr', 'de'] }],
 		});
 	});
 
@@ -112,32 +136,33 @@ test.group('Projects', (group) => {
 			.field('defaultLanguage', 'en')
 			.file('picture', PNG_BUFFER, { filename: 'picture.png', contentType: 'image/png' });
 
-		response.assertHeader('location', '/projects/marketing-site');
-
-		const project = await Project.findByOrFail('slug', 'marketing-site');
+		const project = await Project.findByOrFail('name', 'Marketing site');
+		response.assertHeader('location', `/projects/${project.id}`);
 		assert.isNotNull(project.picture);
 		fakeDisk.assertExists(project.picture ?? '');
 	});
 
-	test('generates a unique slug when project names collide', async ({ client, assert }) => {
+	test('redirects duplicate project names to distinct ID-based URLs', async ({ client, assert }) => {
 		const user = await createProjectManager();
 
-		await client
+		const first = await client
 			.post('/projects')
 			.loginAs(user)
+			.redirects(0)
 			.withCsrfToken()
 			.form({ name: 'Marketing site', 'languages[]': ['en'], defaultLanguage: 'en' });
-		await client
+		const second = await client
 			.post('/projects')
 			.loginAs(user)
+			.redirects(0)
 			.withCsrfToken()
 			.form({ name: 'Marketing site', 'languages[]': ['fr'], defaultLanguage: 'fr' });
 
 		const projects = await Project.query().where('name', 'Marketing site').orderBy('id', 'asc');
 
 		assert.lengthOf(projects, 2);
-		assert.equal(projects[0].slug, 'marketing-site');
-		assert.equal(projects[1].slug, 'marketing-site-2');
+		first.assertHeader('location', `/projects/${projects[0].id}`);
+		second.assertHeader('location', `/projects/${projects[1].id}`);
 	});
 
 	test('rejects project creation for a user without the project.manage permission', async ({ client }) => {
@@ -189,6 +214,20 @@ test.group('Projects', (group) => {
 		});
 	});
 
+	test('preserves project names and assigns distinct IDs to concurrent creations', async ({ assert }) => {
+		const data = { languages: ['en'], defaultLanguage: 'en' };
+		const namedCreate = await projectService.createProject({ ...data, name: 'Create' });
+		const unicode = await projectService.createProject({ ...data, name: '日本語' });
+		const [first, second] = await Promise.all([
+			projectService.createProject({ ...data, name: 'Concurrent project' }),
+			projectService.createProject({ ...data, name: 'Concurrent project' }),
+		]);
+
+		assert.equal(namedCreate.name, 'Create');
+		assert.equal(unicode.name, '日本語');
+		assert.notEqual(first.id, second.id);
+	});
+
 	test('rejects a default language that is not among the selected languages', async ({ client }) => {
 		const user = await createProjectManager();
 
@@ -205,25 +244,28 @@ test.group('Projects', (group) => {
 		});
 	});
 
-	test('shows a project by slug', async ({ client }) => {
+	test('shows a project by ID', async ({ client, assert }) => {
 		const user = await createProjectManager();
-		await Project.create({
+		const project = await Project.create({
 			name: 'Marketing site',
-			slug: 'marketing-site',
 			defaultLanguage: 'en',
 		});
 
-		const response = await client.get('/projects/marketing-site').loginAs(user).withInertia();
+		const response = await client.get(`/projects/${project.id}`).loginAs(user).withInertia();
 
 		response.assertStatus(200);
 		response.assertInertiaComponent('projects/show');
 		response.assertInertiaPropsContains({
-			project: { name: 'Marketing site', slug: 'marketing-site' },
+			project: { id: project.id, name: 'Marketing site' },
 			breadcrumbs: [
 				{ title: 'Projects', url: '/projects' },
-				{ title: 'Marketing site', url: '/projects/marketing-site' },
+				{ title: 'Marketing site', url: `/projects/${project.id}` },
 			],
 		});
+		assert.notProperty(response.body().props.project, 'slug');
+
+		const legacyUrl = await client.get('/projects/marketing-site').loginAs(user);
+		legacyUrl.assertStatus(404);
 	});
 
 	test('redirects the home page to the projects list', async ({ client }) => {
@@ -252,48 +294,51 @@ test.group('Projects', (group) => {
 
 	test('shows the settings page for an authorized user', async ({ client }) => {
 		const user = await createProjectManager();
-		await Project.create({
+		const project = await Project.create({
 			name: 'Marketing site',
-			slug: 'marketing-site',
 			defaultLanguage: 'en',
 		});
 
-		const response = await client.get('/projects/marketing-site/settings').loginAs(user).withInertia();
+		const response = await client.get(`/projects/${project.id}/settings`).loginAs(user).withInertia();
 
 		response.assertStatus(200);
 		response.assertInertiaComponent('projects/settings');
 		response.assertInertiaPropsContains({
-			project: { name: 'Marketing site', slug: 'marketing-site' },
+			project: { name: 'Marketing site' },
 			breadcrumbs: [
 				{ title: 'Projects', url: '/projects' },
-				{ title: 'Marketing site', url: '/projects/marketing-site' },
-				{ title: 'Settings', url: '/projects/marketing-site/settings' },
+				{ title: 'Marketing site', url: `/projects/${project.id}` },
+				{ title: 'Settings', url: `/projects/${project.id}/settings` },
 			],
 		});
 	});
 
 	test('rejects the settings page for a user without the project.manage permission', async ({ client }) => {
 		const user = await createProjectViewer();
-		await Project.create({
+		const project = await Project.create({
 			name: 'Marketing site',
-			slug: 'marketing-site',
 			defaultLanguage: 'en',
 		});
 
-		const response = await client.get('/projects/marketing-site/settings').loginAs(user).redirects(0);
+		const response = await client.get(`/projects/${project.id}/settings`).loginAs(user).redirects(0);
 
-		response.assertHeader('location', '/projects/marketing-site');
+		response.assertHeader('location', `/projects/${project.id}`);
 		response.assertFlashMessage('error', "You don't have permission to do that.");
 	});
 
-	test('gives a nonexistent slug the same response as an inaccessible one', async ({ client, assert }) => {
+	test('gives a nonexistent ID the same response as an inaccessible one', async ({ client, assert }) => {
 		const user = await createProjectViewer();
-		await Project.create({ name: 'Marketing site', slug: 'marketing-site', defaultLanguage: 'en' });
+		const project = await Project.create({ name: 'Marketing site', defaultLanguage: 'en' });
 
-		const inaccessible = await client.get('/projects/marketing-site/settings').loginAs(user).redirects(0);
-		const nonexistent = await client.get('/projects/does-not-exist/settings').loginAs(user).redirects(0);
+		const inaccessible = await client.get(`/projects/${project.id}/settings`).loginAs(user).redirects(0);
+		const nonexistent = await client
+			.get(`/projects/${project.id + 1}/settings`)
+			.loginAs(user)
+			.redirects(0);
+		const oversized = await client.get('/projects/2147483648/settings').loginAs(user).redirects(0);
 
 		assert.equal(inaccessible.status(), nonexistent.status());
+		oversized.assertStatus(inaccessible.status());
 		inaccessible.assertFlashMessage('error', "You don't have permission to do that.");
 		nonexistent.assertFlashMessage('error', "You don't have permission to do that.");
 	});
@@ -302,18 +347,17 @@ test.group('Projects', (group) => {
 		const user = await createProjectManager();
 		const project = await Project.create({
 			name: 'Marketing site',
-			slug: 'marketing-site',
 			defaultLanguage: 'en',
 		});
 
 		const response = await client
-			.put('/projects/marketing-site')
+			.put(`/projects/${project.id}`)
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken()
 			.form({ name: 'Marketing Site' });
 
-		response.assertHeader('location', '/projects/marketing-site');
+		response.assertHeader('location', `/projects/${project.id}`);
 
 		await project.refresh();
 		assert.equal(project.name, 'Marketing Site');
@@ -324,12 +368,11 @@ test.group('Projects', (group) => {
 		const user = await createProjectManager();
 		const project = await Project.create({
 			name: 'Marketing site',
-			slug: 'marketing-site',
 			defaultLanguage: 'en',
 		});
 
 		const response = await client
-			.post('/projects/marketing-site/picture')
+			.post(`/projects/${project.id}/picture`)
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken()
@@ -347,14 +390,13 @@ test.group('Projects', (group) => {
 		const user = await createProjectManager();
 		const project = await Project.create({
 			name: 'Marketing site',
-			slug: 'marketing-site',
 			defaultLanguage: 'en',
 			picture: 'projects/old.png',
 		});
 		await fakeDisk.put('projects/old.png', 'old-image');
 
 		const response = await client
-			.post('/projects/marketing-site/picture')
+			.post(`/projects/${project.id}/picture`)
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken()
@@ -374,19 +416,66 @@ test.group('Projects', (group) => {
 		const user = await createProjectManager();
 		const project = await Project.create({
 			name: 'Marketing site',
-			slug: 'marketing-site',
 			defaultLanguage: 'en',
 			picture: 'projects/old.png',
 		});
 		await fakeDisk.put('projects/old.png', 'old-image');
 
-		const response = await client.delete('/projects/marketing-site/picture').loginAs(user).redirects(0).withCsrfToken();
+		const response = await client.delete(`/projects/${project.id}/picture`).loginAs(user).redirects(0).withCsrfToken();
 
 		response.assertStatus(302);
 
 		await project.refresh();
 		assert.isNull(project.picture);
 		fakeDisk.assertMissing('projects/old.png');
+	});
+
+	test('keeps the existing image when storage fails during replacement', async ({ assert }) => {
+		using disk = drive.fake('s3');
+		const project = await ProjectFactory.merge({ picture: 'projects/current.png' }).create();
+		await disk.put('projects/current.png', 'current-image');
+		let staged = '';
+		const picture = {
+			extname: 'png',
+			async moveToDisk(key: string) {
+				staged = key;
+				await disk.put(key, 'replacement');
+				throw new Error('Storage interrupted');
+			},
+		};
+
+		await assert.rejects(async () => projectService.updatePicture(project, picture), /Storage interrupted/);
+
+		await project.refresh();
+		assert.equal(project.picture, 'projects/current.png');
+		disk.assertExists('projects/current.png');
+		assert.isNotEmpty(staged);
+		disk.assertMissing(staged);
+	});
+
+	test('cleans up an uploaded image when project creation rolls back', async ({ assert }) => {
+		using disk = drive.fake('s3');
+		let staged = '';
+		const picture = {
+			extname: 'png',
+			async moveToDisk(key: string) {
+				staged = key;
+				await disk.put(key, 'new-picture');
+			},
+		};
+
+		await assert.rejects(async () =>
+			projectService.createProject({
+				name: 'Rollback project',
+				languages: ['en', 'en'],
+				defaultLanguage: 'en',
+				picture,
+			}),
+		);
+
+		assert.isNull(await Project.findBy('name', 'Rollback project'));
+		assert.isNotEmpty(staged);
+		disk.assertMissing(staged);
 	});
 
 	test('rejects project picture uploads for a user without the project.manage permission', async ({
@@ -396,18 +485,17 @@ test.group('Projects', (group) => {
 		const viewer = await createProjectViewer();
 		const project = await Project.create({
 			name: 'Marketing site',
-			slug: 'marketing-site',
 			defaultLanguage: 'en',
 		});
 
 		const response = await client
-			.post('/projects/marketing-site/picture')
+			.post(`/projects/${project.id}/picture`)
 			.loginAs(viewer)
 			.redirects(0)
 			.withCsrfToken()
 			.file('picture', PNG_BUFFER, { filename: 'picture.png', contentType: 'image/png' });
 
-		response.assertHeader('location', '/projects/marketing-site');
+		response.assertHeader('location', `/projects/${project.id}`);
 		response.assertFlashMessage('error', "You don't have permission to do that.");
 
 		await project.refresh();
@@ -421,20 +509,19 @@ test.group('Projects', (group) => {
 		await createProjectManager();
 		const project = await Project.create({
 			name: 'Marketing site',
-			slug: 'marketing-site',
 			defaultLanguage: 'en',
 		});
 
 		const viewer = await createProjectViewer();
 
 		const response = await client
-			.put('/projects/marketing-site')
+			.put(`/projects/${project.id}`)
 			.loginAs(viewer)
 			.redirects(0)
 			.withCsrfToken()
 			.form({ name: 'Renamed' });
 
-		response.assertHeader('location', '/projects/marketing-site');
+		response.assertHeader('location', `/projects/${project.id}`);
 		response.assertFlashMessage('error', "You don't have permission to do that.");
 
 		await project.refresh();
@@ -445,13 +532,12 @@ test.group('Projects', (group) => {
 		const user = await createProjectManager();
 		const project = await Project.create({
 			name: 'Marketing site',
-			slug: 'marketing-site',
 			defaultLanguage: 'en',
 		});
 		await project.related('languages').create({ languageCode: 'en' });
 
 		const response = await client
-			.post('/projects/marketing-site/languages')
+			.post(`/projects/${project.id}/languages`)
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken()
@@ -470,13 +556,12 @@ test.group('Projects', (group) => {
 		const user = await createProjectManager();
 		const project = await Project.create({
 			name: 'Marketing site',
-			slug: 'marketing-site',
 			defaultLanguage: 'en',
 		});
 		await project.related('languages').create({ languageCode: 'en' });
 
 		const response = await client
-			.post('/projects/marketing-site/languages')
+			.post(`/projects/${project.id}/languages`)
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken()
@@ -491,20 +576,31 @@ test.group('Projects', (group) => {
 		);
 	});
 
+	test('handles two concurrent additions as one added language and one duplicate', async ({ assert }) => {
+		const project = await ProjectFactory.create();
+		const results = await Promise.all([
+			projectService.addLanguage(project, 'fr'),
+			projectService.addLanguage(project, 'fr'),
+		]);
+
+		assert.sameMembers(results, ['added', 'duplicate']);
+		const matching = await project.related('languages').query().where('languageCode', 'fr');
+		assert.lengthOf(matching, 1);
+	});
+
 	test('validates the language code format when adding a language', async ({ client }) => {
 		const user = await createProjectManager();
-		await Project.create({
+		const project = await Project.create({
 			name: 'Marketing site',
-			slug: 'marketing-site',
 			defaultLanguage: 'en',
 		});
 
 		const response = await client
-			.post('/projects/marketing-site/languages')
+			.post(`/projects/${project.id}/languages`)
 			.loginAs(user)
 			.withInertia()
 			.withCsrfToken()
-			.header('referer', '/projects/marketing-site/settings')
+			.header('referer', `/projects/${project.id}/settings`)
 			.form({ language: 'not a code' });
 
 		response.assertInertiaPropsContains({
@@ -516,19 +612,18 @@ test.group('Projects', (group) => {
 		const viewer = await createProjectViewer();
 		const project = await Project.create({
 			name: 'Marketing site',
-			slug: 'marketing-site',
 			defaultLanguage: 'en',
 		});
 		await project.related('languages').create({ languageCode: 'en' });
 
 		const response = await client
-			.post('/projects/marketing-site/languages')
+			.post(`/projects/${project.id}/languages`)
 			.loginAs(viewer)
 			.redirects(0)
 			.withCsrfToken()
 			.form({ language: 'fr' });
 
-		response.assertHeader('location', '/projects/marketing-site');
+		response.assertHeader('location', `/projects/${project.id}`);
 		response.assertFlashMessage('error', "You don't have permission to do that.");
 
 		await project.load('languages');
@@ -542,13 +637,12 @@ test.group('Projects', (group) => {
 		const user = await createProjectManager();
 		const project = await Project.create({
 			name: 'Marketing site',
-			slug: 'marketing-site',
 			defaultLanguage: 'en',
 		});
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
 
 		const response = await client
-			.delete('/projects/marketing-site/languages/fr')
+			.delete(`/projects/${project.id}/languages/fr`)
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken();
@@ -562,17 +656,69 @@ test.group('Projects', (group) => {
 		);
 	});
 
+	test('explains membership, pending invitation, and missing language removal outcomes', async ({ client, assert }) => {
+		const invitationService = await app.container.make(InvitationService);
+		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
+		const manager = await createProjectManager();
+		const member = await UserFactory.create();
+		const membership = await grantMembership(member, ['project.view'], project);
+		await membership.related('languages').create({ languageCode: 'fr' });
+		const invitation = await invitationService.create({
+			email: 'pending@example.test',
+			project,
+			grant: { roleId: null, permissionIds: [], languages: ['fr'] },
+			invitedBy: manager,
+		});
+		const remove = async () =>
+			client.delete(`/projects/${project.id}/languages/fr`).loginAs(manager).withCsrfToken().redirects(0);
+
+		const assigned = await remove();
+		assigned.assertFlashMessage('error', 'Remove membership assignments for this language before removing it');
+		await membership.delete();
+		const pending = await remove();
+		pending.assertFlashMessage('error', 'Revoke pending invitations for this language before removing it');
+		invitation.expiresAt = DateTime.now().minus({ days: 1 });
+		await invitation.save();
+		const removed = await remove();
+		removed.assertFlashMessage('success', 'Language removed');
+		const missing = await remove();
+		missing.assertFlashMessage('error', 'That language is not part of this project');
+
+		assert.isNull(await project.related('languages').query().where('languageCode', 'fr').first());
+		assert.isNotNull(await invitation.related('languages').query().where('languageCode', 'fr').first());
+	});
+
+	test('rejects assignments and legacy invitation acceptance for removed languages', async ({ assert }) => {
+		const membershipService = await app.container.make(MembershipService);
+		const invitationService = await app.container.make(InvitationService);
+		const project = await ProjectFactory.create();
+		await project.related('languages').create({ languageCode: 'fr' });
+		const author = await UserFactory.create();
+		const user = await UserFactory.create();
+		const grant = { roleId: null, permissionIds: [], languages: ['fr'] };
+		const invitation = await invitationService.create({ email: user.email, project, grant, invitedBy: author });
+		await project.related('languages').query().where('languageCode', 'fr').delete();
+
+		await assert.rejects(async () => membershipService.create(user, project, grant), /active languages/);
+		assert.deepEqual(await invitationService.accept(invitation.token, user), {
+			success: false,
+			failure: 'languages_unavailable',
+		});
+		assert.equal(await projectService.addLanguage(project, 'fr'), 'invitations');
+		assert.isNull(await membershipService.findFor(user, project));
+	});
+
 	test('refuses to remove the default language', async ({ client, assert }) => {
 		const user = await createProjectManager();
 		const project = await Project.create({
 			name: 'Marketing site',
-			slug: 'marketing-site',
 			defaultLanguage: 'en',
 		});
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
 
 		const response = await client
-			.delete('/projects/marketing-site/languages/en')
+			.delete(`/projects/${project.id}/languages/en`)
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken();
@@ -590,18 +736,17 @@ test.group('Projects', (group) => {
 		const viewer = await createProjectViewer();
 		const project = await Project.create({
 			name: 'Marketing site',
-			slug: 'marketing-site',
 			defaultLanguage: 'en',
 		});
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
 
 		const response = await client
-			.delete('/projects/marketing-site/languages/fr')
+			.delete(`/projects/${project.id}/languages/fr`)
 			.loginAs(viewer)
 			.redirects(0)
 			.withCsrfToken();
 
-		response.assertHeader('location', '/projects/marketing-site');
+		response.assertHeader('location', `/projects/${project.id}`);
 		response.assertFlashMessage('error', "You don't have permission to do that.");
 
 		await project.load('languages');
@@ -615,13 +760,12 @@ test.group('Projects', (group) => {
 		const user = await createProjectManager();
 		const project = await Project.create({
 			name: 'Marketing site',
-			slug: 'marketing-site',
 			defaultLanguage: 'en',
 		});
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
 
 		const response = await client
-			.put('/projects/marketing-site/languages/fr/default')
+			.put(`/projects/${project.id}/languages/fr/default`)
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken();
@@ -636,13 +780,12 @@ test.group('Projects', (group) => {
 		const user = await createProjectManager();
 		const project = await Project.create({
 			name: 'Marketing site',
-			slug: 'marketing-site',
 			defaultLanguage: 'en',
 		});
 		await project.related('languages').create({ languageCode: 'en' });
 
 		const response = await client
-			.put('/projects/marketing-site/languages/de/default')
+			.put(`/projects/${project.id}/languages/de/default`)
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken();
@@ -660,18 +803,17 @@ test.group('Projects', (group) => {
 		const viewer = await createProjectViewer();
 		const project = await Project.create({
 			name: 'Marketing site',
-			slug: 'marketing-site',
 			defaultLanguage: 'en',
 		});
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
 
 		const response = await client
-			.put('/projects/marketing-site/languages/fr/default')
+			.put(`/projects/${project.id}/languages/fr/default`)
 			.loginAs(viewer)
 			.redirects(0)
 			.withCsrfToken();
 
-		response.assertHeader('location', '/projects/marketing-site');
+		response.assertHeader('location', `/projects/${project.id}`);
 		response.assertFlashMessage('error', "You don't have permission to do that.");
 
 		await project.refresh();
@@ -681,7 +823,6 @@ test.group('Projects', (group) => {
 	test('keeps the default language pointed at an existing language under concurrent updates', async ({ assert }) => {
 		const project = await Project.create({
 			name: 'Marketing site',
-			slug: 'marketing-site',
 			defaultLanguage: 'en',
 		});
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
@@ -700,7 +841,6 @@ test.group('Projects', (group) => {
 	}) => {
 		const project = await Project.create({
 			name: 'Marketing site',
-			slug: 'marketing-site',
 			defaultLanguage: 'en',
 		});
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
@@ -711,7 +851,7 @@ test.group('Projects', (group) => {
 		await projectService.setDefaultLanguage(project, 'fr');
 
 		const removed = await projectService.removeLanguage(project, 'en');
-		assert.isFalse(removed);
+		assert.equal(removed, 'translations');
 
 		const current = await Project.query().where('id', project.id).preload('languages').firstOrFail();
 		assert.include(

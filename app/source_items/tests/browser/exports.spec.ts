@@ -38,6 +38,7 @@ test.group('Translation export (browser)', (group) => {
 		assert,
 	}) => {
 		const { project, actor, user } = await setupExport();
+		await project.merge({ name: 'Marketing Site' }).save();
 
 		for (const namespace of ['', 'billing/invoices']) {
 			const key = await sourceItemService.createKey(
@@ -53,7 +54,7 @@ test.group('Translation export (browser)', (group) => {
 		await visit(route('home'));
 		await browserContext.loginAs(user);
 
-		const page = await visit(route('projects.show', { slug: project.slug }));
+		const page = await visit(route('projects.show', { projectId: project.id }));
 		await page.evaluate("document.documentElement.dataset.exportNavigation = 'preserved'");
 		await page.getByRole('button', { name: 'Export', exact: true }).click();
 
@@ -118,7 +119,7 @@ test.group('Translation export (browser)', (group) => {
 			await page.getByRole('button', { name: 'Download export', exact: true }).click();
 			const download = await pending;
 
-			assert.equal(download.suggestedFilename(), `${project.slug}-translations.zip`);
+			assert.equal(download.suggestedFilename(), 'marketing-site.zip');
 
 			const files = unzipSync(await readFile(await download.path()));
 			const extension = format.endsWith('JSON') ? 'json' : 'yaml';
@@ -164,7 +165,7 @@ test.group('Translation export (browser)', (group) => {
 		await visit(route('home'));
 		await browserContext.loginAs(user);
 
-		const page = await visit(route('projects.show', { slug: project.slug }));
+		const page = await visit(route('projects.show', { projectId: project.id }));
 		await page.getByRole('button', { name: 'Export', exact: true }).click();
 		await page.getByRole('button', { name: 'Download export', exact: true }).click();
 
@@ -199,13 +200,13 @@ test.group('Translation export (browser)', (group) => {
 		await namespaces.click();
 		await page.getByRole('checkbox', { name: 'Select all namespaces', exact: true }).check();
 		await namespaces.press('Escape');
-		await page.route(`**/projects/${project.slug}/export`, async (request) => request.abort(), { times: 1 });
+		await page.route(`**/projects/${project.id}/export`, async (request) => request.abort(), { times: 1 });
 		await page.getByRole('button', { name: 'Download export', exact: true }).click();
 
 		await page.assertVisible(page.getByRole('alert'));
 
 		await page.route(
-			`**/projects/${project.slug}/export`,
+			`**/projects/${project.id}/export`,
 			async (request) =>
 				request.fulfill({
 					contentType: 'text/html',
@@ -244,7 +245,7 @@ test.group('Translation export (browser)', (group) => {
 		await visit(route('home'));
 		await browserContext.loginAs(user);
 
-		const page = await visit(route('projects.show', { slug: project.slug }));
+		const page = await visit(route('projects.show', { projectId: project.id }));
 		await page.getByRole('button', { name: 'Export', exact: true }).click();
 
 		await page.getByLabel('Format', { exact: true }).click();

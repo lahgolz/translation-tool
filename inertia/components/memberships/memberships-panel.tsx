@@ -12,7 +12,7 @@ import { membershipUrls, type MembershipScope } from '~/lib/memberships/membersh
 
 interface MembershipsPanelProps {
 	scope: MembershipScope;
-	projectSlug?: string;
+	projectId?: number;
 	memberships: Data.Memberships.Membership[];
 	invitations: Data.Memberships.Invitation[];
 	roleOptions: Data.Memberships.AssignableRole[];
@@ -25,7 +25,7 @@ const NO_READ_ONLY_MEMBERSHIPS: Data.Memberships.Membership[] = [];
 
 export function MembershipsPanel({
 	scope,
-	projectSlug,
+	projectId,
 	memberships,
 	invitations,
 	roleOptions,
@@ -34,7 +34,7 @@ export function MembershipsPanel({
 	readOnlyMemberships = NO_READ_ONLY_MEMBERSHIPS,
 }: MembershipsPanelProps) {
 	const { inviteUrl, resendInvitationUrl, destroyInvitationUrl, updateMembershipUrl, destroyMembershipUrl } =
-		membershipUrls(scope, projectSlug);
+		membershipUrls(scope, projectId);
 
 	const hasMembers = memberships.length > 0 || readOnlyMemberships.length > 0;
 

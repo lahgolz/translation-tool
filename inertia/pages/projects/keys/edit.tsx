@@ -25,7 +25,7 @@ export default function KeysEdit({ project, keyItem, filters, readOnly, canRenam
 	return (
 		<HeadlessModal>
 			{() => (
-				<Dialog open onOpenChange={(open) => !open && closeEditorModal(project.slug, filters)}>
+				<Dialog open onOpenChange={(open) => !open && closeEditorModal(project.id, filters)}>
 					<DialogContent className="sm:max-w-2xl">
 						<div className="flex flex-col gap-6">
 							<DialogHeader className="flex-row flex-wrap items-center gap-2">
@@ -44,7 +44,7 @@ export default function KeysEdit({ project, keyItem, filters, readOnly, canRenam
 							<Form
 								key={keyItem.updatedAt}
 								route="projects.keys.update"
-								routeParams={{ slug: project.slug, id: keyItem.id }}
+								routeParams={{ projectId: project.id, id: keyItem.id }}
 								qs={filters}
 								options={EDITOR_MUTATION_OPTIONS}
 								onSuccess={updateEditorWindow}

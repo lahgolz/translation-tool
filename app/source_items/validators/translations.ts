@@ -1,6 +1,8 @@
 import vine from '@vinejs/vine';
 import type { Infer } from '@vinejs/vine/types';
 
+import { languageCodePattern } from '#projects/validators/language_code';
+
 export const indexTranslationsValidator = vine.create({
 	languages: vine.string().trim().optional(),
 	state: vine.enum(['active', 'archived', 'trashed'] as const).optional(),
@@ -10,6 +12,10 @@ export type TranslationFilters = Infer<typeof indexTranslationsValidator>;
 
 export const editorCursorValidator = vine.create({
 	before: vine.number().positive().withoutDecimals().optional(),
+});
+
+export const editorSourceValidator = vine.create({
+	expectedDefaultLanguage: vine.string().trim().regex(languageCodePattern).optional(),
 });
 
 export const updateTranslationValidator = vine.create({

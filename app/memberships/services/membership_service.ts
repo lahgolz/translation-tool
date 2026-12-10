@@ -3,6 +3,7 @@ import database from '@adonisjs/lucid/services/db';
 import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database';
 
 import type Project from '#projects/models/project';
+import { InactiveProjectLanguages, lockLanguageScope } from '#projects/project_language_scope';
 import User from '#users/models/user';
 
 import Invitation from '../models/invitation.ts';
@@ -54,6 +55,8 @@ export class MembershipService {
 			);
 		}
 
+		await lockLanguageScope(project?.id ?? null, grant.languages, transaction);
+
 		const membership = await Membership.create(
 			{ userId: user.id, projectId: project?.id ?? null, roleId: grant.roleId },
 			{ client: transaction },
@@ -73,7 +76,9 @@ export class MembershipService {
 			return database.transaction(async (databaseTransaction) => this.update(membership, grant, databaseTransaction));
 		}
 
+		await lockLanguageScope(membership.projectId, grant.languages, transaction);
 		membership.useTransaction(transaction);
+
 		membership.roleId = grant.roleId;
 
 		await membership.save();
@@ -87,7 +92,15 @@ export class MembershipService {
 		const result = await this.grantService.resolve(project, data, actor);
 
 		if (result.success) {
-			await this.update(membership, result.grant);
+			try {
+				await this.update(membership, result.grant);
+			} catch (error) {
+				if (error instanceof InactiveProjectLanguages) {
+					return { success: false as const, error: error.message };
+				}
+
+				throw error;
+			}
 		}
 
 		return result;
@@ -105,6 +118,7 @@ export class MembershipService {
 			);
 		}
 
+		await lockLanguageScope(project?.id ?? null, grant.languages, transaction);
 		await User.query({ client: transaction }).where('id', user.id).forUpdate().firstOrFail();
 
 		const existing = await this.findFor(user, project, transaction);
@@ -114,6 +128,7 @@ export class MembershipService {
 
 	async remove(membership: Membership) {
 		await database.transaction(async (databaseTransaction) => {
+			await lockLanguageScope(membership.projectId, [], databaseTransaction);
 			membership.useTransaction(databaseTransaction);
 
 			await this.revokeStaleInvitations(membership, databaseTransaction);

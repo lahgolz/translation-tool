@@ -36,8 +36,8 @@ const STEPS: { value: Step; label: string }[] = [
 ];
 
 export default function ImportsCreate({ project, breadcrumbs, namespaces, limits }: PageProps) {
-	const session = useImportSession(project.slug, () => {
-		router.visit(urlFor('projects.translations.index', { slug: project.slug }));
+	const session = useImportSession(project.id, () => {
+		router.visit(urlFor('projects.translations.index', { projectId: project.id }));
 	});
 	const { step, draft, detected, preview, error, isProcessing } = session;
 
@@ -93,7 +93,7 @@ export default function ImportsCreate({ project, breadcrumbs, namespaces, limits
 
 			{step === 'files' && (
 				<ImportFilesStep
-					projectSlug={project.slug}
+					projectId={project.id}
 					files={draft.files}
 					filesValid={session.filesValid}
 					preview={detected}

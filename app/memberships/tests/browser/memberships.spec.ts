@@ -2,11 +2,12 @@
 
 import app from '@adonisjs/core/services/app';
 import testUtils from '@adonisjs/core/services/test_utils';
+import { Acl } from '@holoyan/adonisjs-permissions';
 import { test } from '@japa/runner';
 
 import { ProjectFactory } from '#database/factories/project_factory';
 import { createUserWithGrants } from '#test-helpers/grants';
-import { createViewerRole } from '#test-helpers/roles';
+import { createRole, createViewerRole } from '#test-helpers/roles';
 
 import { InvitationService } from '../../services/invitation_service.ts';
 
@@ -69,13 +70,53 @@ test.group('Memberships (browser)', (group) => {
 
 		await browserContext.loginAs(manager);
 
-		const page = await visit(route('projects.settings', { slug: project.slug }));
+		const page = await visit(route('projects.settings', { projectId: project.id }));
 		await page.waitForLoadState('networkidle');
 
 		await page.getByRole('tab', { name: 'Members' }).click();
 
 		await page.assertTextContains('body', globalMember.email);
 		await page.assertTextContains('body', 'Managed globally');
+	});
+
+	test('finds enabled project languages by native country and by stored code', async ({
+		visit,
+		route,
+		browserContext,
+		assert,
+	}) => {
+		const project = await ProjectFactory.create();
+		await project.related('languages').createMany([{ languageCode: 'de-DE' }, { languageCode: 'es-419' }]);
+		const manager = await createManager();
+		const role = await createRole('translator', 'Translator');
+		await Acl.role(role).sync(['project.view']);
+
+		await visit(route('home'));
+		await browserContext.loginAs(manager);
+		const page = await visit(route('projects.settings', { projectId: project.id }));
+		await page.getByRole('tab', { name: 'Members', exact: true }).click();
+		await page.getByRole('button', { name: 'Invite user' }).click();
+		const dialog = page.getByRole('dialog');
+		await dialog.getByLabel('Email').fill('locale-invitee@example.com');
+		await dialog.getByLabel('Role').click();
+		await page.getByRole('option', { name: 'Translator' }).click();
+
+		const languages = dialog.getByRole('combobox', { name: 'Languages' });
+		await languages.fill('Deutschland');
+		await page.getByRole('option', { name: /German/ }).waitFor();
+		await languages.press('Enter');
+		await languages.fill('es-419');
+		await page.getByRole('option', { name: 'es-419', exact: true }).waitFor();
+		await languages.press('Enter');
+		await dialog.getByRole('button', { name: 'Send invitation' }).click();
+		await dialog.waitFor({ state: 'hidden' });
+
+		const invitations = await invitationService.listFor(project);
+		assert.lengthOf(invitations, 1);
+		assert.sameMembers(
+			invitations[0].languages.map(({ languageCode }) => languageCode),
+			['de-DE', 'es-419'],
+		);
 	});
 
 	test('never exposes invitation data in plaintext browser history', async ({

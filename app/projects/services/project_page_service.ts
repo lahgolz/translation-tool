@@ -7,7 +7,7 @@ import { PermissionResolver } from '#memberships/services/permission_resolver';
 import type User from '#users/models/user';
 
 import type Project from '../models/project.ts';
-import { ProjectPolicy } from '../policies/project_policy.ts';
+import { PROJECT_SETTINGS, PROJECT_VIEW, ProjectPolicy } from '../policies/project_policy.ts';
 import { ProjectQuery } from '../queries/project_query.ts';
 
 @inject()
@@ -22,29 +22,35 @@ export class ProjectPageService {
 	) {}
 
 	async index(user: User) {
-		const accessibleProjectIds = await this.permissionResolver.accessibleProjectIds(user);
-		const projects = await this.projectQuery.listForIds(accessibleProjectIds);
-		const projectPermissions = await Promise.all(
-			projects.map(async (project) => ({
-				id: project.id,
-				canManage: await this.projectPolicy.canManage(user, project),
-			})),
+		const [accessibleProjectIds, canCreate] = await Promise.all([
+			this.permissionResolver.accessibleProjectIds(user, [PROJECT_VIEW, ...PROJECT_SETTINGS]),
+			this.projectPolicy.canCreate(user),
+		]);
+		const candidates = await this.projectQuery.listForIds(accessibleProjectIds);
+		const entries = await Promise.all(
+			candidates.map(async (project) => ({ project, access: await this.projectPolicy.access(user, project) })),
 		);
-		const manageableProjectIds = projectPermissions.filter((project) => project.canManage).map((project) => project.id);
+		const visible = entries.filter(({ access }) => access.canView || access.canOpenSettings);
 
-		return { projects, manageableProjectIds };
+		return {
+			projects: visible.map(({ project }) => project),
+			projectNavigation: Object.fromEntries(
+				visible.map(({ project, access }) => [
+					project.id,
+					{ canView: access.canView, canOpenSettings: access.canOpenSettings },
+				]),
+			),
+			canCreate,
+		};
 	}
 
 	async settings(project: Project, actor: User) {
-		const [canManageProject, canManageMembers] = await Promise.all([
-			this.projectPolicy.canManage(actor, project),
-			this.projectPolicy.canManageMembers(actor, project),
-		]);
+		const access = await this.projectPolicy.access(actor, project);
+		const { canManageMembers } = access;
 
 		if (!canManageMembers) {
 			return {
-				canManageProject,
-				canManageMembers,
+				...access,
 				memberships: [],
 				globalMemberships: [],
 				invitations: [],
@@ -61,8 +67,7 @@ export class ProjectPageService {
 		]);
 
 		return {
-			canManageProject,
-			canManageMembers,
+			...access,
 			memberships,
 			globalMemberships,
 			invitations,

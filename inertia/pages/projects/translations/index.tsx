@@ -106,7 +106,7 @@ export default function TranslationsIndex({
 							nativeButton={false}
 							render={
 								<Link
-									href={urlFor('projects.keys.create', { slug: project.slug }, { qs: filters })}
+									href={urlFor('projects.keys.create', { projectId: project.id }, { qs: filters })}
 									only={['modal']}
 									preserveState
 									preserveScroll
@@ -130,7 +130,7 @@ export default function TranslationsIndex({
 							<Link
 								href={urlFor(
 									'projects.translations.index',
-									{ slug: project.slug },
+									{ projectId: project.id },
 									{ qs: { ...filters, state: tab.value === 'active' ? undefined : tab.value } },
 								)}
 							/>
@@ -156,7 +156,7 @@ export default function TranslationsIndex({
 						preserveUrl
 						onlyNext
 						manual={isModalOpen}
-						key={JSON.stringify([project.slug, state, languages])}
+						key={JSON.stringify([project.id, state, languages])}
 						loading={<output className="text-muted-foreground block py-2 text-sm">Loading more keys…</output>}
 					>
 						<Table>
@@ -189,7 +189,7 @@ export default function TranslationsIndex({
 												only={['modal']}
 												preserveState
 												preserveScroll
-												href={urlFor('projects.keys.edit', { slug: project.slug, id: key.id }, { qs: filters })}
+												href={urlFor('projects.keys.edit', { projectId: project.id, id: key.id }, { qs: filters })}
 												className="hover:bg-muted/50 flex h-full flex-col gap-1 p-2"
 											>
 												<span className="font-medium">{key.keyName}</span>
@@ -232,7 +232,7 @@ export default function TranslationsIndex({
 																href={urlFor(
 																	'projects.keys.translations.edit',
 																	{
-																		slug: project.slug,
+																		projectId: project.id,
 																		id: key.id,
 																		language: code,
 																	},

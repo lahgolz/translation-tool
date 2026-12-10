@@ -53,7 +53,7 @@ test.group('Translation import (browser)', (group) => {
 		await visit(route('home'));
 		await browserContext.loginAs(user);
 
-		const page = await visit(route('projects.show', { slug: project.slug }));
+		const page = await visit(route('projects.show', { projectId: project.id }));
 
 		await page.getByRole('link', { name: 'Import', exact: true }).click();
 
@@ -144,7 +144,7 @@ test.group('Translation import (browser)', (group) => {
 
 		await page.getByRole('button', { name: 'Apply import' }).click();
 
-		await page.waitForURL(route('projects.translations.index', { slug: project.slug }));
+		await page.waitForURL(route('projects.translations.index', { projectId: project.id }));
 
 		const french = await Translation.query().where('sourceItemId', key.id).where('languageCode', 'fr').firstOrFail();
 
@@ -166,7 +166,7 @@ test.group('Translation import (browser)', (group) => {
 		await visit(route('home'));
 		await browserContext.loginAs(user);
 
-		const page = await visit(route('projects.import.create', { slug: project.slug }));
+		const page = await visit(route('projects.import.create', { projectId: project.id }));
 
 		await page.waitForFunction("document.activeElement?.id === 'import-step-heading'");
 		await page
@@ -195,7 +195,7 @@ test.group('Translation import (browser)', (group) => {
 		await visit(route('home'));
 		await browserContext.loginAs(user);
 
-		const page = await visit(route('projects.import.create', { slug: project.slug }));
+		const page = await visit(route('projects.import.create', { projectId: project.id }));
 
 		await page.waitForFunction("document.activeElement?.id === 'import-step-heading'");
 		await page.getByLabel('Files', { exact: true }).setInputFiles(jsonFile('en.json', { title: 'New title' }));
@@ -230,7 +230,7 @@ test.group('Translation import (browser)', (group) => {
 
 		await visit(route('home'));
 		await browserContext.loginAs(user);
-		const page = await visit(route('projects.import.create', { slug: project.slug }));
+		const page = await visit(route('projects.import.create', { projectId: project.id }));
 
 		await page.waitForFunction("document.activeElement?.id === 'import-step-heading'");
 		await page.getByLabel('Files', { exact: true }).setInputFiles(jsonFile('en.json', { title: 'Replacement' }));
@@ -260,7 +260,7 @@ test.group('Translation import (browser)', (group) => {
 
 		await visit(route('home'));
 		await browserContext.loginAs(user);
-		const page = await visit(route('projects.import.create', { slug: project.slug }));
+		const page = await visit(route('projects.import.create', { projectId: project.id }));
 
 		await page.waitForFunction("document.activeElement?.id === 'import-step-heading'");
 		await page.getByLabel('Files', { exact: true }).setInputFiles(jsonFile('en.json', { title: 'Replacement' }));
@@ -290,7 +290,7 @@ test.group('Translation import (browser)', (group) => {
 		await refresh.click();
 		await page.assertNotDisabled(apply);
 		await page.route(
-			`**/projects/${project.slug}/import`,
+			`**/projects/${project.id}/import`,
 			async (request) => request.fulfill({ json: { unexpected: true } }),
 			{ times: 1 },
 		);
@@ -300,7 +300,7 @@ test.group('Translation import (browser)', (group) => {
 		await page.assertNotDisabled(apply);
 
 		await apply.click();
-		await page.waitForURL(route('projects.translations.index', { slug: project.slug }));
+		await page.waitForURL(route('projects.translations.index', { projectId: project.id }));
 	});
 
 	test('structural errors block until the offending file is removed', async ({ visit, route, browserContext }) => {
@@ -309,7 +309,7 @@ test.group('Translation import (browser)', (group) => {
 		await visit(route('home'));
 		await browserContext.loginAs(user);
 
-		const page = await visit(route('projects.import.create', { slug: project.slug }));
+		const page = await visit(route('projects.import.create', { projectId: project.id }));
 
 		await page.waitForFunction("document.activeElement?.id === 'import-step-heading'");
 		await page
@@ -336,7 +336,7 @@ test.group('Translation import (browser)', (group) => {
 		await visit(route('home'));
 		await browserContext.loginAs(user);
 
-		const page = await visit(route('projects.import.create', { slug: project.slug }));
+		const page = await visit(route('projects.import.create', { projectId: project.id }));
 
 		await page.waitForFunction("document.activeElement?.id === 'import-step-heading'");
 		await page.route('**/import/preview', async (request) => request.abort());
@@ -365,7 +365,7 @@ test.group('Translation import (browser)', (group) => {
 		await visit(route('home'));
 		await browserContext.loginAs(user);
 
-		const page = await visit(route('projects.import.create', { slug: project.slug }));
+		const page = await visit(route('projects.import.create', { projectId: project.id }));
 
 		await page.waitForFunction("document.activeElement?.id === 'import-step-heading'");
 
@@ -414,7 +414,7 @@ test.group('Translation import (browser)', (group) => {
 		await visit(route('home'));
 		await browserContext.loginAs(user);
 
-		const page = await visit(route('projects.import.create', { slug: project.slug }));
+		const page = await visit(route('projects.import.create', { projectId: project.id }));
 
 		await page.waitForFunction("document.activeElement?.id === 'import-step-heading'");
 		await page.getByLabel('Files', { exact: true }).setInputFiles(jsonFile('en.json', entries));
@@ -452,7 +452,7 @@ test.group('Translation import (browser)', (group) => {
 		await visit(route('home'));
 		await browserContext.loginAs(user);
 
-		const page = await visit(route('projects.import.create', { slug: project.slug }));
+		const page = await visit(route('projects.import.create', { projectId: project.id }));
 
 		await page.waitForFunction("document.activeElement?.id === 'import-step-heading'");
 		await page.getByLabel('Files', { exact: true }).setInputFiles(jsonFile('fr.json', { title: after }));

@@ -7,6 +7,7 @@ import { DateTime } from 'luxon';
 import Project from '#projects/models/project';
 import User from '#users/models/user';
 
+import { assertEditorSource } from '../editor_source.ts';
 import KeyMetadata from '../models/key_metadata.ts';
 import SourceItem from '../models/source_item.ts';
 import Translation from '../models/translation.ts';
@@ -102,6 +103,9 @@ export class SourceItemService {
 		}
 
 		const lockedProject = await this.lockProject(project.id, transaction);
+
+		assertEditorSource(lockedProject.defaultLanguage, project.defaultLanguage);
+
 		const created: SourceItem[] = [];
 		const createdAt = DateTime.now().toSQL({ includeOffset: false });
 
@@ -263,6 +267,9 @@ export class SourceItemService {
 		}
 
 		const lockedProject = await this.lockProject(project.id, transaction);
+
+		assertEditorSource(lockedProject.defaultLanguage, project.defaultLanguage);
+
 		const results: Translation[] = [];
 
 		for (let index = 0; index < inputs.length; index += BATCH_SIZE) {

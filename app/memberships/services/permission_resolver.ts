@@ -107,7 +107,7 @@ export class PermissionResolver {
 		return [...new Set(granting.flatMap((grant) => grant.languages ?? []))];
 	}
 
-	async accessibleProjectIds(user: User): Promise<number[] | 'all'> {
+	async accessibleProjectIds(user: User, permissions: string[]): Promise<number[] | 'all'> {
 		const isAdmin = await this.isAdmin(user);
 
 		if (isAdmin) {
@@ -120,7 +120,7 @@ export class PermissionResolver {
 		for (const membership of memberships) {
 			const grant = await this.toGrant(membership);
 
-			if (!grant.permissions.has('project.view')) {
+			if (!this.anyGrants([grant], permissions)) {
 				continue;
 			}
 

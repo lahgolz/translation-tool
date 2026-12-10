@@ -11,8 +11,8 @@ const DOWNLOAD_TYPES = new Set(['application/json', 'application/yaml', 'applica
 
 export type ExportSelection = InferInput<typeof exportTranslationsValidator>;
 
-export async function downloadExport(slug: string, selection: ExportSelection) {
-	const response = await postFileRequest(urlFor('projects.export.store', { slug }), JSON.stringify(selection));
+export async function downloadExport(projectId: number, selection: ExportSelection) {
+	const response = await postFileRequest(urlFor('projects.export.store', { projectId }), JSON.stringify(selection));
 
 	if (!response.ok) {
 		const body = await readJsonResponse(response);

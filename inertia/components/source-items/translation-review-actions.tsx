@@ -27,15 +27,19 @@ export function TranslationReviewActions({
 			{decisions.includes('review') && (
 				<Form
 					route="projects.keys.translations.review"
-					routeParams={{ slug: project.slug, id: keyItem.id, language: languageCode }}
+					routeParams={{ projectId: project.id, id: keyItem.id, language: languageCode }}
 					qs={filters}
 					options={EDITOR_MUTATION_OPTIONS}
 					onSuccess={updateEditorWindow}
 				>
 					{({ processing }: { processing: boolean }) => (
-						<Button type="submit" variant="secondary" disabled={processing}>
-							Mark as reviewed
-						</Button>
+						<>
+							<input type="hidden" name="expectedDefaultLanguage" value={project.defaultLanguage} />
+
+							<Button type="submit" variant="secondary" disabled={processing}>
+								Mark as reviewed
+							</Button>
+						</>
 					)}
 				</Form>
 			)}
@@ -43,15 +47,19 @@ export function TranslationReviewActions({
 			{decisions.includes('approve') && (
 				<Form
 					route="projects.keys.translations.approve"
-					routeParams={{ slug: project.slug, id: keyItem.id, language: languageCode }}
+					routeParams={{ projectId: project.id, id: keyItem.id, language: languageCode }}
 					qs={filters}
 					options={EDITOR_MUTATION_OPTIONS}
 					onSuccess={updateEditorWindow}
 				>
 					{({ processing }: { processing: boolean }) => (
-						<Button type="submit" disabled={processing}>
-							Approve
-						</Button>
+						<>
+							<input type="hidden" name="expectedDefaultLanguage" value={project.defaultLanguage} />
+
+							<Button type="submit" disabled={processing}>
+								Approve
+							</Button>
+						</>
 					)}
 				</Form>
 			)}
@@ -59,15 +67,19 @@ export function TranslationReviewActions({
 			{decisions.includes('request_changes') && (
 				<Form
 					route="projects.keys.translations.requestChanges"
-					routeParams={{ slug: project.slug, id: keyItem.id, language: languageCode }}
+					routeParams={{ projectId: project.id, id: keyItem.id, language: languageCode }}
 					qs={filters}
 					options={EDITOR_MUTATION_OPTIONS}
 					onSuccess={updateEditorWindow}
 				>
 					{({ processing }: { processing: boolean }) => (
-						<Button type="submit" variant="outline" disabled={processing}>
-							Request changes
-						</Button>
+						<>
+							<input type="hidden" name="expectedDefaultLanguage" value={project.defaultLanguage} />
+
+							<Button type="submit" variant="outline" disabled={processing}>
+								Request changes
+							</Button>
+						</>
 					)}
 				</Form>
 			)}

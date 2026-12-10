@@ -66,7 +66,7 @@ export default function TranslationEdit({
 	return (
 		<HeadlessModal>
 			{() => (
-				<Dialog open onOpenChange={(open) => !open && closeEditorModal(project.slug, filters)}>
+				<Dialog open onOpenChange={(open) => !open && closeEditorModal(project.id, filters)}>
 					<DialogContent className={cn('sm:max-w-2xl', !sourceMode && 'lg:max-w-4xl')}>
 						<TooltipProvider>
 							<div className={cn('grid min-w-0 gap-6', !sourceMode && 'lg:grid-cols-2')}>
@@ -107,13 +107,15 @@ export default function TranslationEdit({
 										className="min-w-0"
 										key={`${translation?.id ?? 'new'}-${translation?.versionNumber ?? 0}`}
 										route="projects.keys.translations.update"
-										routeParams={{ slug: project.slug, id: keyItem.id, language: languageCode }}
+										routeParams={{ projectId: project.id, id: keyItem.id, language: languageCode }}
 										qs={filters}
 										options={EDITOR_MUTATION_OPTIONS}
 										onSuccess={updateEditorWindow}
 									>
 										{({ errors, processing }: { errors: FormErrors; processing: boolean }) => (
 											<FieldGroup className="gap-6">
+												<input type="hidden" name="expectedDefaultLanguage" value={project.defaultLanguage} />
+
 												<Field data-invalid={errors.text ? true : undefined}>
 													<FieldLabel htmlFor="translation">{fieldLabel}</FieldLabel>
 													<Textarea

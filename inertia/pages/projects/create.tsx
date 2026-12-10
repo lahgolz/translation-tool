@@ -2,23 +2,9 @@ import { Form } from '@adonisjs/inertia/react';
 import { HeadlessModal } from 'adonis-inertia-modal/react';
 import { useState } from 'react';
 
-import { FlagIcon } from '~/components/shared/flag-icon';
+import { LanguageChoiceLabel } from '~/components/shared/language-choice-label';
+import { LanguageMultiSelect } from '~/components/shared/language-multi-select';
 import { Button } from '~/components/ui/button';
-import {
-	Combobox,
-	ComboboxChip,
-	ComboboxChips,
-	ComboboxChipsInput,
-	ComboboxCollection,
-	ComboboxContent,
-	ComboboxEmpty,
-	ComboboxGroup,
-	ComboboxItem,
-	ComboboxLabel,
-	ComboboxList,
-	ComboboxValue,
-	useComboboxAnchor,
-} from '~/components/ui/combobox';
 import {
 	Dialog,
 	DialogClose,
@@ -31,16 +17,14 @@ import {
 import { Field, FieldError, FieldGroup, FieldLabel } from '~/components/ui/field';
 import { Input } from '~/components/ui/input';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select';
-import { formatLanguageLabel, LANGUAGE_GROUPS, doesLanguageMatchQuery, type LanguageOption } from '~/lib/languages';
+import { formatLanguageLabel, LANGUAGE_GROUPS, type LanguageChoice } from '~/lib/languages';
 import type { FormErrors } from '~/types';
 
 export default function ProjectsCreate() {
-	const chipsAnchor = useComboboxAnchor();
-
-	const [languages, setLanguages] = useState<LanguageOption[]>([]);
+	const [languages, setLanguages] = useState<LanguageChoice[]>([]);
 	const [defaultLanguage, setDefaultLanguage] = useState<string | undefined>(undefined);
 
-	const handleLanguagesChange = (next: LanguageOption[]) => {
+	const handleLanguagesChange = (next: LanguageChoice[]) => {
 		setLanguages(next);
 		setDefaultLanguage((current) =>
 			current && next.some((language) => language.code === current) ? current : next[0]?.code,
@@ -74,9 +58,9 @@ export default function ProjectsCreate() {
 												name="defaultLanguage"
 												disabled={languages.length === 0}
 												value={languages.find((language) => language.code === defaultLanguage) ?? null}
-												onValueChange={(language: LanguageOption | null) => setDefaultLanguage(language?.code)}
-												itemToStringLabel={(language: LanguageOption) => formatLanguageLabel(language)}
-												itemToStringValue={(language: LanguageOption) => language.code}
+												onValueChange={(language: LanguageChoice | null) => setDefaultLanguage(language?.code)}
+												itemToStringLabel={(language: LanguageChoice) => formatLanguageLabel(language)}
+												itemToStringValue={(language: LanguageChoice) => language.code}
 											>
 												<SelectTrigger id="defaultLanguage" aria-invalid={errors.defaultLanguage ? true : undefined}>
 													<SelectValue placeholder="Select a default language" />
@@ -86,8 +70,7 @@ export default function ProjectsCreate() {
 													<SelectGroup>
 														{languages.map((language) => (
 															<SelectItem key={language.code} value={language}>
-																<FlagIcon countryCode={language.countryCode} />
-																{formatLanguageLabel(language)}
+																<LanguageChoiceLabel language={language} />
 															</SelectItem>
 														))}
 													</SelectGroup>
@@ -97,61 +80,13 @@ export default function ProjectsCreate() {
 											{errors.defaultLanguage && <FieldError>{errors.defaultLanguage}</FieldError>}
 										</Field>
 
-										<Field className="sm:col-span-2" data-invalid={errors.languages ? true : undefined}>
-											<FieldLabel htmlFor="languages">Languages</FieldLabel>
-											<Combobox
-												multiple
-												autoHighlight
-												name="languages[]"
-												items={LANGUAGE_GROUPS}
-												value={languages}
-												onValueChange={handleLanguagesChange}
-												filter={(language: LanguageOption, query: string) => doesLanguageMatchQuery(language, query)}
-												itemToStringLabel={(language: LanguageOption) => formatLanguageLabel(language)}
-												itemToStringValue={(language: LanguageOption) => language.code}
-											>
-												<ComboboxChips ref={chipsAnchor}>
-													<ComboboxValue>
-														{(values: LanguageOption[]) => (
-															<>
-																{values.map((language) => (
-																	<ComboboxChip key={language.code}>
-																		<FlagIcon countryCode={language.countryCode} />
-																		{formatLanguageLabel(language)}
-																	</ComboboxChip>
-																))}
-																<ComboboxChipsInput
-																	id="languages"
-																	placeholder={values.length > 0 ? undefined : 'Search by code, language or country...'}
-																	aria-invalid={errors.languages ? true : undefined}
-																/>
-															</>
-														)}
-													</ComboboxValue>
-												</ComboboxChips>
-
-												<ComboboxContent anchor={chipsAnchor}>
-													<ComboboxEmpty>No languages found.</ComboboxEmpty>
-													<ComboboxList>
-														{(group) => (
-															<ComboboxGroup key={group.name} items={group.items}>
-																<ComboboxLabel>{group.name}</ComboboxLabel>
-																<ComboboxCollection>
-																	{(language: LanguageOption) => (
-																		<ComboboxItem key={language.code} value={language}>
-																			<FlagIcon countryCode={language.countryCode} />
-																			{formatLanguageLabel(language)}
-																		</ComboboxItem>
-																	)}
-																</ComboboxCollection>
-															</ComboboxGroup>
-														)}
-													</ComboboxList>
-												</ComboboxContent>
-											</Combobox>
-
-											{errors.languages && <FieldError>{errors.languages}</FieldError>}
-										</Field>
+										<LanguageMultiSelect
+											className="sm:col-span-2"
+											groups={LANGUAGE_GROUPS}
+											value={languages}
+											onValueChange={handleLanguagesChange}
+											error={errors.languages}
+										/>
 
 										<Field className="sm:col-span-2" data-invalid={errors.picture ? true : undefined}>
 											<FieldLabel htmlFor="picture">Picture</FieldLabel>

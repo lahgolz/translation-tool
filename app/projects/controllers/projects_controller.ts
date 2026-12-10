@@ -22,11 +22,12 @@ export default class ProjectsController {
 
 	async index({ auth, inertia }: HttpContext) {
 		const user = auth.getUserOrFail();
-		const { projects, manageableProjectIds } = await this.projectPageService.index(user);
+		const { projects, projectNavigation, canCreate } = await this.projectPageService.index(user);
 
 		return inertia.render('projects/index', {
 			projects: ProjectTransformer.transform(projects),
-			manageableProjectIds,
+			projectNavigation,
+			canCreate,
 		});
 	}
 
@@ -34,48 +35,60 @@ export default class ProjectsController {
 		return inertia.modal('projects/create', {}, { route: 'projects.index' });
 	}
 
-	async store({ request, response, session }: HttpContext) {
+	async store({ request, response, session, auth }: HttpContext) {
 		const data = await request.validateUsing(createProjectValidator);
 		const project = await this.projectService.createProject(data);
 
 		session.flash('success', 'Project created');
 
-		return response.redirect().toRoute('projects.show', { slug: project.slug });
+		const destination = await this.projectPolicy.destination(auth.getUserOrFail(), project);
+
+		return destination
+			? response.redirect().toRoute(destination, { projectId: project.id })
+			: response.redirect().toRoute('projects.index');
 	}
 
 	async show({ params, request, auth, breadcrumbs, inertia }: HttpContext) {
 		const user = auth.getUserOrFail();
-		const project = await this.projectQuery.findBySlug(params.slug);
+		const project = await this.projectQuery.findById(params.projectId);
 
 		breadcrumbs.add(project.name, request.url());
+		const { canOpenSettings } = await this.projectPolicy.access(user, project);
 
 		return inertia.render('projects/show', {
 			project: ProjectTransformer.transform(project),
 			breadcrumbs: breadcrumbs.get(),
-			canManageProject: await this.projectPolicy.canManage(user, project),
+			canOpenSettings,
 			canExport: await this.projectPolicy.canExport(user, project),
 			canImport: await this.projectPolicy.canImport(user, project),
 		});
 	}
 
-	async update({ params, request, response, session }: HttpContext) {
-		const project = await this.projectQuery.findBySlug(params.slug, false);
+	async update({ params, request, response, session, auth }: HttpContext) {
+		const project = await this.projectQuery.findById(params.projectId, false);
 		const data = await request.validateUsing(updateProjectValidator);
 
 		await this.projectService.updateSettings(project, data);
 
 		session.flash('success', 'Project settings updated');
 
-		return response.redirect().toRoute('projects.show', { slug: project.slug });
+		const destination = await this.projectPolicy.destination(auth.getUserOrFail(), project);
+
+		return destination
+			? response.redirect().toRoute(destination, { projectId: project.id })
+			: response.redirect().toRoute('projects.index');
 	}
 
 	async settings({ params, auth, breadcrumbs, inertia }: HttpContext) {
 		const user = auth.getUserOrFail();
-		const project = await this.projectQuery.findBySlug(params.slug);
+		const project = await this.projectQuery.findById(params.projectId);
 		const page = await this.projectPageService.settings(project, user);
 
-		breadcrumbs.add(project.name, `/projects/${project.slug}`);
-		breadcrumbs.add('Settings', `/projects/${project.slug}/settings`);
+		if (page.canView) {
+			breadcrumbs.add(project.name, `/projects/${project.id}`);
+		}
+
+		breadcrumbs.add('Settings', `/projects/${project.id}/settings`);
 
 		return inertia.render('projects/settings', {
 			project: ProjectTransformer.transform(project),

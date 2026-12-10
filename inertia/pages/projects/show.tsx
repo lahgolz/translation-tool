@@ -22,12 +22,12 @@ import type { InertiaProps } from '~/types';
 type PageProps = InertiaProps<{
 	project: Data.Projects.Project;
 	breadcrumbs: { title: string; url: string; name?: string }[];
-	canManageProject: boolean;
+	canOpenSettings: boolean;
 	canExport: boolean;
 	canImport: boolean;
 }>;
 
-export default function ProjectsShow({ project, breadcrumbs, canManageProject, canExport, canImport }: PageProps) {
+export default function ProjectsShow({ project, breadcrumbs, canOpenSettings, canExport, canImport }: PageProps) {
 	return (
 		<div className="mx-auto flex max-w-4xl flex-col gap-6 p-6">
 			<Breadcrumb>
@@ -55,17 +55,14 @@ export default function ProjectsShow({ project, breadcrumbs, canManageProject, c
 						<div className="bg-muted size-10 rounded" />
 					)}
 
-					<div>
-						<h1 className="font-heading text-2xl font-medium">{project.name}</h1>
-						<p className="text-muted-foreground text-sm">{project.slug}</p>
-					</div>
+					<h1 className="font-heading text-2xl font-medium">{project.name}</h1>
 				</div>
 
 				<div className="flex gap-2">
 					{canImport && (
 						<Link
 							route="projects.import.create"
-							routeParams={{ slug: project.slug }}
+							routeParams={{ projectId: project.id }}
 							className={buttonVariants({ variant: 'outline' })}
 						>
 							Import
@@ -73,15 +70,15 @@ export default function ProjectsShow({ project, breadcrumbs, canManageProject, c
 					)}
 
 					{canExport && (
-						<ModalLink href={urlFor('projects.export.create', { slug: project.slug })} as={Button} variant="outline">
+						<ModalLink href={urlFor('projects.export.create', { projectId: project.id })} as={Button} variant="outline">
 							Export
 						</ModalLink>
 					)}
 
-					{canManageProject && (
+					{canOpenSettings && (
 						<Link
 							route="projects.settings"
-							routeParams={{ slug: project.slug }}
+							routeParams={{ projectId: project.id }}
 							className={buttonVariants({ variant: 'outline' })}
 						>
 							<SettingsIcon data-icon="inline-start" />
@@ -99,7 +96,7 @@ export default function ProjectsShow({ project, breadcrumbs, canManageProject, c
 						<div key={code} className="relative">
 							<div className="absolute inset-0 [&>a]:block [&>a]:size-full">
 								<Link
-									href={urlFor('projects.translations.index', { slug: project.slug }, { qs: { languages: code } })}
+									href={urlFor('projects.translations.index', { projectId: project.id }, { qs: { languages: code } })}
 									aria-label={language ? formatLanguageLabel(language) : code}
 								/>
 							</div>

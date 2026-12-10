@@ -15,9 +15,9 @@ export const EDITOR_MUTATION_OPTIONS = {
 	replace: true,
 };
 
-export function closeEditorModal(slug: string, filters: TranslationFilters) {
+export function closeEditorModal(projectId: number, filters: TranslationFilters) {
 	router.replace({
-		url: urlFor('projects.translations.index', { slug }, { qs: filters }),
+		url: urlFor('projects.translations.index', { projectId }, { qs: filters }),
 		preserveScroll: true,
 		preserveState: true,
 		props: (props) => ({ ...props, modal: null }),

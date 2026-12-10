@@ -61,7 +61,7 @@ function decisionsNeedReview(draft: Draft, previous: ImportPreview, refreshed: I
 	return entries.some((entry) => !sameConflict(before.get(entry), after.get(entry)));
 }
 
-export function useImportSession(slug: string, onApplied: () => void) {
+export function useImportSession(projectId: number, onApplied: () => void) {
 	const [step, setStep] = useState<'files' | 'preview'>('files');
 	const [draft, setDraft] = useState<Draft>({ files: [], mode: 'upsert', mappings: {}, decisions: {} });
 	const [detected, setDetected] = useState<ImportPreview | null>(null);
@@ -123,7 +123,7 @@ export function useImportSession(slug: string, onApplied: () => void) {
 		}
 
 		await run(
-			async () => previewImport(slug, files, { mode: next.mode }),
+			async () => previewImport(projectId, files, { mode: next.mode }),
 			({ preview }) => {
 				setDetected(preview);
 				setDraft({
@@ -167,13 +167,13 @@ export function useImportSession(slug: string, onApplied: () => void) {
 
 		await run(
 			async () => {
-				const result = await previewImport(slug, draft.files, settings(draft, detected));
+				const result = await previewImport(projectId, draft.files, settings(draft, detected));
 
 				if (reviewed && result.kind === 'preview' && decisionsNeedReview(draft, reviewed.preview, result.preview)) {
 					next = { ...draft, decisions: {} };
 					setDraft(next);
 
-					return previewImport(slug, next.files, settings(next, detected));
+					return previewImport(projectId, next.files, settings(next, detected));
 				}
 
 				return result;
@@ -197,7 +197,7 @@ export function useImportSession(slug: string, onApplied: () => void) {
 		}
 
 		await run(
-			async () => applyImport(slug, draft.files, settings(draft, detected), token),
+			async () => applyImport(projectId, draft.files, settings(draft, detected), token),
 			(result) => {
 				if (result.kind === 'applied') {
 					onApplied();

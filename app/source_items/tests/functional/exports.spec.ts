@@ -39,6 +39,19 @@ async function setupExport() {
 	return { project, actor, user };
 }
 
+async function setupNamespacedExport() {
+	const { project, actor, user } = await setupExport();
+	const key = await sourceItemService.createKey(
+		project,
+		{ keyName: 'title', namespace: 'auth', sourceText: 'Source' },
+		actor,
+	);
+
+	await createFRTranslation(key, { state: 'reviewed' });
+
+	return { project, user };
+}
+
 test.group('Translation export', (group) => {
 	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
 
@@ -54,6 +67,25 @@ test.group('Translation export', (group) => {
 	});
 
 	group.teardown(() => ApiRequest.removeParser('application/zip'));
+
+	test('uses the browser language for the ZIP filename, falling back to English', async ({ client }) => {
+		const { project, actor, user } = await setupExport();
+		await project.merge({ name: 'Äpfel' }).save();
+		const key = await sourceItemService.createKey(
+			project,
+			{ keyName: 'title', namespace: 'auth', sourceText: 'Source' },
+			actor,
+		);
+		await createFRTranslation(key, { state: 'approved' });
+
+		const response = await client
+			.post(`/projects/${project.id}/export`)
+			.loginAs(user)
+			.withCsrfToken()
+			.json({ ...selection, namespaces: ['auth'] });
+		response.assertStatus(200);
+		response.assertHeader('content-disposition', 'attachment; filename="apfel.zip"');
+	});
 
 	for (const format of ['flat-json', 'structured-json', 'flat-yaml', 'structured-yaml'] as const) {
 		test(`round-trips ${format} with exact text and special keys`, async ({ client, assert }) => {
@@ -75,7 +107,7 @@ test.group('Translation export', (group) => {
 			}
 
 			const response = await client
-				.post(`/projects/${project.slug}/export`)
+				.post(`/projects/${project.id}/export`)
 				.loginAs(user)
 				.withCsrfToken()
 				.header('Accept', 'application/json')
@@ -132,6 +164,7 @@ test.group('Translation export', (group) => {
 		assert,
 	}) => {
 		const { project, actor, user } = await setupExport();
+		await project.merge({ name: 'Mon Projet — Été 2025' }).save();
 
 		for (const namespace of ['', 'auth', '../billing/é']) {
 			const key = await sourceItemService.createKey(
@@ -172,14 +205,14 @@ test.group('Translation export', (group) => {
 		}
 
 		const response = await client
-			.post(`/projects/${project.slug}/export`)
+			.post(`/projects/${project.id}/export`)
 			.loginAs(user)
 			.withCsrfToken()
 			.json({ ...selection, languages: ['fr', 'en', 'fr'], namespaces: ['auth', null, '../billing/é', 'auth'] });
 
 		response.assertStatus(200);
 		response.assertHeader('content-type', 'application/zip');
-		response.assertHeader('content-disposition', `attachment; filename="${project.slug}-translations.zip"`);
+		response.assertHeader('content-disposition', 'attachment; filename="mon-projet-ete-2025.zip"');
 
 		const files = unzipSync(response.body());
 
@@ -197,18 +230,25 @@ test.group('Translation export', (group) => {
 		assert.lengthOf(await KeyMetadata.query().where('projectId', project.id).whereNotNull('lastExportedAt'), 0);
 	});
 
-	test('single namespaced files stay in ZIP folders and empty files are omitted', async ({ client, assert }) => {
-		const { project, actor, user } = await setupExport();
-		const key = await sourceItemService.createKey(
-			project,
-			{ keyName: 'title', namespace: 'auth', sourceText: 'Source' },
-			actor,
-		);
-
-		await createFRTranslation(key, { state: 'reviewed' });
-
+	test('keeps a single namespaced file in its ZIP folder', async ({ client, assert }) => {
+		const { project, user } = await setupNamespacedExport();
 		const response = await client
-			.post(`/projects/${project.slug}/export`)
+			.post(`/projects/${project.id}/export`)
+			.loginAs(user)
+			.withCsrfToken()
+			.json({ ...selection, namespaces: ['auth'] });
+
+		response.assertStatus(200);
+		response.assertHeader('content-type', 'application/zip');
+		const files = unzipSync(response.body());
+
+		assert.deepEqual(Object.keys(files), ['auth/fr.json']);
+	});
+
+	test('omits ZIP files for selected languages without matching translations', async ({ client, assert }) => {
+		const { project, user } = await setupNamespacedExport();
+		const response = await client
+			.post(`/projects/${project.id}/export`)
 			.loginAs(user)
 			.withCsrfToken()
 			.json({ ...selection, languages: ['en', 'fr'], namespaces: ['auth'] });
@@ -219,13 +259,42 @@ test.group('Translation export', (group) => {
 		assert.deepEqual(Object.keys(files), ['auth/fr.json']);
 	});
 
+	test('uses the project ID for the ZIP filename when the slug is empty', async ({ client }) => {
+		const { project, user } = await setupNamespacedExport();
+		await project.merge({ name: '日本語' }).save();
+
+		const response = await client
+			.post(`/projects/${project.id}/export`)
+			.loginAs(user)
+			.withCsrfToken()
+			.json({ ...selection, namespaces: ['auth'] });
+
+		response.assertStatus(200);
+		response.assertHeader('content-disposition', `attachment; filename="project-${project.id}.zip"`);
+	});
+
+	test('truncates the ZIP filename to 255 characters including the extension', async ({ client }) => {
+		const { project, user } = await setupNamespacedExport();
+		await project.merge({ name: '%'.repeat(120) }).save();
+
+		const response = await client
+			.post(`/projects/${project.id}/export`)
+			.loginAs(user)
+			.withCsrfToken()
+			.json({ ...selection, namespaces: ['auth'] });
+
+		response.assertStatus(200);
+		const prefix = 'percent'.repeat(120).slice(0, 251);
+		response.assertHeader('content-disposition', `attachment; filename="${prefix}.zip"`);
+	});
+
 	test('returns an actionable error when nothing matches', async ({ client }) => {
 		const { project, actor, user } = await setupExport();
 
 		await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Source' }, actor);
 
 		const response = await client
-			.post(`/projects/${project.slug}/export`)
+			.post(`/projects/${project.id}/export`)
 			.loginAs(user)
 			.withCsrfToken()
 			.header('Accept', 'application/json')
@@ -245,7 +314,7 @@ test.group('Translation export', (group) => {
 			await createFRTranslation(key, { text: state === 'untranslated' ? '' : 'Target', state });
 
 			const response = await client
-				.post(`/projects/${project.slug}/export`)
+				.post(`/projects/${project.id}/export`)
 				.loginAs(user)
 				.withCsrfToken()
 				.json({ ...selection, states: [state], languages: ['en'] });
@@ -254,7 +323,7 @@ test.group('Translation export', (group) => {
 			response.assertBody({ title: 'Source' });
 
 			const target = await client
-				.post(`/projects/${project.slug}/export`)
+				.post(`/projects/${project.id}/export`)
 				.loginAs(user)
 				.withCsrfToken()
 				.json({ ...selection, states: [state] });
@@ -275,7 +344,7 @@ test.group('Translation export', (group) => {
 			}
 
 			const response = await client
-				.post(`/projects/${project.slug}/export`)
+				.post(`/projects/${project.id}/export`)
 				.loginAs(user)
 				.withCsrfToken()
 				.header('Accept', 'application/json')
@@ -287,7 +356,7 @@ test.group('Translation export', (group) => {
 			response.assertTextIncludes(keyName);
 			response.assertHeaderMissing('content-disposition');
 
-			const flat = await client.post(`/projects/${project.slug}/export`).loginAs(user).withCsrfToken().json(selection);
+			const flat = await client.post(`/projects/${project.id}/export`).loginAs(user).withCsrfToken().json(selection);
 
 			flat.assertStatus(200);
 		});
@@ -310,7 +379,7 @@ test.group('Translation export', (group) => {
 
 		for (const format of ['structured-json', 'structured-yaml'] as const) {
 			const response = await client
-				.post(`/projects/${project.slug}/export`)
+				.post(`/projects/${project.id}/export`)
 				.loginAs(user)
 				.withCsrfToken()
 				.header('Accept', 'application/json')
@@ -339,7 +408,7 @@ test.group('Translation export', (group) => {
 			await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Source' }, actor);
 
 			const response = await client
-				.post(`/projects/${project.slug}/export`)
+				.post(`/projects/${project.id}/export`)
 				.loginAs(user)
 				.withCsrfToken()
 				.header('Accept', 'application/json')
@@ -355,18 +424,18 @@ test.group('Translation export', (group) => {
 
 		await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Source' }, actor);
 
-		const guest = await client.get(`/projects/${project.slug}/export`).redirects(0);
+		const guest = await client.get(`/projects/${project.id}/export`).redirects(0);
 
 		guest.assertHeader('location', '/login');
 
 		for (const grants of [[], ['project.view'], ['translation.export']]) {
 			const user = await createUserWithGrants(grants, project);
-			const page = await client.get(`/projects/${project.slug}/export`).loginAs(user);
+			const page = await client.get(`/projects/${project.id}/export`).loginAs(user);
 
 			page.assertStatus(403);
 
 			const download = await client
-				.post(`/projects/${project.slug}/export`)
+				.post(`/projects/${project.id}/export`)
 				.loginAs(user)
 				.withCsrfToken()
 				.json(selection);
@@ -376,17 +445,13 @@ test.group('Translation export', (group) => {
 
 		const other = await ProjectFactory.create();
 		const user = await createUserWithGrants(['project.view', 'translation.export'], other);
-		const forbidden = await client
-			.post(`/projects/${project.slug}/export`)
-			.loginAs(user)
-			.withCsrfToken()
-			.json(selection);
+		const forbidden = await client.post(`/projects/${project.id}/export`).loginAs(user).withCsrfToken().json(selection);
 
 		forbidden.assertStatus(403);
 
 		const authorized = await createUserWithGrants(['project.view', 'translation.export'], project);
 		const csrf = await client
-			.post(`/projects/${project.slug}/export`)
+			.post(`/projects/${project.id}/export`)
 			.loginAs(authorized)
 			.redirects(0)
 			.header('Accept', 'application/json')
@@ -415,17 +480,13 @@ test.group('Translation export', (group) => {
 
 		await archived.save();
 
-		const page = await client
-			.get(`/projects/${project.slug}/export`)
-			.qs({ languages: 'fr' })
-			.loginAs(user)
-			.withInertia();
+		const page = await client.get(`/projects/${project.id}/export`).qs({ languages: 'fr' }).loginAs(user).withInertia();
 
 		page.assertStatus(200);
 		page.assertTextIncludes('billing%2Finvoices');
 		page.assertTextIncludes('projects/export');
 
-		const index = await client.get(`/projects/${project.slug}`).loginAs(user).withInertia();
+		const index = await client.get(`/projects/${project.id}`).loginAs(user).withInertia();
 
 		index.assertInertiaPropsContains({ canExport: true });
 	});
@@ -445,18 +506,14 @@ test.group('Translation export', (group) => {
 
 		await membership.related('languages').create({ languageCode: 'en' });
 
-		const response = await client
-			.post(`/projects/${project.slug}/export`)
-			.loginAs(user)
-			.withCsrfToken()
-			.json(selection);
+		const response = await client.post(`/projects/${project.id}/export`).loginAs(user).withCsrfToken().json(selection);
 
 		response.assertStatus(200);
 
 		await Acl.role().create({ slug: 'admin', title: 'Admin' });
 		await Acl.model(actor).assignRole('admin');
 
-		const admin = await client.post(`/projects/${project.slug}/export`).loginAs(actor).withCsrfToken().json(selection);
+		const admin = await client.post(`/projects/${project.id}/export`).loginAs(actor).withCsrfToken().json(selection);
 
 		admin.assertStatus(200);
 	});

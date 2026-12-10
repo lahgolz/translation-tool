@@ -1,7 +1,7 @@
 export type MembershipScope = 'global' | 'project';
 
-export function membershipUrls(scope: MembershipScope, projectSlug?: string) {
-	const base = scope === 'global' ? '/admin' : `/projects/${projectSlug}`;
+export function membershipUrls(scope: MembershipScope, projectId?: number) {
+	const base = scope === 'global' ? '/admin' : `/projects/${projectId}`;
 
 	return {
 		inviteUrl: `${base}/invitations`,

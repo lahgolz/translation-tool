@@ -25,6 +25,7 @@ export function LanguageListItem({ project, code }: { project: Data.Projects.Pro
 
 	const [deleteOpen, setDeleteOpen] = useState(false);
 	const [deleting, setDeleting] = useState(false);
+	const [defaultOpen, setDefaultOpen] = useState(false);
 	const [settingDefault, setSettingDefault] = useState(false);
 
 	const isDefault = code === project.defaultLanguage;
@@ -35,7 +36,7 @@ export function LanguageListItem({ project, code }: { project: Data.Projects.Pro
 		setDeleting(true);
 
 		router.visit(
-			{ route: 'projects.languages.destroy', routeParams: { slug: project.slug, language: code } },
+			{ route: 'projects.languages.destroy', routeParams: { projectId: project.id, language: code } },
 			{
 				method: 'delete',
 				preserveScroll: true,
@@ -50,11 +51,12 @@ export function LanguageListItem({ project, code }: { project: Data.Projects.Pro
 		setSettingDefault(true);
 
 		router.visit(
-			{ route: 'projects.languages.default', routeParams: { slug: project.slug, language: code } },
+			{ route: 'projects.languages.default', routeParams: { projectId: project.id, language: code } },
 			{
 				method: 'put',
 				preserveScroll: true,
 				preserveState: true,
+				onSuccess: () => setDefaultOpen(false),
 				onFinish: () => setSettingDefault(false),
 			},
 		);
@@ -80,10 +82,29 @@ export function LanguageListItem({ project, code }: { project: Data.Projects.Pro
 						<span className="text-muted-foreground text-xs">Default</span>
 					) : (
 						<>
-							<Button variant="ghost" size="icon-xs" onClick={handleSetDefault} disabled={settingDefault}>
-								<StarIcon className="pointer-events-none" />
-								<span className="sr-only">Set {label} as default</span>
-							</Button>
+							<AlertDialog open={defaultOpen} onOpenChange={setDefaultOpen}>
+								<AlertDialogTrigger render={<Button variant="ghost" size="icon-xs" />}>
+									<StarIcon className="pointer-events-none" />
+									<span className="sr-only">Set {label} as default</span>
+								</AlertDialogTrigger>
+
+								<AlertDialogContent>
+									<AlertDialogHeader>
+										<AlertDialogTitle>Change the default language?</AlertDialogTitle>
+										<AlertDialogDescription>
+											{label} will become the source language. Keys with no text in that language will have an empty
+											source. Existing translations and review states stay with their languages.
+										</AlertDialogDescription>
+									</AlertDialogHeader>
+
+									<AlertDialogFooter>
+										<AlertDialogCancel disabled={settingDefault}>Cancel</AlertDialogCancel>
+										<AlertDialogAction disabled={settingDefault} onClick={handleSetDefault}>
+											Change default language
+										</AlertDialogAction>
+									</AlertDialogFooter>
+								</AlertDialogContent>
+							</AlertDialog>
 
 							<AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
 								<AlertDialogTrigger render={<Button variant="ghost" size="icon-xs" />}>
@@ -95,7 +116,7 @@ export function LanguageListItem({ project, code }: { project: Data.Projects.Pro
 									<AlertDialogHeader>
 										<AlertDialogTitle>Remove {label}?</AlertDialogTitle>
 										<AlertDialogDescription>
-											This removes the language from the project. This can't be undone.
+											This removes the language from the project. You can add it again later.
 										</AlertDialogDescription>
 									</AlertDialogHeader>
 

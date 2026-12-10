@@ -32,11 +32,11 @@ export default class ImportsController {
 	) {}
 
 	async create({ params, inertia, breadcrumbs }: HttpContext) {
-		const project = await this.projectQuery.findBySlug(params.slug);
+		const project = await this.projectQuery.findById(params.projectId);
 		const namespaces = await this.exportQuery.namespaces(project);
 
-		breadcrumbs.add(project.name, `/projects/${project.slug}`);
-		breadcrumbs.add('Import', `/projects/${project.slug}/import`);
+		breadcrumbs.add(project.name, `/projects/${project.id}`);
+		breadcrumbs.add('Import', `/projects/${project.id}/import`);
 
 		return inertia.render('projects/import', {
 			project: ProjectTransformer.transform(project),
@@ -53,14 +53,14 @@ export default class ImportsController {
 
 	async preview({ params, request, auth }: HttpContext) {
 		const { importRequest } = await this.readRequest(request);
-		const project = await this.projectQuery.findBySlug(params.slug);
+		const project = await this.projectQuery.findById(params.projectId);
 
 		return this.importService.preview(project, auth.getUserOrFail(), importRequest);
 	}
 
 	async store({ params, request, response, auth }: HttpContext) {
 		const { importRequest, token } = await this.readRequest(request);
-		const project = await this.projectQuery.findBySlug(params.slug);
+		const project = await this.projectQuery.findById(params.projectId);
 
 		if (!token) {
 			invalid('token', 'Preview the import before applying it.');

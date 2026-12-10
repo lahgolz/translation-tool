@@ -287,7 +287,7 @@ export class ProjectLanguageSchema extends BaseModel {
 }
 
 export class ProjectSchema extends BaseModel {
-	static $columns = ['createdAt', 'defaultLanguage', 'id', 'name', 'picture', 'slug', 'updatedAt'] as const;
+	static $columns = ['createdAt', 'defaultLanguage', 'id', 'name', 'picture', 'updatedAt'] as const;
 	$columns = ProjectSchema.$columns;
 	@column.dateTime({ autoCreate: true })
 	declare createdAt: DateTime;
@@ -299,8 +299,6 @@ export class ProjectSchema extends BaseModel {
 	declare name: string;
 	@column()
 	declare picture: string | null;
-	@column()
-	declare slug: string;
 	@column.dateTime({ autoCreate: true, autoUpdate: true })
 	declare updatedAt: DateTime | null;
 }

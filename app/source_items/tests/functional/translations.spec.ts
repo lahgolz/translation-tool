@@ -24,7 +24,7 @@ test.group('Translations', (group) => {
 	test('requires authentication to list translations', async ({ client }) => {
 		const project = await ProjectFactory.create();
 
-		const response = await client.get(`/projects/${project.slug}/translations`).redirects(0);
+		const response = await client.get(`/projects/${project.id}/translations`).redirects(0);
 
 		response.assertHeader('location', '/login');
 	});
@@ -33,9 +33,9 @@ test.group('Translations', (group) => {
 		const project = await ProjectFactory.create();
 		const user = await UserFactory.create();
 
-		const response = await client.get(`/projects/${project.slug}/translations`).loginAs(user).redirects(0);
+		const response = await client.get(`/projects/${project.id}/translations`).loginAs(user).redirects(0);
 
-		response.assertHeader('location', `/projects/${project.slug}`);
+		response.assertHeader('location', `/projects/${project.id}`);
 	});
 
 	test('lists active keys with translations for the requested language', async ({ client }) => {
@@ -46,7 +46,7 @@ test.group('Translations', (group) => {
 		await sourceItemService.createKey(project, { keyName: 'auth.title', sourceText: 'Sign in' }, actor);
 
 		const response = await client
-			.get(`/projects/${project.slug}/translations`)
+			.get(`/projects/${project.id}/translations`)
 			.qs({ languages: 'en' })
 			.loginAs(user)
 			.withInertia();
@@ -72,7 +72,7 @@ test.group('Translations', (group) => {
 		await sourceItemService.archiveKey(sourceItem, 'No longer used', actor);
 
 		const response = await client
-			.get(`/projects/${project.slug}/translations`)
+			.get(`/projects/${project.id}/translations`)
 			.qs({ languages: 'en' })
 			.loginAs(user)
 			.withInertia();
@@ -94,7 +94,7 @@ test.group('Translations', (group) => {
 		await sourceItemService.archiveKey(sourceItem, 'No longer used', actor);
 
 		const response = await client
-			.get(`/projects/${project.slug}/translations`)
+			.get(`/projects/${project.id}/translations`)
 			.qs({ languages: 'en', state: 'archived' })
 			.loginAs(user)
 			.withInertia();
@@ -108,7 +108,7 @@ test.group('Translations', (group) => {
 		const project = await ProjectFactory.create();
 		const user = await createUserWithGrants(['project.view'], project);
 
-		const response = await client.get(`/projects/${project.slug}/translations`).loginAs(user).withInertia();
+		const response = await client.get(`/projects/${project.id}/translations`).loginAs(user).withInertia();
 
 		response.assertInertiaPropsContains({ state: 'active' });
 	});
@@ -117,7 +117,7 @@ test.group('Translations', (group) => {
 		const project = await ProjectFactory.create();
 		const user = await createUserWithGrants(['project.view', 'key.create'], project);
 
-		const response = await client.get(`/projects/${project.slug}/translations`).loginAs(user).withInertia();
+		const response = await client.get(`/projects/${project.id}/translations`).loginAs(user).withInertia();
 
 		response.assertInertiaPropsContains({ canCreate: true });
 	});
@@ -126,7 +126,7 @@ test.group('Translations', (group) => {
 		const project = await ProjectFactory.create();
 		const user = await createUserWithGrants(['project.view'], project);
 
-		const response = await client.get(`/projects/${project.slug}/translations`).loginAs(user).withInertia();
+		const response = await client.get(`/projects/${project.id}/translations`).loginAs(user).withInertia();
 
 		response.assertInertiaPropsContains({ canCreate: false });
 	});
@@ -136,7 +136,7 @@ test.group('Translations', (group) => {
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
 		const user = await createUserWithGrants(['project.view'], project);
 
-		const response = await client.get(`/projects/${project.slug}/translations`).loginAs(user).withInertia();
+		const response = await client.get(`/projects/${project.id}/translations`).loginAs(user).withInertia();
 
 		response.assertInertiaPropsContains({ languages: ['en', 'fr'] });
 	});
@@ -147,7 +147,7 @@ test.group('Translations', (group) => {
 		const user = await createUserWithGrants(['project.view'], project);
 
 		const response = await client
-			.get(`/projects/${project.slug}/translations`)
+			.get(`/projects/${project.id}/translations`)
 			.qs({ languages: 'en,de' })
 			.loginAs(user)
 			.withInertia();
@@ -166,13 +166,13 @@ test.group('Translations', (group) => {
 		);
 
 		const createResponse = await client
-			.put(`/projects/${project.slug}/keys/${sourceItem.id}/translations/fr`)
+			.put(`/projects/${project.id}/keys/${sourceItem.id}/translations/fr`)
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken()
 			.form({ text: 'Se connecter' });
 
-		createResponse.assertHeader('location', `/projects/${project.slug}/translations`);
+		createResponse.assertHeader('location', `/projects/${project.id}/translations`);
 
 		const translation = await Translation.query()
 			.where('sourceItemId', sourceItem.id)
@@ -190,14 +190,14 @@ test.group('Translations', (group) => {
 		assert.equal(firstVersion.changeSource, 'manual_edit');
 
 		const updateResponse = await client
-			.put(`/projects/${project.slug}/keys/${sourceItem.id}/translations/fr`)
+			.put(`/projects/${project.id}/keys/${sourceItem.id}/translations/fr`)
 			.qs({ languages: 'fr' })
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken()
 			.form({ text: 'Connectez-vous' });
 
-		updateResponse.assertHeader('location', `/projects/${project.slug}/translations?languages=fr`);
+		updateResponse.assertHeader('location', `/projects/${project.id}/translations?languages=fr`);
 
 		await translation.refresh();
 		assert.equal(translation.text, 'Connectez-vous');
@@ -228,13 +228,13 @@ test.group('Translations', (group) => {
 		);
 
 		const response = await client
-			.put(`/projects/${project.slug}/keys/${sourceItem.id}/translations/en`)
+			.put(`/projects/${project.id}/keys/${sourceItem.id}/translations/en`)
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken()
 			.form({ text: 'Log in', minorChange: true });
 
-		response.assertHeader('location', `/projects/${project.slug}/translations`);
+		response.assertHeader('location', `/projects/${project.id}/translations`);
 
 		const sourceTranslation = await Translation.query()
 			.where('sourceItemId', sourceItem.id)
@@ -263,7 +263,7 @@ test.group('Translations', (group) => {
 		await projectService.setDefaultLanguage(project, 'fr');
 
 		const editResponse = await client
-			.get(`/projects/${project.slug}/keys/${sourceItem.id}/translations/fr/edit`)
+			.get(`/projects/${project.id}/keys/${sourceItem.id}/translations/fr/edit`)
 			.loginAs(user)
 			.withInertia();
 		editResponse.assertStatus(200);
@@ -277,13 +277,13 @@ test.group('Translations', (group) => {
 		});
 
 		const updateResponse = await client
-			.put(`/projects/${project.slug}/keys/${sourceItem.id}/translations/fr`)
+			.put(`/projects/${project.id}/keys/${sourceItem.id}/translations/fr`)
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken()
 			.form({ text: 'Se connecter' });
 
-		updateResponse.assertHeader('location', `/projects/${project.slug}/translations`);
+		updateResponse.assertHeader('location', `/projects/${project.id}/translations`);
 
 		const sourceTranslation = await Translation.query()
 			.where('sourceItemId', sourceItem.id)
@@ -291,6 +291,64 @@ test.group('Translations', (group) => {
 			.firstOrFail();
 		assert.equal(sourceTranslation.text, 'Se connecter');
 		assert.equal(sourceTranslation.versionNumber, 1);
+	});
+
+	test('rejects source and target forms opened before the default language changed', async ({ client, assert }) => {
+		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+		await project
+			.related('languages')
+			.createMany([{ languageCode: 'en' }, { languageCode: 'fr' }, { languageCode: 'de' }]);
+		const user = await createUserWithGrants(
+			['project.view', 'key.create', 'source_item.update', 'translation.update', 'translation.review'],
+			project,
+		);
+		const item = await sourceItemService.createKey(project, { keyName: 'auth.title', sourceText: 'Sign in' }, user);
+		const german = await createFRTranslation(item, { languageCode: 'de', text: 'Anmelden' });
+		await projectService.setDefaultLanguage(project, 'fr');
+
+		const base = `/projects/${project.id}/keys/${item.id}/translations`;
+		const message = 'The project’s default language changed. Reopen the editor before submitting again.';
+
+		for (const language of ['en', 'fr', 'de']) {
+			const response = await client
+				.put(`${base}/${language}`)
+				.loginAs(user)
+				.withCsrfToken()
+				.redirects(0)
+				.form({ expectedDefaultLanguage: 'en', text: 'Stale text' });
+			response.assertFlashMessage('error', message);
+		}
+
+		const review = await client
+			.post(`${base}/de/review`)
+			.loginAs(user)
+			.withCsrfToken()
+			.redirects(0)
+			.form({ expectedDefaultLanguage: 'en' });
+		review.assertFlashMessage('error', message);
+		const create = await client
+			.post(`/projects/${project.id}/keys`)
+			.loginAs(user)
+			.withCsrfToken()
+			.redirects(0)
+			.form({ expectedDefaultLanguage: 'en', keyName: 'stale.key', sourceText: 'Stale text' });
+		create.assertFlashMessage('error', message);
+
+		await assert.rejects(
+			async () => sourceItemService.updateSourceText(project, item, 'Late stale write', user, { minorChange: false }),
+			/default language changed/,
+		);
+		const translations = await Translation.query().where('sourceItemId', item.id).orderBy('languageCode');
+		assert.deepEqual(
+			translations.map(({ languageCode, text }) => [languageCode, text]),
+			[
+				['de', 'Anmelden'],
+				['en', 'Sign in'],
+			],
+		);
+		await german.refresh();
+		assert.equal(german.state, 'translated');
+		assert.equal(german.versionNumber, 1);
 	});
 
 	test('allows a translator to edit only assigned languages', async ({ client, assert }) => {
@@ -309,7 +367,7 @@ test.group('Translations', (group) => {
 			user,
 		);
 		const list = await client
-			.get(`/projects/${project.slug}/translations`)
+			.get(`/projects/${project.id}/translations`)
 			.qs({ languages: 'de,fr' })
 			.loginAs(user)
 			.withInertia();
@@ -330,21 +388,21 @@ test.group('Translations', (group) => {
 		});
 
 		const allowedResponse = await client
-			.put(`/projects/${project.slug}/keys/${sourceItem.id}/translations/fr`)
+			.put(`/projects/${project.id}/keys/${sourceItem.id}/translations/fr`)
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken()
 			.form({ text: 'Se connecter' });
-		allowedResponse.assertHeader('location', `/projects/${project.slug}/translations`);
+		allowedResponse.assertHeader('location', `/projects/${project.id}/translations`);
 
 		const deniedResponse = await client
-			.put(`/projects/${project.slug}/keys/${sourceItem.id}/translations/de`)
+			.put(`/projects/${project.id}/keys/${sourceItem.id}/translations/de`)
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken()
-			.header('referer', `/projects/${project.slug}/translations`)
+			.header('referer', `/projects/${project.id}/translations`)
 			.form({ text: 'Anmelden' });
-		deniedResponse.assertHeader('location', `/projects/${project.slug}/translations`);
+		deniedResponse.assertHeader('location', `/projects/${project.id}/translations`);
 		deniedResponse.assertFlashMessage('error', "You don't have permission to edit this language.");
 
 		assert.isNull(
@@ -363,22 +421,22 @@ test.group('Translations', (group) => {
 		);
 
 		const sourceResponse = await client
-			.put(`/projects/${project.slug}/keys/${sourceItem.id}/translations/en`)
+			.put(`/projects/${project.id}/keys/${sourceItem.id}/translations/en`)
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken()
-			.header('referer', `/projects/${project.slug}/translations`)
+			.header('referer', `/projects/${project.id}/translations`)
 			.form({ text: 'Log in' });
 		sourceResponse.assertFlashMessage('error', "You don't have permission to edit source text.");
 
 		await sourceItemService.archiveKey(sourceItem, 'No longer used', user);
 
 		const archivedResponse = await client
-			.put(`/projects/${project.slug}/keys/${sourceItem.id}/translations/fr`)
+			.put(`/projects/${project.id}/keys/${sourceItem.id}/translations/fr`)
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken()
-			.header('referer', `/projects/${project.slug}/translations`)
+			.header('referer', `/projects/${project.id}/translations`)
 			.form({ text: 'Se connecter' });
 		archivedResponse.assertFlashMessage('error', 'Only active keys can be translated.');
 		assert.isNull(
@@ -397,14 +455,14 @@ test.group('Translations', (group) => {
 		);
 
 		const response = await client
-			.put(`/projects/${project.slug}/keys/${sourceItem.id}/translations/fr`)
+			.put(`/projects/${project.id}/keys/${sourceItem.id}/translations/fr`)
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken()
-			.header('referer', `/projects/${project.slug}/translations`)
+			.header('referer', `/projects/${project.id}/translations`)
 			.form({ text: 'Too long' });
 
-		response.assertHeader('location', `/projects/${project.slug}/translations`);
+		response.assertHeader('location', `/projects/${project.id}/translations`);
 
 		const translation = await Translation.query()
 			.where('sourceItemId', sourceItem.id)
@@ -425,12 +483,12 @@ test.group('Translations', (group) => {
 		const translation = await createFRTranslation(sourceItem);
 
 		const reviewResponse = await client
-			.post(`/projects/${project.slug}/keys/${sourceItem.id}/translations/fr/review`)
+			.post(`/projects/${project.id}/keys/${sourceItem.id}/translations/fr/review`)
 			.loginAs(reviewer)
 			.redirects(0)
 			.withCsrfToken()
-			.header('referer', `/projects/${project.slug}/translations`);
-		reviewResponse.assertHeader('location', `/projects/${project.slug}/translations`);
+			.header('referer', `/projects/${project.id}/translations`);
+		reviewResponse.assertHeader('location', `/projects/${project.id}/translations`);
 		reviewResponse.assertFlashMessage('success', 'Translation marked as reviewed');
 
 		await translation.refresh();
@@ -438,12 +496,12 @@ test.group('Translations', (group) => {
 		assert.equal(translation.reviewedBy, reviewer.id);
 
 		const approveResponse = await client
-			.post(`/projects/${project.slug}/keys/${sourceItem.id}/translations/fr/approve`)
+			.post(`/projects/${project.id}/keys/${sourceItem.id}/translations/fr/approve`)
 			.loginAs(reviewer)
 			.redirects(0)
 			.withCsrfToken()
-			.header('referer', `/projects/${project.slug}/translations`);
-		approveResponse.assertHeader('location', `/projects/${project.slug}/translations`);
+			.header('referer', `/projects/${project.id}/translations`);
+		approveResponse.assertHeader('location', `/projects/${project.id}/translations`);
 		approveResponse.assertFlashMessage('success', 'Translation approved');
 
 		await translation.refresh();
@@ -468,7 +526,7 @@ test.group('Translations', (group) => {
 		);
 		const germanTranslation = await createFRTranslation(sourceItem, { languageCode: 'de', text: 'Anmelden' });
 		await createFRTranslation(sourceItem);
-		const list = await client.get(`/projects/${project.slug}/translations`).loginAs(reviewer).withInertia();
+		const list = await client.get(`/projects/${project.id}/translations`).loginAs(reviewer).withInertia();
 		list.assertInertiaPropsContains({
 			keys: {
 				data: [
@@ -481,12 +539,12 @@ test.group('Translations', (group) => {
 		});
 
 		const deniedResponse = await client
-			.post(`/projects/${project.slug}/keys/${sourceItem.id}/translations/de/review`)
+			.post(`/projects/${project.id}/keys/${sourceItem.id}/translations/de/review`)
 			.loginAs(reviewer)
 			.redirects(0)
 			.withCsrfToken()
-			.header('referer', `/projects/${project.slug}/translations`);
-		deniedResponse.assertHeader('location', `/projects/${project.slug}/translations`);
+			.header('referer', `/projects/${project.id}/translations`);
+		deniedResponse.assertHeader('location', `/projects/${project.id}/translations`);
 		deniedResponse.assertFlashMessage('error', "You don't have permission to review this language.");
 
 		await germanTranslation.refresh();
@@ -495,11 +553,11 @@ test.group('Translations', (group) => {
 		const translator = await createUserWithGrants(['project.view', 'translation.update'], project);
 
 		const unauthorizedResponse = await client
-			.post(`/projects/${project.slug}/keys/${sourceItem.id}/translations/fr/review`)
+			.post(`/projects/${project.id}/keys/${sourceItem.id}/translations/fr/review`)
 			.loginAs(translator)
 			.redirects(0)
 			.withCsrfToken();
-		unauthorizedResponse.assertHeader('location', `/projects/${project.slug}/translations`);
+		unauthorizedResponse.assertHeader('location', `/projects/${project.id}/translations`);
 	});
 
 	test('sends a reviewed translation back to translated', async ({ client, assert }) => {
@@ -514,12 +572,12 @@ test.group('Translations', (group) => {
 		const translation = await createFRTranslation(sourceItem, { state: 'reviewed' });
 
 		const response = await client
-			.post(`/projects/${project.slug}/keys/${sourceItem.id}/translations/fr/request-changes`)
+			.post(`/projects/${project.id}/keys/${sourceItem.id}/translations/fr/request-changes`)
 			.loginAs(reviewer)
 			.redirects(0)
 			.withCsrfToken()
 			.form({ reason: 'Use the formal phrasing.' });
-		response.assertHeader('location', `/projects/${project.slug}/translations`);
+		response.assertHeader('location', `/projects/${project.id}/translations`);
 		response.assertFlashMessage('success', 'Changes requested');
 
 		await translation.refresh();
@@ -544,19 +602,19 @@ test.group('Translations', (group) => {
 			.firstOrFail();
 
 		const reviewResponse = await client
-			.post(`/projects/${project.slug}/keys/${sourceItem.id}/translations/en/review`)
+			.post(`/projects/${project.id}/keys/${sourceItem.id}/translations/en/review`)
 			.loginAs(reviewer)
 			.redirects(0)
 			.withCsrfToken()
-			.header('referer', `/projects/${project.slug}/translations`);
+			.header('referer', `/projects/${project.id}/translations`);
 		reviewResponse.assertFlashMessage('success', 'Source text marked as reviewed');
 
 		const approveResponse = await client
-			.post(`/projects/${project.slug}/keys/${sourceItem.id}/translations/en/approve`)
+			.post(`/projects/${project.id}/keys/${sourceItem.id}/translations/en/approve`)
 			.loginAs(reviewer)
 			.redirects(0)
 			.withCsrfToken()
-			.header('referer', `/projects/${project.slug}/translations`);
+			.header('referer', `/projects/${project.id}/translations`);
 		approveResponse.assertFlashMessage('success', 'Source text approved');
 
 		await source.refresh();
@@ -583,11 +641,11 @@ test.group('Translations', (group) => {
 		);
 
 		const response = await client
-			.post(`/projects/${project.slug}/keys/${sourceItem.id}/translations/en/review`)
+			.post(`/projects/${project.id}/keys/${sourceItem.id}/translations/en/review`)
 			.loginAs(reviewer)
 			.redirects(0)
 			.withCsrfToken()
-			.header('referer', `/projects/${project.slug}/translations`);
+			.header('referer', `/projects/${project.id}/translations`);
 		response.assertFlashMessage('error', "You don't have permission to review this language.");
 
 		const source = await Translation.query()

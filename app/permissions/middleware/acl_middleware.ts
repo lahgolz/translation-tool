@@ -47,7 +47,7 @@ export default class AclMiddleware {
 		}
 
 		if (scope === 'project') {
-			const project = await this.projectQuery.findOptionalBySlug(context.params.slug);
+			const project = await this.projectQuery.findOptionalById(context.params.projectId);
 
 			if (!project) {
 				return false;

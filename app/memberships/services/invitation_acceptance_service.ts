@@ -2,6 +2,7 @@ import { errors } from '@adonisjs/auth';
 import { inject } from '@adonisjs/core';
 import limiter from '@adonisjs/limiter/services/main';
 
+import { hasActiveLanguages } from '#projects/project_language_scope';
 import User from '#users/models/user';
 
 import type Invitation from '../models/invitation.ts';
@@ -20,11 +21,19 @@ export class InvitationAcceptanceService {
 	async statusOf(invitation: Invitation | null, user?: User | null): Promise<InvitationFailure | null> {
 		const failure = this.invitationService.statusOf(invitation, user);
 
-		if (failure || !invitation || !user) {
+		if (failure || !invitation) {
 			return failure;
 		}
 
-		return (await this.membershipService.hasAccess(user, invitation.project ?? null)) ? 'already_member' : null;
+		if (invitation.projectId !== null && invitation.languages.length > 0) {
+			const codes = invitation.languages.map((language) => language.languageCode);
+
+			if (!(await hasActiveLanguages(invitation.projectId, codes))) {
+				return 'languages_unavailable';
+			}
+		}
+
+		return user && (await this.membershipService.hasAccess(user, invitation.project ?? null)) ? 'already_member' : null;
 	}
 
 	async login(email: string, password: string, ip: string) {

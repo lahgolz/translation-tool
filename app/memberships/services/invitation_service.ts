@@ -7,6 +7,7 @@ import { DateTime } from 'luxon';
 import { randomBytes } from 'node:crypto';
 
 import type Project from '#projects/models/project';
+import { InactiveProjectLanguages, lockLanguageScope } from '#projects/project_language_scope';
 import env from '#start/env';
 import User from '#users/models/user';
 
@@ -23,7 +24,13 @@ export type InviteMemberInput = GrantInput & {
 	delivery: 'email' | 'link';
 };
 
-export type InvitationFailure = 'not_found' | 'expired' | 'accepted' | 'wrong_account' | 'already_member';
+export type InvitationFailure =
+	| 'not_found'
+	| 'expired'
+	| 'accepted'
+	| 'wrong_account'
+	| 'already_member'
+	| 'languages_unavailable';
 export type InvitationAcceptance =
 	| { success: true; invitation: Invitation; membership: Awaited<ReturnType<MembershipService['createOrUpdate']>> }
 	| { success: false; failure: InvitationFailure };
@@ -66,17 +73,27 @@ export class InvitationService {
 			return result;
 		}
 
-		const invitation = await this.create({ email: data.email, project, grant: result.grant, invitedBy: actor });
+		try {
+			const invitation = await this.create({ email: data.email, project, grant: result.grant, invitedBy: actor });
 
-		if (data.delivery === 'email') {
-			await this.sendEmail(invitation);
+			if (data.delivery === 'email') {
+				await this.sendEmail(invitation);
+			}
+
+			return { success: true as const, invitation, delivery: data.delivery };
+		} catch (error) {
+			if (error instanceof InactiveProjectLanguages) {
+				return { success: false as const, error: error.message };
+			}
+
+			throw error;
 		}
-
-		return { success: true as const, invitation, delivery: data.delivery };
 	}
 
 	async create(input: { email: string; project: Project | null; grant: ResolvedGrant; invitedBy: User }) {
 		return database.transaction(async (transaction) => {
+			await lockLanguageScope(input.project?.id ?? null, input.grant.languages, transaction);
+
 			const siblingQuery = Invitation.query({ client: transaction })
 				.where('email', input.email)
 				.whereNull('acceptedAt');
@@ -160,6 +177,18 @@ export class InvitationService {
 				return { success: false, failure: failure ?? 'not_found' };
 			}
 
+			const languages = invitation.languages.map((language) => language.languageCode);
+
+			try {
+				await lockLanguageScope(invitation.projectId, languages, transaction);
+			} catch (error) {
+				if (error instanceof InactiveProjectLanguages) {
+					return { success: false, failure: 'languages_unavailable' };
+				}
+
+				throw error;
+			}
+
 			const hasAccess = await this.membershipService.hasAccess(user, invitation.project ?? null, transaction);
 
 			if (hasAccess) {
@@ -184,7 +213,7 @@ export class InvitationService {
 			const grant: ResolvedGrant = {
 				roleId: invitation.roleId === null ? null : Number(invitation.roleId),
 				permissionIds: invitation.permissions.map((permission) => Number(permission.id)),
-				languages: invitation.languages.map((language) => language.languageCode),
+				languages,
 			};
 
 			const membership = await this.membershipService.createOrUpdate(

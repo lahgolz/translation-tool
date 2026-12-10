@@ -51,7 +51,7 @@ router
 
 				router.delete('/:id', [controllers.memberships.Invitations, 'destroy']).as('destroy');
 			})
-			.prefix(':slug/invitations')
+			.prefix(':projectId/invitations')
 			.as('invitations')
 			.use(middleware.acl(manageProjectMembers));
 
@@ -61,7 +61,7 @@ router
 
 				router.delete('/:id', [controllers.memberships.Memberships, 'destroy']).as('destroy');
 			})
-			.prefix(':slug/memberships')
+			.prefix(':projectId/memberships')
 			.as('memberships')
 			.use(middleware.acl(manageProjectMembers));
 	})

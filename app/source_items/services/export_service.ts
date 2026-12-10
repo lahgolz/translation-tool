@@ -1,4 +1,5 @@
 import { inject } from '@adonisjs/core';
+import string from '@adonisjs/core/helpers/string';
 import { ValidationError } from '@vinejs/vine';
 import type { Infer } from '@vinejs/vine/types';
 import { zipSync } from 'fflate';
@@ -14,6 +15,8 @@ import type { exportTranslationsValidator } from '../validators/export.ts';
 export type ExportSelection = Infer<typeof exportTranslationsValidator>;
 
 const JSON_INDENT = 2;
+const MAX_FILENAME_LENGTH = 255;
+const ZIP_EXTENSION = '.zip';
 
 function invalid(field: string, message: string): never {
 	throw new ValidationError([{ field, message, rule: 'export' }]);
@@ -95,10 +98,12 @@ export class ExportService {
 
 		const isSingle = paths.length === 1 && !paths[0].includes('/');
 		const contentType = isJson ? 'application/json; charset=utf-8' : 'application/yaml; charset=utf-8';
+		const projectSlug = string.slug(project.name, { lower: true }).slice(0, MAX_FILENAME_LENGTH - ZIP_EXTENSION.length);
+		const filename = projectSlug || `project-${project.id}`;
 
 		return {
 			body: Buffer.from(isSingle ? files[paths[0]] : zipSync(files)),
-			filename: isSingle ? paths[0] : `${project.slug}-translations.zip`,
+			filename: isSingle ? paths[0] : `${filename}${ZIP_EXTENSION}`,
 			contentType: isSingle ? contentType : 'application/zip',
 		};
 	}

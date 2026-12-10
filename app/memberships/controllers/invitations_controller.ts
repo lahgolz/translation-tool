@@ -17,7 +17,7 @@ export default class InvitationsController {
 
 	async store({ params, request, auth, response, session }: HttpContext) {
 		const user = auth.getUserOrFail();
-		const project = await this.projectQuery.findOptionalBySlug(params.slug);
+		const project = await this.projectQuery.findOptionalById(params.projectId);
 		const data = await request.validateUsing(inviteMemberValidator);
 		const result = await this.invitationService.invite(project, data, user);
 
@@ -36,7 +36,7 @@ export default class InvitationsController {
 	}
 
 	async resend({ params, response, session }: HttpContext) {
-		const project = await this.projectQuery.findOptionalBySlug(params.slug);
+		const project = await this.projectQuery.findOptionalById(params.projectId);
 		const invitation = await this.invitationQuery.findInScope(params.id, project);
 
 		await this.invitationService.sendEmail(invitation);
@@ -47,7 +47,7 @@ export default class InvitationsController {
 	}
 
 	async destroy({ params, response, session }: HttpContext) {
-		const project = await this.projectQuery.findOptionalBySlug(params.slug);
+		const project = await this.projectQuery.findOptionalById(params.projectId);
 		const invitation = await this.invitationQuery.findInScope(params.id, project);
 
 		await this.invitationService.remove(invitation);

@@ -30,7 +30,7 @@ test.group('Project memberships', (group) => {
 
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
 
-		const response = await client.get(`/projects/${project.slug}/settings`).loginAs(manager).withInertia();
+		const response = await client.get(`/projects/${project.id}/settings`).loginAs(manager).withInertia();
 
 		response.assertStatus(200);
 		response.assertInertiaPropsContains({
@@ -70,7 +70,7 @@ test.group('Project memberships', (group) => {
 			invitedBy: settingsManager,
 		});
 
-		const response = await client.get(`/projects/${project.slug}/settings`).loginAs(settingsManager).withInertia();
+		const response = await client.get(`/projects/${project.id}/settings`).loginAs(settingsManager).withInertia();
 		const props = response.inertiaProps as {
 			memberships: unknown[];
 			globalMemberships: unknown[];
@@ -98,9 +98,10 @@ test.group('Project memberships', (group) => {
 		const project = await ProjectFactory.create();
 		const user = await UserFactory.create();
 
-		const response = await client.get(`/projects/${project.slug}/settings`).loginAs(user);
+		const response = await client.get(`/projects/${project.id}/settings`).loginAs(user).redirects(0);
 
-		response.assertStatus(403);
+		response.assertStatus(302);
+		response.assertHeader('location', `/projects/${project.id}`);
 	});
 
 	test('lists project members and invitations, plus global members read-only', async ({ client, assert }) => {
@@ -116,7 +117,7 @@ test.group('Project memberships', (group) => {
 			languages: [],
 		});
 
-		const response = await client.get(`/projects/${project.slug}/settings`).loginAs(manager).withInertia();
+		const response = await client.get(`/projects/${project.id}/settings`).loginAs(manager).withInertia();
 
 		const props = response.inertiaProps as {
 			memberships: { id: number; isGlobal: boolean }[];
@@ -135,7 +136,7 @@ test.group('Project memberships', (group) => {
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
 
 		const response = await client
-			.post(`/projects/${project.slug}/invitations`)
+			.post(`/projects/${project.id}/invitations`)
 			.loginAs(manager)
 			.redirects(0)
 			.withCsrfToken()
@@ -169,7 +170,7 @@ test.group('Project memberships', (group) => {
 		await project.related('languages').create({ languageCode: 'en' });
 
 		const response = await client
-			.post(`/projects/${project.slug}/invitations`)
+			.post(`/projects/${project.id}/invitations`)
 			.loginAs(manager)
 			.redirects(0)
 			.withCsrfToken()
@@ -187,7 +188,7 @@ test.group('Project memberships', (group) => {
 		await project.related('languages').create({ languageCode: 'en' });
 
 		const response = await client
-			.post(`/projects/${project.slug}/invitations`)
+			.post(`/projects/${project.id}/invitations`)
 			.loginAs(manager)
 			.redirects(0)
 			.withCsrfToken()
@@ -209,7 +210,7 @@ test.group('Project memberships', (group) => {
 		const viewerRole = await createRole('viewer', 'Viewer');
 
 		const response = await client
-			.post(`/projects/${project.slug}/invitations`)
+			.post(`/projects/${project.id}/invitations`)
 			.loginAs(manager)
 			.redirects(0)
 			.withCsrfToken()
@@ -224,7 +225,7 @@ test.group('Project memberships', (group) => {
 		const viewerRole = await createRole('viewer', 'Viewer');
 
 		const response = await client
-			.post(`/projects/${project.slug}/invitations`)
+			.post(`/projects/${project.id}/invitations`)
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken()
@@ -242,7 +243,7 @@ test.group('Project memberships', (group) => {
 		await grantMembership(user, ['members.manage']);
 
 		const response = await client
-			.post(`/projects/${project.slug}/invitations`)
+			.post(`/projects/${project.id}/invitations`)
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken()
@@ -263,7 +264,7 @@ test.group('Project memberships', (group) => {
 		const viewerRole = await createRole('viewer', 'Viewer');
 
 		const response = await client
-			.post(`/projects/${otherProject.slug}/invitations`)
+			.post(`/projects/${otherProject.id}/invitations`)
 			.loginAs(manager)
 			.redirects(0)
 			.withCsrfToken()
@@ -286,7 +287,7 @@ test.group('Project memberships', (group) => {
 		});
 
 		const response = await client
-			.post(`/projects/${project.slug}/invitations`)
+			.post(`/projects/${project.id}/invitations`)
 			.loginAs(manager)
 			.redirects(0)
 			.withCsrfToken()
@@ -303,7 +304,7 @@ test.group('Project memberships', (group) => {
 		const globalMember = await createUserWithGrants(['project.view']);
 
 		const response = await client
-			.post(`/projects/${project.slug}/invitations`)
+			.post(`/projects/${project.id}/invitations`)
 			.loginAs(manager)
 			.redirects(0)
 			.withCsrfToken()
@@ -326,7 +327,7 @@ test.group('Project memberships', (group) => {
 		});
 
 		const updateResponse = await client
-			.put(`/projects/${project.slug}/memberships/${membership.id}`)
+			.put(`/projects/${project.id}/memberships/${membership.id}`)
 			.loginAs(manager)
 			.redirects(0)
 			.withCsrfToken()
@@ -337,7 +338,7 @@ test.group('Project memberships', (group) => {
 		assert.equal(String(membership.roleId), String(developerRole.id));
 
 		const destroyResponse = await client
-			.delete(`/projects/${project.slug}/memberships/${membership.id}`)
+			.delete(`/projects/${project.id}/memberships/${membership.id}`)
 			.loginAs(manager)
 			.redirects(0)
 			.withCsrfToken();
@@ -353,7 +354,7 @@ test.group('Project memberships', (group) => {
 		const developerRole = await createRole('developer', 'Developer');
 
 		await client
-			.post(`/projects/${project.slug}/invitations`)
+			.post(`/projects/${project.id}/invitations`)
 			.loginAs(manager)
 			.withCsrfToken()
 			.form({ email: 'sibling@example.com', delivery: 'link', mode: 'role', roleId: String(developerRole.id) });
@@ -361,7 +362,7 @@ test.group('Project memberships', (group) => {
 		const firstInvitation = await Invitation.findByOrFail('email', 'sibling@example.com');
 
 		await client
-			.post(`/projects/${project.slug}/invitations`)
+			.post(`/projects/${project.id}/invitations`)
 			.loginAs(manager)
 			.withCsrfToken()
 			.form({ email: 'sibling@example.com', delivery: 'link', mode: 'role', roleId: String(viewerRole.id) });
@@ -380,7 +381,7 @@ test.group('Project memberships', (group) => {
 		await Acl.permission().create({ slug: 'project.manage', title: 'Manage projects' });
 
 		const response = await client
-			.post(`/projects/${project.slug}/invitations`)
+			.post(`/projects/${project.id}/invitations`)
 			.loginAs(manager)
 			.redirects(0)
 			.withCsrfToken()
@@ -409,7 +410,7 @@ test.group('Project memberships', (group) => {
 		await Acl.permission().create({ slug: 'project.manage', title: 'Manage projects' });
 
 		const response = await client
-			.put(`/projects/${project.slug}/memberships/${membership.id}`)
+			.put(`/projects/${project.id}/memberships/${membership.id}`)
 			.loginAs(manager)
 			.redirects(0)
 			.withCsrfToken()
@@ -438,7 +439,7 @@ test.group('Project memberships', (group) => {
 		});
 
 		const response = await client
-			.put(`/projects/${project.slug}/memberships/${membership.id}`)
+			.put(`/projects/${project.id}/memberships/${membership.id}`)
 			.loginAs(manager)
 			.redirects(0)
 			.withCsrfToken()
@@ -467,7 +468,7 @@ test.group('Project memberships', (group) => {
 		});
 
 		const response = await client
-			.delete(`/projects/${project.slug}/memberships/${membership.id}`)
+			.delete(`/projects/${project.id}/memberships/${membership.id}`)
 			.loginAs(manager)
 			.withCsrfToken();
 

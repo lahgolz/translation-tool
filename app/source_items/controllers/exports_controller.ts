@@ -23,7 +23,7 @@ export default class ExportsController {
 
 	async create({ params, request, inertia }: HttpContext) {
 		const { languages: requested } = await request.validateUsing(indexTranslationsValidator);
-		const project = await this.projectQuery.findBySlug(params.slug);
+		const project = await this.projectQuery.findById(params.projectId);
 		const languages = this.sourceItemQuery.languageCodes(project, requested);
 		const namespaces = await this.exportQuery.namespaces(project);
 
@@ -38,14 +38,14 @@ export default class ExportsController {
 			},
 			{
 				route: 'projects.show',
-				params: { slug: project.slug },
+				params: { projectId: project.id },
 			},
 		);
 	}
 
 	async store({ params, request, response }: HttpContext) {
 		const selection = await request.validateUsing(exportTranslationsValidator);
-		const project = await this.projectQuery.findBySlug(params.slug);
+		const project = await this.projectQuery.findById(params.projectId);
 		const download = await this.exportService.download(project, selection);
 
 		return response

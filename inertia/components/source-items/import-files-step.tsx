@@ -27,7 +27,7 @@ const MODES: { value: ImportMode; label: string; description: string }[] = [
 ];
 
 type Props = {
-	projectSlug: string;
+	projectId: number;
 	files: File[];
 	filesValid: boolean;
 	preview: ImportPreview | null;
@@ -51,7 +51,7 @@ function formatBytes(bytes: number) {
 }
 
 export function ImportFilesStep({
-	projectSlug,
+	projectId,
 	files,
 	filesValid,
 	preview,
@@ -261,11 +261,7 @@ export function ImportFilesStep({
 			)}
 
 			<div className="flex justify-end gap-2">
-				<Link
-					route="projects.show"
-					routeParams={{ slug: projectSlug }}
-					className={buttonVariants({ variant: 'outline' })}
-				>
+				<Link route="projects.show" routeParams={{ projectId }} className={buttonVariants({ variant: 'outline' })}>
 					Cancel
 				</Link>
 

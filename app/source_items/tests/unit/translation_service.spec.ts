@@ -1,5 +1,6 @@
 import app from '@adonisjs/core/services/app';
 import testUtils from '@adonisjs/core/services/test_utils';
+import database from '@adonisjs/lucid/services/db';
 import { test } from '@japa/runner';
 import { DateTime } from 'luxon';
 
@@ -71,13 +72,18 @@ test.group('TranslationService', (group) => {
 
 		await assert.rejects(
 			async () =>
-				TranslationVersion.create({
-					translationId: translation.id,
-					versionNumber: 1,
-					textAfter: 'Duplicate',
-					stateAfter: 'translated',
-					changeSource: 'manual_edit',
-				}),
+				database.transaction(async (client) =>
+					TranslationVersion.create(
+						{
+							translationId: translation.id,
+							versionNumber: 1,
+							textAfter: 'Duplicate',
+							stateAfter: 'translated',
+							changeSource: 'manual_edit',
+						},
+						{ client },
+					),
+				),
 			/translation_versions/,
 		);
 		assert.lengthOf(await TranslationVersion.query().where('translationId', translation.id), 1);

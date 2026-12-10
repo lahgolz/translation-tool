@@ -63,9 +63,10 @@ test.group('Admin memberships', (group) => {
 	test('rejects a user without the members.manage permission from viewing the admin page', async ({ client }) => {
 		const user = await UserFactory.create();
 
-		const response = await client.get('/admin').loginAs(user);
+		const response = await client.get('/admin').loginAs(user).redirects(0);
 
-		response.assertStatus(403);
+		response.assertStatus(302);
+		response.assertHeader('location', '/projects');
 	});
 
 	test('invites a user globally with a role', async ({ client, assert }) => {

@@ -4,11 +4,12 @@ import type { HttpContext } from '@adonisjs/core/http';
 import { ProjectQuery } from '#projects/queries/project_query';
 
 import { editorLocation, editorSaved } from '../editor_location.ts';
+import { assertEditorSource } from '../editor_source.ts';
 import { KeyPolicy } from '../policies/key_policy.ts';
 import { SourceItemQuery } from '../queries/source_item_query.ts';
 import { TranslationService } from '../services/translation_service.ts';
 import type { ReviewDecision } from '../translation_review.ts';
-import { reviewTranslationValidator } from '../validators/translations.ts';
+import { editorSourceValidator, reviewTranslationValidator } from '../validators/translations.ts';
 
 @inject()
 export default class TranslationReviewsController {
@@ -33,7 +34,7 @@ export default class TranslationReviewsController {
 
 	private async handle({ params, request, auth, response, session }: HttpContext, decision: ReviewDecision) {
 		const user = auth.getUserOrFail();
-		const project = await this.projectQuery.findBySlug(params.slug);
+		const project = await this.projectQuery.findById(params.projectId);
 		const sourceItem = await this.sourceItemQuery.findKey(project, params.id);
 		const location = await editorLocation(project, request, this.sourceItemQuery);
 		const languageCode = params.language;
@@ -46,6 +47,10 @@ export default class TranslationReviewsController {
 		}
 
 		try {
+			const { expectedDefaultLanguage } = await request.validateUsing(editorSourceValidator);
+
+			assertEditorSource(project.defaultLanguage, expectedDefaultLanguage);
+
 			const { reason } = decision === 'request_changes' ? await request.validateUsing(reviewTranslationValidator) : {};
 
 			await this.translationService.reviewDecision(project, sourceItem, languageCode, decision, user, reason);

@@ -6,12 +6,14 @@ import { ProjectQuery } from '#projects/queries/project_query';
 import ProjectTransformer from '#projects/transformers/project_transformer';
 
 import { editorLocation, editorSaved } from '../editor_location.ts';
+import { assertEditorSource } from '../editor_source.ts';
 import { KeyPolicy } from '../policies/key_policy.ts';
 import { SourceItemQuery } from '../queries/source_item_query.ts';
 import { KeyIdentityConflict, SourceItemService } from '../services/source_item_service.ts';
 import { TranslationEditor } from '../services/translation_editor.ts';
 import { canEditSourceItem } from '../source_item_lifecycle.ts';
 import { archiveKeyValidator, createKeyValidator, updateKeyValidator } from '../validators/keys.ts';
+import { editorSourceValidator } from '../validators/translations.ts';
 
 @inject()
 export default class KeysController {
@@ -24,7 +26,7 @@ export default class KeysController {
 	) {}
 
 	async create({ params, request, inertia }: HttpContext) {
-		const project = await this.projectQuery.findBySlug(params.slug);
+		const project = await this.projectQuery.findById(params.projectId);
 		const location = await editorLocation(project, request, this.sourceItemQuery);
 
 		return inertia
@@ -38,11 +40,15 @@ export default class KeysController {
 
 	async store({ params, request, auth, response, session }: HttpContext) {
 		const user = auth.getUserOrFail();
-		const project = await this.projectQuery.findBySlug(params.slug);
+		const project = await this.projectQuery.findById(params.projectId);
 		const location = await editorLocation(project, request, this.sourceItemQuery);
 		const data = await request.validateUsing(createKeyValidator);
 
 		try {
+			const { expectedDefaultLanguage } = await request.validateUsing(editorSourceValidator);
+
+			assertEditorSource(project.defaultLanguage, expectedDefaultLanguage);
+
 			const item = await this.sourceItemService.createKey(project, data, user);
 			const message = location.state === 'active' ? 'Key created' : 'Key created in Active';
 
@@ -62,7 +68,7 @@ export default class KeysController {
 
 	async edit({ params, request, auth, inertia }: HttpContext) {
 		const user = auth.getUserOrFail();
-		const project = await this.projectQuery.findBySlug(params.slug);
+		const project = await this.projectQuery.findById(params.projectId);
 		const location = await editorLocation(project, request, this.sourceItemQuery);
 		const [{ item, keyItem }, permissions] = await Promise.all([
 			this.editor.key(project, params.id),
@@ -88,7 +94,7 @@ export default class KeysController {
 
 	async update({ params, request, auth, response, session }: HttpContext) {
 		const user = auth.getUserOrFail();
-		const project = await this.projectQuery.findBySlug(params.slug);
+		const project = await this.projectQuery.findById(params.projectId);
 		const item = await this.sourceItemQuery.findKey(project, params.id);
 		const location = await editorLocation(project, request, this.sourceItemQuery);
 		const permissions = await this.keyPolicy.permissions(user, project);
@@ -97,6 +103,12 @@ export default class KeysController {
 		});
 
 		try {
+			if (data.sourceText !== undefined) {
+				const { expectedDefaultLanguage } = await request.validateUsing(editorSourceValidator);
+
+				assertEditorSource(project.defaultLanguage, expectedDefaultLanguage);
+			}
+
 			await this.sourceItemService.updateKey(project, item, data, user, permissions);
 		} catch (error) {
 			if (error instanceof KeyIdentityConflict) {
@@ -115,7 +127,7 @@ export default class KeysController {
 
 	async archive({ params, request, auth, response, session }: HttpContext) {
 		const user = auth.getUserOrFail();
-		const project = await this.projectQuery.findBySlug(params.slug);
+		const project = await this.projectQuery.findById(params.projectId);
 		const item = await this.sourceItemQuery.findKey(project, params.id);
 		const location = await editorLocation(project, request, this.sourceItemQuery);
 		const { reason } = await request.validateUsing(archiveKeyValidator);
@@ -127,7 +139,7 @@ export default class KeysController {
 
 	async trash({ params, request, auth, response, session }: HttpContext) {
 		const user = auth.getUserOrFail();
-		const project = await this.projectQuery.findBySlug(params.slug);
+		const project = await this.projectQuery.findById(params.projectId);
 		const item = await this.sourceItemQuery.findKey(project, params.id);
 		const location = await editorLocation(project, request, this.sourceItemQuery);
 
@@ -138,7 +150,7 @@ export default class KeysController {
 
 	async restore({ params, request, auth, response, session }: HttpContext) {
 		const user = auth.getUserOrFail();
-		const project = await this.projectQuery.findBySlug(params.slug);
+		const project = await this.projectQuery.findById(params.projectId);
 		const item = await this.sourceItemQuery.findKey(project, params.id);
 		const location = await editorLocation(project, request, this.sourceItemQuery);
 

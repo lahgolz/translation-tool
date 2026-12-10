@@ -7,9 +7,11 @@ export interface LanguageOption {
 	nativeCountryName: string;
 }
 
+export type LanguageChoice = LanguageOption | { code: string; name: string; nativeName?: never };
+
 export interface LanguageGroup {
 	name: string;
-	items: LanguageOption[];
+	items: LanguageChoice[];
 }
 
 export const LANGUAGES: LanguageOption[] = [
@@ -655,8 +657,8 @@ export const LANGUAGES: LanguageOption[] = [
 	},
 ];
 
-export function groupLanguages(languages: LanguageOption[]): LanguageGroup[] {
-	const groups = new Map<string, LanguageOption[]>();
+export function groupLanguages(languages: LanguageChoice[]): LanguageGroup[] {
+	const groups = new Map<string, LanguageChoice[]>();
 
 	for (const language of languages) {
 		const existing = groups.get(language.name);
@@ -677,7 +679,11 @@ export function isBcp47(code: string): boolean {
 	return code.includes('-');
 }
 
-export function formatLanguageLabel(language: LanguageOption): string {
+export function formatLanguageLabel(language: LanguageChoice): string {
+	if (!language.nativeName) {
+		return language.code;
+	}
+
 	if (!isBcp47(language.code)) {
 		return `${language.name} | ${language.nativeName} (${language.code})`;
 	}
@@ -687,6 +693,10 @@ export function formatLanguageLabel(language: LanguageOption): string {
 
 export function findLanguage(code: string): LanguageOption | undefined {
 	return LANGUAGES.find((language) => language.code === code);
+}
+
+export function languageChoice(code: string): LanguageChoice {
+	return findLanguage(code) ?? { code, name: code };
 }
 
 export function sortProjectLanguages(codes: string[], defaultLanguage: string): string[] {
@@ -706,7 +716,7 @@ export function sortProjectLanguages(codes: string[], defaultLanguage: string): 
 	});
 }
 
-export function doesLanguageMatchQuery(language: LanguageOption, query: string): boolean {
+export function doesLanguageMatchQuery(language: LanguageChoice, query: string): boolean {
 	const normalized = query.trim().toLowerCase();
 
 	if (!normalized) {
@@ -716,8 +726,9 @@ export function doesLanguageMatchQuery(language: LanguageOption, query: string):
 	return (
 		language.code.toLowerCase().includes(normalized) ||
 		language.name.toLowerCase().includes(normalized) ||
-		language.nativeName.toLowerCase().includes(normalized) ||
-		language.countryName.toLowerCase().includes(normalized) ||
-		language.nativeCountryName.toLowerCase().includes(normalized)
+		(language.nativeName !== undefined &&
+			[language.nativeName, language.countryName, language.nativeCountryName].some((label) =>
+				label.toLowerCase().includes(normalized),
+			))
 	);
 }

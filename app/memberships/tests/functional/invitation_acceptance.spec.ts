@@ -177,7 +177,7 @@ test.group('Invitation acceptance', (group) => {
 			.withCsrfToken()
 			.form({ password: 'secret123' });
 
-		response.assertHeader('location', `/projects/${project.slug}`);
+		response.assertHeader('location', `/projects/${project.id}`);
 
 		await invitation.refresh();
 		assert.isNotNull(invitation.acceptedAt);

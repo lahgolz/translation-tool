@@ -41,7 +41,7 @@ export function KeyRowActions({
 				setPending(true);
 
 				router.visit(
-					{ route: 'projects.keys.trash', routeParams: { slug: project.slug, id: keyItem.id }, qs: filters },
+					{ route: 'projects.keys.trash', routeParams: { projectId: project.id, id: keyItem.id }, qs: filters },
 					{
 						method: 'delete',
 						...EDITOR_MUTATION_OPTIONS,
@@ -83,7 +83,7 @@ export function KeyRowActions({
 				setPending(true);
 
 				router.visit(
-					{ route: 'projects.keys.restore', routeParams: { slug: project.slug, id: keyItem.id }, qs: filters },
+					{ route: 'projects.keys.restore', routeParams: { projectId: project.id, id: keyItem.id }, qs: filters },
 					{
 						method: 'post',
 						...EDITOR_MUTATION_OPTIONS,

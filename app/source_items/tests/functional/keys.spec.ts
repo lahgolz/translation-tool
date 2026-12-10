@@ -19,7 +19,7 @@ test.group('Keys', (group) => {
 		const project = await ProjectFactory.create();
 		const user = await createUserWithGrants(['project.view', 'key.create'], project);
 
-		const response = await client.get(`/projects/${project.slug}/keys/create`).loginAs(user);
+		const response = await client.get(`/projects/${project.id}/keys/create`).loginAs(user);
 
 		response.assertStatus(200);
 	});
@@ -28,9 +28,9 @@ test.group('Keys', (group) => {
 		const project = await ProjectFactory.create();
 		const user = await createUserWithGrants(['project.view'], project);
 
-		const response = await client.get(`/projects/${project.slug}/keys/create`).loginAs(user).redirects(0);
+		const response = await client.get(`/projects/${project.id}/keys/create`).loginAs(user).redirects(0);
 
-		response.assertHeader('location', `/projects/${project.slug}/translations`);
+		response.assertHeader('location', `/projects/${project.id}/translations`);
 		response.assertFlashMessage('error', "You don't have permission to do that.");
 	});
 
@@ -39,7 +39,7 @@ test.group('Keys', (group) => {
 		const user = await createUserWithGrants(['project.view', 'key.create'], project);
 
 		const response = await client
-			.post(`/projects/${project.slug}/keys`)
+			.post(`/projects/${project.id}/keys`)
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken()
@@ -51,7 +51,7 @@ test.group('Keys', (group) => {
 			.firstOrFail();
 		assert.equal(keyMetadata.characterLimit, 40);
 
-		response.assertHeader('location', `/projects/${project.slug}/translations`);
+		response.assertHeader('location', `/projects/${project.id}/translations`);
 	});
 
 	test('rejects key creation for a user without the key.create permission', async ({ client }) => {
@@ -59,13 +59,13 @@ test.group('Keys', (group) => {
 		const user = await createUserWithGrants(['project.view'], project);
 
 		const response = await client
-			.post(`/projects/${project.slug}/keys`)
+			.post(`/projects/${project.id}/keys`)
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken()
 			.form({ keyName: 'auth.title', sourceText: 'Sign in' });
 
-		response.assertHeader('location', `/projects/${project.slug}/translations`);
+		response.assertHeader('location', `/projects/${project.id}/translations`);
 		response.assertFlashMessage('error', "You don't have permission to do that.");
 	});
 
@@ -76,11 +76,11 @@ test.group('Keys', (group) => {
 		await sourceItemService.createKey(project, { keyName: 'auth.title', sourceText: 'Sign in' }, actor);
 
 		const response = await client
-			.post(`/projects/${project.slug}/keys`)
+			.post(`/projects/${project.id}/keys`)
 			.loginAs(user)
 			.withInertia()
 			.withCsrfToken()
-			.header('referer', `/projects/${project.slug}/keys/create`)
+			.header('referer', `/projects/${project.id}/keys/create`)
 			.form({ keyName: 'auth.title', sourceText: 'Sign in again' });
 
 		response.assertInertiaPropsContains({
@@ -98,10 +98,7 @@ test.group('Keys', (group) => {
 			actor,
 		);
 
-		const response = await client
-			.get(`/projects/${project.slug}/keys/${sourceItem.id}/edit`)
-			.loginAs(user)
-			.withInertia();
+		const response = await client.get(`/projects/${project.id}/keys/${sourceItem.id}/edit`).loginAs(user).withInertia();
 
 		response.assertStatus(200);
 		response.assertInertiaPropsContains({
@@ -119,12 +116,9 @@ test.group('Keys', (group) => {
 			actor,
 		);
 
-		const response = await client
-			.get(`/projects/${project.slug}/keys/${sourceItem.id}/edit`)
-			.loginAs(user)
-			.redirects(0);
+		const response = await client.get(`/projects/${project.id}/keys/${sourceItem.id}/edit`).loginAs(user).redirects(0);
 
-		response.assertHeader('location', `/projects/${project.slug}`);
+		response.assertHeader('location', `/projects/${project.id}`);
 	});
 
 	test('renames a key and updates its metadata', async ({ client, assert }) => {
@@ -138,7 +132,7 @@ test.group('Keys', (group) => {
 		);
 
 		const response = await client
-			.put(`/projects/${project.slug}/keys/${sourceItem.id}`)
+			.put(`/projects/${project.id}/keys/${sourceItem.id}`)
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken()
@@ -148,7 +142,7 @@ test.group('Keys', (group) => {
 				characterLimit: '60',
 			});
 
-		response.assertHeader('location', `/projects/${project.slug}/translations`);
+		response.assertHeader('location', `/projects/${project.id}/translations`);
 
 		const keyMetadata = await KeyMetadata.query().where('sourceItemId', sourceItem.id).firstOrFail();
 		assert.equal(keyMetadata.keyName, 'auth.heading');
@@ -169,13 +163,13 @@ test.group('Keys', (group) => {
 		const translation = await Translation.findByOrFail('sourceItemId', item.id);
 
 		const response = await client
-			.put(`/projects/${project.slug}/keys/${item.id}`)
+			.put(`/projects/${project.id}/keys/${item.id}`)
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken()
 			.form({ keyName: 'heading', namespace: 'new' });
 
-		response.assertHeader('location', `/projects/${project.slug}/translations`);
+		response.assertHeader('location', `/projects/${project.id}/translations`);
 
 		const metadata = await KeyMetadata.findByOrFail('sourceItemId', item.id);
 		assert.equal(metadata.namespace, 'new');
@@ -196,13 +190,13 @@ test.group('Keys', (group) => {
 			actor,
 		);
 		const response = await client
-			.put(`/projects/${project.slug}/keys/${item.id}`)
+			.put(`/projects/${project.id}/keys/${item.id}`)
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken()
 			.form({ keyName: 'heading' });
 
-		response.assertHeader('location', `/projects/${project.slug}/translations`);
+		response.assertHeader('location', `/projects/${project.id}/translations`);
 		const metadata = await KeyMetadata.findByOrFail('sourceItemId', item.id);
 		assert.equal(metadata.namespace, 'checkout');
 		assert.equal(metadata.keyName, 'heading');
@@ -214,16 +208,16 @@ test.group('Keys', (group) => {
 		const actor = await UserFactory.create();
 		await sourceItemService.createKey(project, { keyName: 'heading', namespace: 'taken', sourceText: 'Other' }, actor);
 		const item = await sourceItemService.createKey(project, { keyName: 'heading', sourceText: 'Sign in' }, actor);
-		const url = `/projects/${project.slug}/keys/${item.id}`;
+		const url = `/projects/${project.id}/keys/${item.id}`;
 		const move = await client.put(url).loginAs(user).redirects(0).withCsrfToken().form({ namespace: 'new' });
-		move.assertHeader('location', `/projects/${project.slug}/translations`);
+		move.assertHeader('location', `/projects/${project.id}/translations`);
 
 		const collision = await client
 			.put(url)
 			.loginAs(user)
 			.withInertia()
 			.withCsrfToken()
-			.header('referer', `/projects/${project.slug}/translations`)
+			.header('referer', `/projects/${project.id}/translations`)
 			.form({ keyName: 'ignored', namespace: 'taken', description: 'Should roll back' });
 
 		collision.assertInertiaPropsContains({
@@ -246,13 +240,13 @@ test.group('Keys', (group) => {
 		);
 
 		const response = await client
-			.put(`/projects/${project.slug}/keys/${sourceItem.id}`)
+			.put(`/projects/${project.id}/keys/${sourceItem.id}`)
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken()
 			.form({ keyName: 'auth.title', sourceText: 'Log in' });
 
-		response.assertHeader('location', `/projects/${project.slug}/translations`);
+		response.assertHeader('location', `/projects/${project.id}/translations`);
 
 		const sourceTranslation = await Translation.query()
 			.where('sourceItemId', sourceItem.id)
@@ -272,12 +266,12 @@ test.group('Keys', (group) => {
 		);
 
 		const clearResponse = await client
-			.put(`/projects/${project.slug}/keys/${sourceItem.id}`)
+			.put(`/projects/${project.id}/keys/${sourceItem.id}`)
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken()
 			.form({ keyName: 'auth.title', namespace: '', description: '' });
-		clearResponse.assertHeader('location', `/projects/${project.slug}/translations`);
+		clearResponse.assertHeader('location', `/projects/${project.id}/translations`);
 
 		const metadata = await KeyMetadata.query().where('sourceItemId', sourceItem.id).firstOrFail();
 		assert.equal(metadata.namespace, '');
@@ -286,11 +280,11 @@ test.group('Keys', (group) => {
 		await sourceItemService.archiveKey(sourceItem, 'No longer used', user);
 
 		const archivedResponse = await client
-			.put(`/projects/${project.slug}/keys/${sourceItem.id}`)
+			.put(`/projects/${project.id}/keys/${sourceItem.id}`)
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken()
-			.header('referer', `/projects/${project.slug}/translations`)
+			.header('referer', `/projects/${project.id}/translations`)
 			.form({ keyName: 'auth.title', sourceText: 'Changed' });
 		archivedResponse.assertFlashMessage('error', 'Only active keys can be updated.');
 
@@ -310,11 +304,11 @@ test.group('Keys', (group) => {
 		);
 
 		const response = await client
-			.put(`/projects/${project.slug}/keys/${second.id}`)
+			.put(`/projects/${project.id}/keys/${second.id}`)
 			.loginAs(user)
 			.withInertia()
 			.withCsrfToken()
-			.header('referer', `/projects/${project.slug}/translations`)
+			.header('referer', `/projects/${project.id}/translations`)
 			.form({ keyName: 'auth.title', sourceText: 'Welcome back' });
 
 		response.assertInertiaPropsContains({
@@ -333,13 +327,13 @@ test.group('Keys', (group) => {
 		);
 
 		const response = await client
-			.put(`/projects/${project.slug}/keys/${sourceItem.id}`)
+			.put(`/projects/${project.id}/keys/${sourceItem.id}`)
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken()
 			.form({ keyName: 'auth.heading', sourceText: 'Sign in' });
 
-		response.assertHeader('location', `/projects/${project.slug}/translations`);
+		response.assertHeader('location', `/projects/${project.id}/translations`);
 		response.assertFlashMessage('error', "You don't have permission to do that.");
 	});
 
@@ -354,7 +348,7 @@ test.group('Keys', (group) => {
 		);
 
 		const response = await client
-			.post(`/projects/${project.slug}/keys/${sourceItem.id}/archive`)
+			.post(`/projects/${project.id}/keys/${sourceItem.id}/archive`)
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken()
@@ -377,11 +371,11 @@ test.group('Keys', (group) => {
 		);
 
 		const response = await client
-			.post(`/projects/${project.slug}/keys/${sourceItem.id}/archive`)
+			.post(`/projects/${project.id}/keys/${sourceItem.id}/archive`)
 			.loginAs(user)
 			.withInertia()
 			.withCsrfToken()
-			.header('referer', `/projects/${project.slug}/translations`)
+			.header('referer', `/projects/${project.id}/translations`)
 			.form({ reason: '' });
 
 		response.assertInertiaPropsContains({
@@ -400,13 +394,13 @@ test.group('Keys', (group) => {
 		);
 
 		const response = await client
-			.post(`/projects/${project.slug}/keys/${sourceItem.id}/archive`)
+			.post(`/projects/${project.id}/keys/${sourceItem.id}/archive`)
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken()
 			.form({ reason: 'No longer used' });
 
-		response.assertHeader('location', `/projects/${project.slug}/translations`);
+		response.assertHeader('location', `/projects/${project.id}/translations`);
 		response.assertFlashMessage('error', "You don't have permission to do that.");
 	});
 
@@ -421,7 +415,7 @@ test.group('Keys', (group) => {
 		);
 
 		const trashResponse = await client
-			.delete(`/projects/${project.slug}/keys/${sourceItem.id}`)
+			.delete(`/projects/${project.id}/keys/${sourceItem.id}`)
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken();
@@ -431,7 +425,7 @@ test.group('Keys', (group) => {
 		assert.equal(sourceItem.lifecycleState, 'trashed');
 
 		const restoreResponse = await client
-			.post(`/projects/${project.slug}/keys/${sourceItem.id}/restore`)
+			.post(`/projects/${project.id}/keys/${sourceItem.id}/restore`)
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken();
@@ -455,8 +449,8 @@ test.group('Keys', (group) => {
 			{ item: archived, state: 'archived', allowed: archiver, denied: trasher },
 			{ item: trashed, state: 'trashed', allowed: trasher, denied: archiver },
 		]) {
-			const listUrl = `/projects/${project.slug}/translations?state=${scenario.state}`;
-			const restoreUrl = `/projects/${project.slug}/keys/${scenario.item.id}/restore`;
+			const listUrl = `/projects/${project.id}/translations?state=${scenario.state}`;
+			const restoreUrl = `/projects/${project.id}/keys/${scenario.item.id}/restore`;
 
 			const deniedList = await client.get(listUrl).loginAs(scenario.denied).withInertia();
 			deniedList.assertInertiaPropsContains({ keys: { data: [{ id: scenario.item.id, action: null }] } });
@@ -486,12 +480,12 @@ test.group('Keys', (group) => {
 		);
 
 		const response = await client
-			.delete(`/projects/${project.slug}/keys/${sourceItem.id}`)
+			.delete(`/projects/${project.id}/keys/${sourceItem.id}`)
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken();
 
-		response.assertHeader('location', `/projects/${project.slug}/translations`);
+		response.assertHeader('location', `/projects/${project.id}/translations`);
 		response.assertFlashMessage('error', "You don't have permission to do that.");
 	});
 });

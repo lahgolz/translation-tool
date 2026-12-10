@@ -6,6 +6,7 @@ import { ProjectQuery } from '#projects/queries/project_query';
 import ProjectTransformer from '#projects/transformers/project_transformer';
 
 import { EDITOR_CHANGED_KEY, editorLocation, editorSaved, TRANSLATION_EDITOR_ROUTE } from '../editor_location.ts';
+import { assertEditorSource } from '../editor_source.ts';
 import { KeyPolicy } from '../policies/key_policy.ts';
 import { SourceItemQuery } from '../queries/source_item_query.ts';
 import { SourceItemService } from '../services/source_item_service.ts';
@@ -13,6 +14,7 @@ import { TranslationEditor } from '../services/translation_editor.ts';
 import { TranslationService } from '../services/translation_service.ts';
 import {
 	editorCursorValidator,
+	editorSourceValidator,
 	updateSourceTextValidator,
 	updateTranslationValidator,
 } from '../validators/translations.ts';
@@ -30,14 +32,14 @@ export default class TranslationsController {
 
 	async index({ params, request, auth, inertia, breadcrumbs, session }: HttpContext) {
 		const user = auth.getUserOrFail();
-		const project = await this.projectQuery.findBySlug(params.slug);
+		const project = await this.projectQuery.findById(params.projectId);
 		const location = await editorLocation(project, request, this.sourceItemQuery);
 		const indexPath = urlFor(TRANSLATION_EDITOR_ROUTE, location.backdrop.params);
 		const { before } = inertia.requestInfo().onlyProps?.includes('keys')
 			? await editorCursorValidator.validate(request.qs())
 			: {};
 
-		breadcrumbs.add(project.name, `/projects/${project.slug}`);
+		breadcrumbs.add(project.name, `/projects/${project.id}`);
 		breadcrumbs.add('Translations', indexPath);
 
 		return inertia.render('projects/translations/index', {
@@ -69,7 +71,7 @@ export default class TranslationsController {
 
 	async edit({ params, request, auth, inertia }: HttpContext) {
 		const user = auth.getUserOrFail();
-		const project = await this.projectQuery.findBySlug(params.slug);
+		const project = await this.projectQuery.findById(params.projectId);
 		const location = await editorLocation(project, request, this.sourceItemQuery);
 		const detail = await this.editor.translation(project, user, params.id, params.language);
 
@@ -84,26 +86,27 @@ export default class TranslationsController {
 
 	async update({ params, request, auth, response, session }: HttpContext) {
 		const user = auth.getUserOrFail();
-		const project = await this.projectQuery.findBySlug(params.slug);
+		const project = await this.projectQuery.findById(params.projectId);
 		const item = await this.sourceItemQuery.findKey(project, params.id);
 		const location = await editorLocation(project, request, this.sourceItemQuery);
 		const isSourceMode = params.language === project.defaultLanguage;
-		const canEdit = isSourceMode
-			? await this.keyPolicy.canEditSource(user, project)
-			: await this.keyPolicy.canEditTranslation(user, project, params.language);
-
-		if (!canEdit) {
-			session.flash(
-				'error',
-				isSourceMode
-					? "You don't have permission to edit source text."
-					: "You don't have permission to edit this language.",
-			);
-
-			return response.redirect().back();
-		}
-
 		try {
+			const { expectedDefaultLanguage } = await request.validateUsing(editorSourceValidator);
+
+			assertEditorSource(project.defaultLanguage, expectedDefaultLanguage);
+
+			const canEdit = isSourceMode
+				? await this.keyPolicy.canEditSource(user, project)
+				: await this.keyPolicy.canEditTranslation(user, project, params.language);
+
+			if (!canEdit) {
+				throw new Error(
+					isSourceMode
+						? "You don't have permission to edit source text."
+						: "You don't have permission to edit this language.",
+				);
+			}
+
 			if (isSourceMode) {
 				const { text, minorChange } = await request.validateUsing(updateSourceTextValidator);
 
