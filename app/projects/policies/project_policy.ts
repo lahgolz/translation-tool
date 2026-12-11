@@ -1,28 +1,26 @@
 import { inject } from '@adonisjs/core';
 
 import { PermissionResolver } from '#memberships/services/permission_resolver';
+import { PERMISSION } from '#permissions/catalogue';
 import type User from '#users/models/user';
 
 import type Project from '../models/project.ts';
 
-export const PROJECT_VIEW = 'project.view';
-export const PROJECT_MANAGE = 'project.manage';
-export const PROJECT_MEMBERS = 'members.manage';
-export const PROJECT_SETTINGS = [PROJECT_MANAGE, PROJECT_MEMBERS];
+export const PROJECT_SETTINGS = [PERMISSION.ManageProject, PERMISSION.ManageMembers];
 
 @inject()
 export class ProjectPolicy {
 	constructor(private permissionResolver: PermissionResolver) {}
 
 	async canCreate(user: User) {
-		return this.permissionResolver.can(user, PROJECT_MANAGE);
+		return this.permissionResolver.can(user, PERMISSION.ManageProject);
 	}
 
 	async access(user: User, project: Project) {
 		const permissions = await this.permissionResolver.permissionSlugs(user, project);
-		const canView = permissions === 'all' || permissions.has(PROJECT_VIEW);
-		const canManageProject = permissions === 'all' || permissions.has(PROJECT_MANAGE);
-		const canManageMembers = permissions === 'all' || permissions.has(PROJECT_MEMBERS);
+		const canView = permissions === 'all' || permissions.has(PERMISSION.ViewProject);
+		const canManageProject = permissions === 'all' || permissions.has(PERMISSION.ManageProject);
+		const canManageMembers = permissions === 'all' || permissions.has(PERMISSION.ManageMembers);
 
 		return { canView, canManageProject, canManageMembers, canOpenSettings: canManageProject || canManageMembers };
 	}
@@ -38,11 +36,11 @@ export class ProjectPolicy {
 	}
 
 	async canExport(user: User, project: Project) {
-		return this.permissionResolver.can(user, 'translation.export', project);
+		return this.permissionResolver.can(user, PERMISSION.ExportTranslations, project);
 	}
 
 	async canImport(user: User, project: Project) {
-		return this.permissionResolver.can(user, 'translation.import', project);
+		return this.permissionResolver.can(user, PERMISSION.ImportTranslations, project);
 	}
 }
 

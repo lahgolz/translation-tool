@@ -456,6 +456,89 @@ test.group('Project memberships', (group) => {
 		);
 	});
 
+	test('offers and delegates only languages covered by the actor’s effective permissions', async ({
+		client,
+		assert,
+	}) => {
+		const project = await ProjectFactory.create();
+		await project.related('languages').createMany([{ languageCode: 'fr' }, { languageCode: 'de' }]);
+		const manager = await createUserWithGrants(['members.manage']);
+		const translator = await createRole('translator', 'Translator');
+		const unrestricted = await createRole('unrestricted-editor', 'Unrestricted editor');
+		const canView = await Acl.permission().create({ slug: 'project.view', title: 'View projects' });
+		const canTranslate = await Acl.permission().create({ slug: 'translation.update', title: 'Edit translations' });
+		await Acl.role(translator).sync([canView.slug, canTranslate.slug]);
+		await Acl.role(unrestricted).sync([canTranslate.slug]);
+		await membershipService.create(manager, project, {
+			roleId: Number(translator.id),
+			permissionIds: [],
+			languages: ['fr'],
+		});
+
+		const settings = await client.get(`/projects/${project.id}/settings`).loginAs(manager).withInertia();
+		settings.assertInertiaPropsContains({
+			roleOptions: [{ id: translator.id, allowedLanguages: ['fr'] }],
+			permissionOptions: [{ slug: 'project.view' }, { slug: 'members.manage' }],
+		});
+		const invite = async (email: string, assignment: Record<string, string | string[]>) =>
+			client
+				.post(`/projects/${project.id}/invitations`)
+				.loginAs(manager)
+				.redirects(0)
+				.withCsrfToken()
+				.form({ email, delivery: 'link', ...assignment });
+		const french = await invite('french@example.com', {
+			mode: 'role',
+			roleId: String(translator.id),
+			'languages[]': ['fr'],
+		});
+		french.assertFlashMessage('success', 'Invitation created. Copy the link to share it.');
+		const german = await invite('german@example.com', {
+			mode: 'role',
+			roleId: String(translator.id),
+			'languages[]': ['de'],
+		});
+		german.assertFlashMessage('error', 'You cannot grant access to languages outside your own assignments');
+		const custom = await invite('custom@example.com', { mode: 'permissions', 'permissions[]': [canTranslate.slug] });
+		custom.assertFlashMessage('error', 'You cannot grant permissions you do not have');
+		const broadRole = await invite('role@example.com', { mode: 'role', roleId: String(unrestricted.id) });
+		broadRole.assertFlashMessage('error', 'You cannot grant permissions you do not have');
+
+		const member = await UserFactory.create();
+		const membership = await membershipService.create(member, project, {
+			roleId: Number(translator.id),
+			permissionIds: [],
+			languages: ['fr'],
+		});
+		const edit = await client
+			.put(`/projects/${project.id}/memberships/${membership.id}`)
+			.loginAs(manager)
+			.redirects(0)
+			.withCsrfToken()
+			.form({ mode: 'role', roleId: String(translator.id), 'languages[]': ['de'] });
+		edit.assertFlashMessage('error', 'You cannot grant access to languages outside your own assignments');
+		await membership.load('languages');
+		assert.deepEqual(
+			membership.languages.map(({ languageCode }) => languageCode),
+			['fr'],
+		);
+
+		const global = await membershipService.findFor(manager, null);
+		const manage = await Acl.permission().create({ slug: 'members.manage', title: 'Manage members' });
+
+		if (!global) {
+			throw new Error('Missing global membership fixture');
+		}
+		await global.related('permissions').sync([Number(manage.id), Number(canTranslate.id)]);
+
+		const widened = await invite('global-rights@example.com', {
+			mode: 'permissions',
+			'permissions[]': [canTranslate.slug],
+		});
+		widened.assertFlashMessage('success', 'Invitation created. Copy the link to share it.');
+		assert.lengthOf(await invitationService.listFor(project), 2);
+	});
+
 	test('returns 404 when trying to manage a global membership through a project route', async ({ client }) => {
 		const project = await ProjectFactory.create();
 		const manager = await createProjectManager(project);

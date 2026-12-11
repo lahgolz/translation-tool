@@ -36,7 +36,6 @@ interface MembershipRowProps {
 	membership: Data.Memberships.Membership;
 	roleOptions: Data.Memberships.AssignableRole[];
 	permissionOptions: Data.Permissions.Permission[];
-	projectLanguages: string[] | null;
 	updateUrl?: string;
 	destroyUrl?: string;
 }
@@ -54,15 +53,19 @@ export function MembershipRow({
 	membership,
 	roleOptions,
 	permissionOptions,
-	projectLanguages,
 	updateUrl,
 	destroyUrl,
 }: MembershipRowProps) {
 	const router = useRouter();
+
 	const [editOpen, setEditOpen] = useState(false);
 	const [deleteOpen, setDeleteOpen] = useState(false);
 	const [removing, setRemoving] = useState(false);
 	const [grant, setGrant] = useState<GrantValue>(() => grantValueFrom(membership));
+
+	const retainedPermissions = membership.permissions.filter(({ slug }) =>
+		permissionOptions.every((option) => option.slug !== slug),
+	);
 
 	const handleEditOpenChange = (isOpen: boolean) => {
 		setEditOpen(isOpen);
@@ -148,9 +151,24 @@ export function MembershipRow({
 												onValueChange={setGrant}
 												roleOptions={roleOptions}
 												permissionOptions={permissionOptions}
-												projectLanguages={projectLanguages}
 												errors={errors}
 											/>
+
+											{retainedPermissions.length > 0 && (
+												<div className="text-muted-foreground space-y-1 text-sm">
+													<p>
+														{grant.mode === 'role'
+															? 'Assigning a role replaces these existing permissions.'
+															: 'These existing permissions are kept when you save.'}
+													</p>
+
+													<ul className="list-inside list-disc">
+														{retainedPermissions.map(({ id, slug, title }) => (
+															<li key={id}>{title ?? slug}</li>
+														))}
+													</ul>
+												</div>
+											)}
 
 											<DialogFooter>
 												<DialogClose render={<Button type="button" variant="outline" disabled={processing} />}>

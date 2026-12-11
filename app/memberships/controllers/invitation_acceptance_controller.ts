@@ -5,6 +5,7 @@ import { ProjectPolicy } from '#projects/policies/project_policy';
 
 import { InvitationAcceptanceService } from '../services/invitation_acceptance_service.ts';
 import { InvitationService, type InvitationFailure } from '../services/invitation_service.ts';
+import { PermissionResolver } from '../services/permission_resolver.ts';
 import { loginForInvitationValidator, registerForInvitationValidator } from '../validators/memberships.ts';
 
 const FAILURE_MESSAGES: Record<InvitationFailure, string> = {
@@ -14,6 +15,7 @@ const FAILURE_MESSAGES: Record<InvitationFailure, string> = {
 	wrong_account: 'This invitation was sent to a different email address.',
 	already_member: 'You already have access, this invitation is no longer needed.',
 	languages_unavailable: 'This invitation includes a language that is no longer available. Ask for a new invitation.',
+	grant_unavailable: 'This invitation no longer grants access. Ask for a new invitation.',
 };
 
 @inject()
@@ -22,6 +24,7 @@ export default class InvitationAcceptanceController {
 		private invitationAcceptanceService: InvitationAcceptanceService,
 		private invitationService: InvitationService,
 		private projectPolicy: ProjectPolicy,
+		private permissionResolver: PermissionResolver,
 	) {}
 
 	async show({ params, auth, inertia }: HttpContext) {
@@ -81,6 +84,8 @@ export default class InvitationAcceptanceController {
 			'success',
 			`You now have access to ${result.invitation.project ? result.invitation.project.name : 'all projects'}`,
 		);
+
+		this.permissionResolver.refresh(acceptedAs);
 
 		const project = result.invitation.project;
 		const destination = project ? await this.projectPolicy.destination(acceptedAs, project) : null;

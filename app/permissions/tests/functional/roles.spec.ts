@@ -1,10 +1,19 @@
 import testUtils from '@adonisjs/core/services/test_utils';
-import { Acl } from '@holoyan/adonisjs-permissions';
+import database from '@adonisjs/lucid/services/db';
+import { Acl, ModelRole, Permission } from '@holoyan/adonisjs-permissions';
 import { test } from '@japa/runner';
+import { DateTime } from 'luxon';
 
 import { UserFactory } from '#database/factories/user_factory';
+import Invitation from '#memberships/models/invitation';
+import Membership from '#memberships/models/membership';
+import { DEFAULT_ROLES, PERMISSION, PERMISSION_DEFINITIONS } from '#permissions/catalogue';
+import CreateAdminSeeder from '#permissions/database/seeders/create_admin_seeder';
 import Role from '#permissions/models/role';
+import { reconcilePermissionCatalogue } from '#permissions/services/reconcile_permission_catalogue';
+import env from '#start/env';
 import { createUserWithGrants } from '#test-helpers/grants';
+import User from '#users/models/user';
 
 async function createMembersManager() {
 	return createUserWithGrants(['members.manage']);
@@ -32,13 +41,15 @@ test.group('Roles admin', (group) => {
 		response.assertHeader('location', '/projects');
 	});
 
-	test('lists a role with its assigned permissions', async ({ client }) => {
+	test('lists a role with its allowed permissions', async ({ client, assert }) => {
 		const user = await createMembersManager();
 		const permission = await createPermission('project.view', 'View projects');
+		const denied = await createPermission('custom.denied', 'Denied permission');
 		const role = await Acl.role().create({ slug: 'custom-role', title: 'Custom role' });
 
 		await Role.query().where('id', role.id).update({ description: 'A custom role', isSystem: false });
-		await Acl.role(role).sync([permission.slug]);
+		await Acl.role(role).sync([permission.slug, denied.slug]);
+		await Acl.role(role).forbid(denied.slug);
 
 		const response = await client.get('/admin').loginAs(user).withInertia();
 
@@ -55,6 +66,7 @@ test.group('Roles admin', (group) => {
 				},
 			],
 		});
+		assert.notInclude(JSON.stringify(response.inertiaProps.roles), denied.slug);
 	});
 
 	test('opens the create role modal for an authorized user', async ({ client }) => {
@@ -193,6 +205,118 @@ test.group('Roles admin', (group) => {
 
 		const deleted = await Role.findBy('slug', 'custom-role-2');
 		assert.isNull(deleted);
+	});
+
+	test('blocks retirement for memberships and live invitations then preserves terminal history', async ({
+		client,
+		assert,
+	}) => {
+		const manager = await createMembersManager();
+		const role = await Acl.role().create({ slug: 'in-use', title: 'In use' });
+		const user = await UserFactory.create();
+		const membership = await Membership.create({ userId: user.id, roleId: Number(role.id) });
+		const invitation = await Invitation.create({
+			roleId: Number(role.id),
+			email: 'pending@example.com',
+			token: 'a'.repeat(64),
+			expiresAt: DateTime.now().plus({ days: 1 }),
+		});
+		const remove = async () => client.delete('/admin/roles/in-use').loginAs(manager).redirects(0).withCsrfToken();
+
+		const referenced = await remove();
+		referenced.assertFlashMessage('error', 'Reassign or remove members using this role before deleting it.');
+		await membership.delete();
+
+		const pending = await remove();
+		pending.assertFlashMessage('error', 'Revoke pending invitations using this role before deleting it.');
+		invitation.expiresAt = DateTime.now().minus({ days: 1 });
+		await invitation.save();
+
+		const deleted = await remove();
+		deleted.assertFlashMessage('success', 'Role deleted');
+		assert.isNull(await Role.findBy('id', role.id));
+		await invitation.refresh();
+		assert.isNull(invitation.roleId);
+		assert.isTrue(invitation.isExpired);
+	});
+
+	test('reconciles all built-in grants in place and preserves custom rows on rerun', async ({ assert }) => {
+		const custom = await Acl.role().create({ slug: 'custom-translator', title: 'Custom translator' });
+		const extra = await createPermission('custom.permission', 'Custom permission');
+		await Acl.role(custom).sync([extra.slug]);
+		await reconcilePermissionCatalogue();
+
+		const viewer = await Role.findByOrFail('slug', 'viewer');
+		const view = await Permission.findByOrFail('slug', PERMISSION.ViewProject);
+		view.title = 'Old label';
+		await view.save();
+		await Acl.role(viewer).sync([extra.slug]);
+
+		await reconcilePermissionCatalogue();
+
+		const current = await Role.findByOrFail('slug', 'viewer');
+		const currentView = await Permission.findByOrFail('slug', PERMISSION.ViewProject);
+		assert.equal(current.id, viewer.id);
+		assert.equal(currentView.id, view.id);
+		assert.equal(currentView.title, 'View projects');
+		assert.lengthOf(await Permission.query(), PERMISSION_DEFINITIONS.length + 1);
+		for (const expected of DEFAULT_ROLES) {
+			const role = await Role.findByOrFail('slug', expected.slug);
+			const actual = await Acl.role(role).permissions();
+			assert.isTrue(role.isSystem);
+			assert.sameMembers(
+				actual.map(({ slug }) => slug),
+				[...expected.permissions],
+			);
+		}
+		const customPermissions = await Acl.role(custom).permissions();
+		assert.deepEqual(
+			customPermissions.map(({ slug }) => slug),
+			[extra.slug],
+		);
+	});
+
+	test('retries admin provisioning after a failed role assignment', async ({ assert, cleanup }) => {
+		const seeder = new CreateAdminSeeder(database.connection());
+		const email = env.get('DEFAULT_ADMIN_EMAIL');
+		let shouldFailAssignment = true;
+		const rejectAssignment = () => {
+			if (shouldFailAssignment) {
+				throw new Error('Role assignment failed');
+			}
+		};
+
+		ModelRole.before('create', rejectAssignment);
+		cleanup(() => {
+			ModelRole.$hooks.remove('before:create', rejectAssignment);
+		});
+
+		await assert.rejects(async () => seeder.run(), 'Role assignment failed');
+		assert.isNull(await User.findBy('email', email));
+		assert.isNull(await Role.findBy('slug', 'admin'));
+
+		shouldFailAssignment = false;
+		await seeder.run();
+		const admin = await User.findByOrFail('email', email);
+		assert.isTrue(await admin.hasRole('admin'));
+
+		await seeder.run();
+		const seededAgain = await User.findByOrFail('email', email);
+		assert.equal(seededAgain.id, admin.id);
+	});
+
+	test('rolls back catalogue changes when a custom role occupies a built-in name', async ({ assert }) => {
+		const custom = await Acl.role().create({ slug: 'developer', title: 'My developer role' });
+
+		await assert.rejects(async () => {
+			await reconcilePermissionCatalogue();
+		}, /developer.*conflicts/);
+
+		const role = await Role.findOrFail(custom.id);
+		assert.isFalse(role.isSystem);
+		assert.equal(role.title, 'My developer role');
+		assert.isNull(await Permission.findBy('slug', PERMISSION.ViewProject));
+		assert.isNull(await Role.findBy('slug', 'viewer'));
 	});
 
 	test('refuses to delete a default role', async ({ client, assert }) => {

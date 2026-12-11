@@ -1,12 +1,13 @@
 import router from '@adonisjs/core/services/router';
 
 import { controllers } from '#generated/controllers';
+import { PERMISSION } from '#permissions/catalogue';
 import { middleware } from '#start/kernel';
 
-import { PROJECT_MANAGE, PROJECT_SETTINGS, PROJECT_VIEW } from './policies/project_policy.ts';
+import { PROJECT_SETTINGS } from './policies/project_policy.ts';
 
-const viewProject = { permission: PROJECT_VIEW, scope: 'project', redirectTo: 'projects.index' } as const;
-const manageProject = { permission: PROJECT_MANAGE, scope: 'project', redirectTo: 'projects.show' } as const;
+const viewProject = { permission: PERMISSION.ViewProject, scope: 'project', redirectTo: 'projects.index' } as const;
+const manageProject = { permission: PERMISSION.ManageProject, scope: 'project', redirectTo: 'projects.show' } as const;
 const viewProjectSettings = {
 	permission: PROJECT_SETTINGS,
 	scope: 'project' as const,
@@ -17,9 +18,15 @@ router
 	.group(() => {
 		router.get('/', [controllers.projects.Projects, 'index']).as('index').title('Projects');
 
-		router.post('/', [controllers.projects.Projects, 'store']).as('store').use(middleware.acl(PROJECT_MANAGE));
+		router
+			.post('/', [controllers.projects.Projects, 'store'])
+			.as('store')
+			.use(middleware.acl(PERMISSION.ManageProject));
 
-		router.get('/create', [controllers.projects.Projects, 'create']).as('create').use(middleware.acl(PROJECT_MANAGE));
+		router
+			.get('/create', [controllers.projects.Projects, 'create'])
+			.as('create')
+			.use(middleware.acl(PERMISSION.ManageProject));
 
 		router.get('/:projectId', [controllers.projects.Projects, 'show']).as('show').use(middleware.acl(viewProject));
 

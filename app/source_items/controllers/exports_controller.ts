@@ -1,7 +1,7 @@
 import { inject } from '@adonisjs/core';
 import type { HttpContext } from '@adonisjs/core/http';
 
-import { ProjectQuery } from '#projects/queries/project_query';
+import { projectForRequest } from '#permissions/middleware/project_scope';
 import ProjectTransformer from '#projects/transformers/project_transformer';
 
 import { ExportQuery } from '../queries/export_query.ts';
@@ -15,15 +15,15 @@ import { indexTranslationsValidator } from '../validators/translations.ts';
 @inject()
 export default class ExportsController {
 	constructor(
-		private projectQuery: ProjectQuery,
 		private sourceItemQuery: SourceItemQuery,
 		private exportQuery: ExportQuery,
 		private exportService: ExportService,
 	) {}
 
-	async create({ params, request, inertia }: HttpContext) {
+	async create(context: HttpContext) {
+		const { request, inertia } = context;
 		const { languages: requested } = await request.validateUsing(indexTranslationsValidator);
-		const project = await this.projectQuery.findById(params.projectId);
+		const project = await projectForRequest(context);
 		const languages = this.sourceItemQuery.languageCodes(project, requested);
 		const namespaces = await this.exportQuery.namespaces(project);
 
@@ -43,9 +43,10 @@ export default class ExportsController {
 		);
 	}
 
-	async store({ params, request, response }: HttpContext) {
+	async store(context: HttpContext) {
+		const { request, response } = context;
 		const selection = await request.validateUsing(exportTranslationsValidator);
-		const project = await this.projectQuery.findById(params.projectId);
+		const project = await projectForRequest(context);
 		const download = await this.exportService.download(project, selection);
 
 		return response

@@ -146,7 +146,6 @@ export default function ProjectsSettings({
 									invitations={invitations}
 									roleOptions={roleOptions}
 									permissionOptions={permissionOptions}
-									projectLanguages={project.languages}
 								/>
 							</CardContent>
 						</Card>

@@ -7,6 +7,8 @@ import { PermissionResolver } from '#memberships/services/permission_resolver';
 import { ProjectQuery } from '#projects/queries/project_query';
 import type User from '#users/models/user';
 
+import { recognizedProject, rememberProjectScope } from './project_scope.ts';
+
 const HTTP_FORBIDDEN = 403;
 
 export type AclScope = 'global' | 'project' | 'any';
@@ -47,15 +49,28 @@ export default class AclMiddleware {
 		}
 
 		if (scope === 'project') {
-			const project = await this.projectQuery.findOptionalById(context.params.projectId);
+			const project =
+				recognizedProject(context) ?? (await this.projectQuery.findOptionalById(context.params.projectId));
 
 			if (!project) {
 				return false;
 			}
 
-			return this.permissionResolver.can(user, permission, project);
+			const isAllowed = await this.permissionResolver.can(user, permission, project);
+
+			if (isAllowed) {
+				rememberProjectScope(context, project);
+			}
+
+			return isAllowed;
 		}
 
-		return this.permissionResolver.can(user, permission);
+		const isAllowed = await this.permissionResolver.can(user, permission);
+
+		if (isAllowed) {
+			rememberProjectScope(context, null);
+		}
+
+		return isAllowed;
 	}
 }

@@ -6,7 +6,9 @@ import { Acl } from '@holoyan/adonisjs-permissions';
 import { test } from '@japa/runner';
 
 import { ProjectFactory } from '#database/factories/project_factory';
-import { createUserWithGrants } from '#test-helpers/grants';
+import { UserFactory } from '#database/factories/user_factory';
+import Membership from '#memberships/models/membership';
+import { createUserWithGrants, grantMembership } from '#test-helpers/grants';
 import { createRole, createViewerRole } from '#test-helpers/roles';
 
 import { InvitationService } from '../../services/invitation_service.ts';
@@ -79,17 +81,66 @@ test.group('Memberships (browser)', (group) => {
 		await page.assertTextContains('body', 'Managed globally');
 	});
 
-	test('finds enabled project languages by native country and by stored code', async ({
+	test('keeps existing permissions the manager cannot grant when editing access', async ({
 		visit,
 		route,
 		browserContext,
 		assert,
 	}) => {
 		const project = await ProjectFactory.create();
-		await project.related('languages').createMany([{ languageCode: 'de-DE' }, { languageCode: 'es-419' }]);
+		await project.related('languages').create({ languageCode: 'fr' });
+		const manager = await createManager();
+		const translator = await createRole('translator', 'Translator');
+		await Acl.role(translator).sync(['project.view', 'translation.update']);
+		const scoped = await Membership.create({
+			userId: manager.id,
+			projectId: project.id,
+			roleId: Number(translator.id),
+		});
+		await scoped.related('languages').create({ languageCode: 'fr' });
+		const member = await UserFactory.create();
+		const membership = await grantMembership(member, ['project.view', 'translation.update'], project);
+
+		await visit(route('home'));
+		await browserContext.loginAs(manager);
+		const page = await visit(route('projects.settings', { projectId: project.id }));
+		await page.getByRole('tab', { name: 'Members', exact: true }).click();
+		const row = page.getByRole('row').filter({ hasText: member.email });
+		const edit = row.getByRole('button', { name: 'Edit access' });
+		const dialog = page.getByRole('dialog');
+
+		await edit.click();
+		await page.assertTextContains(dialog, 'These existing permissions are kept when you save.');
+		await dialog.getByRole('button', { name: 'Save changes' }).click();
+		await dialog.waitFor({ state: 'hidden' });
+		await page.assertTextContains(row, '2 permissions');
+
+		await edit.click();
+		await dialog.getByRole('checkbox', { name: 'project.view', exact: true }).click();
+		await dialog.getByRole('button', { name: 'Save changes' }).click();
+		await dialog.waitFor({ state: 'hidden' });
+		await membership.load('permissions');
+		assert.deepEqual(
+			membership.permissions.map(({ slug }) => slug),
+			['translation.update'],
+		);
+	});
+
+	test('finds delegable languages by native country and stored code', async ({
+		visit,
+		route,
+		browserContext,
+		assert,
+	}) => {
+		const project = await ProjectFactory.create();
+		await project
+			.related('languages')
+			.createMany([{ languageCode: 'de-DE' }, { languageCode: 'es-419' }, { languageCode: 'fr' }]);
 		const manager = await createManager();
 		const role = await createRole('translator', 'Translator');
-		await Acl.role(role).sync(['project.view']);
+		await Acl.role(role).sync(['project.view', 'translation.update']);
+		const membership = await Membership.create({ userId: manager.id, projectId: project.id, roleId: Number(role.id) });
+		await membership.related('languages').createMany([{ languageCode: 'de-DE' }, { languageCode: 'es-419' }]);
 
 		await visit(route('home'));
 		await browserContext.loginAs(manager);
@@ -102,6 +153,8 @@ test.group('Memberships (browser)', (group) => {
 		await page.getByRole('option', { name: 'Translator' }).click();
 
 		const languages = dialog.getByRole('combobox', { name: 'Languages' });
+		await languages.fill('French');
+		await page.getByText('No languages found.', { exact: true }).waitFor();
 		await languages.fill('Deutschland');
 		await page.getByRole('option', { name: /German/ }).waitFor();
 		await languages.press('Enter');

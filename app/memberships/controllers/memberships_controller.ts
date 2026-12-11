@@ -1,7 +1,7 @@
 import { inject } from '@adonisjs/core';
 import type { HttpContext } from '@adonisjs/core/http';
 
-import { ProjectQuery } from '#projects/queries/project_query';
+import { membershipProject } from '#permissions/middleware/project_scope';
 
 import { MembershipQuery } from '../queries/membership_query.ts';
 import { MembershipService } from '../services/membership_service.ts';
@@ -10,14 +10,14 @@ import { updateMembershipValidator } from '../validators/memberships.ts';
 @inject()
 export default class MembershipsController {
 	constructor(
-		private projectQuery: ProjectQuery,
 		private membershipQuery: MembershipQuery,
 		private membershipService: MembershipService,
 	) {}
 
-	async update({ params, request, auth, response, session }: HttpContext) {
+	async update(context: HttpContext) {
+		const { params, request, auth, response, session } = context;
 		const user = auth.getUserOrFail();
-		const project = await this.projectQuery.findOptionalById(params.projectId);
+		const project = membershipProject(context);
 		const membership = await this.membershipQuery.findInScope(params.id, project);
 		const data = await request.validateUsing(updateMembershipValidator);
 		const result = await this.membershipService.updateFromInput(membership, project, data, user);
@@ -33,8 +33,9 @@ export default class MembershipsController {
 		return response.redirect().back();
 	}
 
-	async destroy({ params, response, session }: HttpContext) {
-		const project = await this.projectQuery.findOptionalById(params.projectId);
+	async destroy(context: HttpContext) {
+		const { params, response, session } = context;
+		const project = membershipProject(context);
 		const membership = await this.membershipQuery.findInScope(params.id, project);
 
 		await this.membershipService.remove(membership);

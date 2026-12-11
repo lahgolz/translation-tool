@@ -2,6 +2,7 @@ import { inject } from '@adonisjs/core';
 import database from '@adonisjs/lucid/services/db';
 import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database';
 
+import { lockAssignedRole, RoleUnavailable } from '#permissions/services/role_writes';
 import type Project from '#projects/models/project';
 import { InactiveProjectLanguages, lockLanguageScope } from '#projects/project_language_scope';
 import User from '#users/models/user';
@@ -56,6 +57,7 @@ export class MembershipService {
 		}
 
 		await lockLanguageScope(project?.id ?? null, grant.languages, transaction);
+		await lockAssignedRole(grant.roleId, transaction);
 
 		const membership = await Membership.create(
 			{ userId: user.id, projectId: project?.id ?? null, roleId: grant.roleId },
@@ -77,33 +79,35 @@ export class MembershipService {
 		}
 
 		await lockLanguageScope(membership.projectId, grant.languages, transaction);
-		membership.useTransaction(transaction);
+		await lockAssignedRole(grant.roleId, transaction);
+		const current = await Membership.query({ client: transaction })
+			.where('id', membership.id)
+			.forUpdate()
+			.firstOrFail();
 
-		membership.roleId = grant.roleId;
-
-		await membership.save();
-		await this.syncGrant(membership, grant);
-		await this.revokeStaleInvitations(membership, transaction);
-
-		return membership;
+		return this.saveGrant(current, grant, transaction);
 	}
 
 	async updateFromInput(membership: Membership, project: Project | null, data: GrantInput, actor: User) {
-		const result = await this.grantService.resolve(project, data, actor);
-
-		if (result.success) {
-			try {
-				await this.update(membership, result.grant);
-			} catch (error) {
-				if (error instanceof InactiveProjectLanguages) {
-					return { success: false as const, error: error.message };
-				}
-
-				throw error;
+		try {
+			if (data.mode === 'permissions') {
+				return await this.updateCustomGrant(membership, project, data, actor);
 			}
-		}
 
-		return result;
+			const result = await this.grantService.resolve(project, data, actor);
+
+			if (result.success) {
+				await this.update(membership, result.grant);
+			}
+
+			return result;
+		} catch (error) {
+			if (error instanceof InactiveProjectLanguages || error instanceof RoleUnavailable) {
+				return { success: false as const, error: error.message };
+			}
+
+			throw error;
+		}
 	}
 
 	async createOrUpdate(
@@ -119,6 +123,7 @@ export class MembershipService {
 		}
 
 		await lockLanguageScope(project?.id ?? null, grant.languages, transaction);
+		await lockAssignedRole(grant.roleId, transaction);
 		await User.query({ client: transaction }).where('id', user.id).forUpdate().firstOrFail();
 
 		const existing = await this.findFor(user, project, transaction);
@@ -130,10 +135,41 @@ export class MembershipService {
 		await database.transaction(async (databaseTransaction) => {
 			await lockLanguageScope(membership.projectId, [], databaseTransaction);
 			membership.useTransaction(databaseTransaction);
-
 			await this.revokeStaleInvitations(membership, databaseTransaction);
 			await membership.delete();
 		});
+	}
+
+	private async updateCustomGrant(membership: Membership, project: Project | null, data: GrantInput, actor: User) {
+		return database.transaction(async (client) => {
+			await lockLanguageScope(membership.projectId, [], client);
+
+			const current = await Membership.query({ client })
+				.where('id', membership.id)
+				.forUpdate()
+				.preload('permissions')
+				.firstOrFail();
+			const result = await this.grantService.resolve(project, data, actor, {
+				client,
+				currentPermissions: current.roleId === null ? current.permissions : [],
+			});
+
+			if (result.success) {
+				await this.saveGrant(current, result.grant, client);
+			}
+
+			return result;
+		});
+	}
+
+	private async saveGrant(membership: Membership, grant: ResolvedGrant, transaction: TransactionClientContract) {
+		membership.roleId = grant.roleId;
+
+		await membership.save();
+		await this.syncGrant(membership, grant);
+		await this.revokeStaleInvitations(membership, transaction);
+
+		return membership;
 	}
 
 	private async revokeStaleInvitations(membership: Membership, transaction: TransactionClientContract) {

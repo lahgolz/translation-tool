@@ -6,6 +6,7 @@ import mail from '@adonisjs/mail/services/main';
 import { DateTime } from 'luxon';
 import { randomBytes } from 'node:crypto';
 
+import { lockAssignedRole, RoleUnavailable } from '#permissions/services/role_writes';
 import type Project from '#projects/models/project';
 import { InactiveProjectLanguages, lockLanguageScope } from '#projects/project_language_scope';
 import env from '#start/env';
@@ -30,7 +31,8 @@ export type InvitationFailure =
 	| 'accepted'
 	| 'wrong_account'
 	| 'already_member'
-	| 'languages_unavailable';
+	| 'languages_unavailable'
+	| 'grant_unavailable';
 export type InvitationAcceptance =
 	| { success: true; invitation: Invitation; membership: Awaited<ReturnType<MembershipService['createOrUpdate']>> }
 	| { success: false; failure: InvitationFailure };
@@ -82,7 +84,7 @@ export class InvitationService {
 
 			return { success: true as const, invitation, delivery: data.delivery };
 		} catch (error) {
-			if (error instanceof InactiveProjectLanguages) {
+			if (error instanceof InactiveProjectLanguages || error instanceof RoleUnavailable) {
 				return { success: false as const, error: error.message };
 			}
 
@@ -93,6 +95,7 @@ export class InvitationService {
 	async create(input: { email: string; project: Project | null; grant: ResolvedGrant; invitedBy: User }) {
 		return database.transaction(async (transaction) => {
 			await lockLanguageScope(input.project?.id ?? null, input.grant.languages, transaction);
+			await lockAssignedRole(input.grant.roleId, transaction);
 
 			const siblingQuery = Invitation.query({ client: transaction })
 				.where('email', input.email)
@@ -181,12 +184,21 @@ export class InvitationService {
 
 			try {
 				await lockLanguageScope(invitation.projectId, languages, transaction);
+				await lockAssignedRole(invitation.roleId === null ? null : Number(invitation.roleId), transaction);
 			} catch (error) {
+				if (error instanceof RoleUnavailable) {
+					return { success: false, failure: 'grant_unavailable' };
+				}
+
 				if (error instanceof InactiveProjectLanguages) {
 					return { success: false, failure: 'languages_unavailable' };
 				}
 
 				throw error;
+			}
+
+			if (invitation.roleId === null && invitation.permissions.length === 0) {
+				return { success: false, failure: 'grant_unavailable' };
 			}
 
 			const hasAccess = await this.membershipService.hasAccess(user, invitation.project ?? null, transaction);
@@ -200,6 +212,7 @@ export class InvitationService {
 				.from('invitations')
 				.where('id', invitation.id)
 				.whereNull('accepted_at')
+				.where('expires_at', '>=', acceptedAt.toSQL())
 				.update({ accepted_at: acceptedAt.toSQL() })
 				.returning('id');
 			const isClaimed = (Array.isArray(claimResult) ? claimResult.length : Number(claimResult)) === 1;

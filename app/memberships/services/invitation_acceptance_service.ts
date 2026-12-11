@@ -33,6 +33,10 @@ export class InvitationAcceptanceService {
 			}
 		}
 
+		if (invitation.roleId === null && invitation.permissions.length === 0) {
+			return 'grant_unavailable';
+		}
+
 		return user && (await this.membershipService.hasAccess(user, invitation.project ?? null)) ? 'already_member' : null;
 	}
 

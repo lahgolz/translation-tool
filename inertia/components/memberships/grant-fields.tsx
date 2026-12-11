@@ -21,29 +21,21 @@ interface GrantFieldsProps {
 	onValueChange: (next: GrantValue) => void;
 	roleOptions: Data.Memberships.AssignableRole[];
 	permissionOptions: Data.Permissions.Permission[];
-	projectLanguages: string[] | null;
 	errors?: Partial<Record<'roleId' | 'permissions' | 'languages', string>>;
 }
 
-export function GrantFields({
-	value,
-	onValueChange,
-	roleOptions,
-	permissionOptions,
-	projectLanguages,
-	errors,
-}: GrantFieldsProps) {
+export function GrantFields({ value, onValueChange, roleOptions, permissionOptions, errors }: GrantFieldsProps) {
 	const selectedRole = useMemo(
 		() => roleOptions.find((role) => role.id.toString() === value.roleId?.toString()) ?? null,
 		[roleOptions, value.roleId],
 	);
 	const languageGroups = useMemo(
-		() => groupLanguages((projectLanguages ?? []).map((code) => languageChoice(code))),
-		[projectLanguages],
+		() => groupLanguages((selectedRole?.allowedLanguages ?? []).map((code) => languageChoice(code))),
+		[selectedRole],
 	);
 	const selectedLanguages = useMemo(() => value.languages.map((code) => languageChoice(code)), [value.languages]);
 
-	const showLanguages = projectLanguages !== null && (selectedRole?.isLanguageScoped ?? false);
+	const showLanguages = selectedRole?.isLanguageScoped ?? false;
 
 	return (
 		<div className="flex flex-col gap-4">
@@ -76,7 +68,7 @@ export function GrantFields({
 							onValueChange({
 								...value,
 								roleId: role ? Number(role.id) : null,
-								languages: role?.isLanguageScoped ? value.languages : [],
+								languages: value.languages.filter((code) => role?.allowedLanguages?.includes(code)),
 							})
 						}
 						error={errors?.roleId}

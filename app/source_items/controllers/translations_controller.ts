@@ -2,7 +2,7 @@ import { inject } from '@adonisjs/core';
 import type { HttpContext } from '@adonisjs/core/http';
 import { urlFor } from '@adonisjs/core/services/url_builder';
 
-import { ProjectQuery } from '#projects/queries/project_query';
+import { projectForRequest } from '#permissions/middleware/project_scope';
 import ProjectTransformer from '#projects/transformers/project_transformer';
 
 import { EDITOR_CHANGED_KEY, editorLocation, editorSaved, TRANSLATION_EDITOR_ROUTE } from '../editor_location.ts';
@@ -22,7 +22,6 @@ import {
 @inject()
 export default class TranslationsController {
 	constructor(
-		private projectQuery: ProjectQuery,
 		private sourceItemService: SourceItemService,
 		private translationService: TranslationService,
 		private keyPolicy: KeyPolicy,
@@ -30,9 +29,10 @@ export default class TranslationsController {
 		private editor: TranslationEditor,
 	) {}
 
-	async index({ params, request, auth, inertia, breadcrumbs, session }: HttpContext) {
+	async index(context: HttpContext) {
+		const { request, auth, inertia, breadcrumbs, session } = context;
 		const user = auth.getUserOrFail();
-		const project = await this.projectQuery.findById(params.projectId);
+		const project = await projectForRequest(context);
 		const location = await editorLocation(project, request, this.sourceItemQuery);
 		const indexPath = urlFor(TRANSLATION_EDITOR_ROUTE, location.backdrop.params);
 		const { before } = inertia.requestInfo().onlyProps?.includes('keys')
@@ -69,9 +69,10 @@ export default class TranslationsController {
 		});
 	}
 
-	async edit({ params, request, auth, inertia }: HttpContext) {
+	async edit(context: HttpContext) {
+		const { params, request, auth, inertia } = context;
 		const user = auth.getUserOrFail();
-		const project = await this.projectQuery.findById(params.projectId);
+		const project = await projectForRequest(context);
 		const location = await editorLocation(project, request, this.sourceItemQuery);
 		const detail = await this.editor.translation(project, user, params.id, params.language);
 
@@ -84,9 +85,10 @@ export default class TranslationsController {
 			.forceBase();
 	}
 
-	async update({ params, request, auth, response, session }: HttpContext) {
+	async update(context: HttpContext) {
+		const { params, request, auth, response, session } = context;
 		const user = auth.getUserOrFail();
-		const project = await this.projectQuery.findById(params.projectId);
+		const project = await projectForRequest(context);
 		const item = await this.sourceItemQuery.findKey(project, params.id);
 		const location = await editorLocation(project, request, this.sourceItemQuery);
 		const isSourceMode = params.language === project.defaultLanguage;

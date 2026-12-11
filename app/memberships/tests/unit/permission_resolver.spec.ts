@@ -10,12 +10,20 @@ import { PermissionResolver, type MembershipGrant } from '../../services/permiss
 const user = new User();
 const project = new Project();
 
-function resolverWith(grants: MembershipGrant[], isAdmin = false) {
-	const resolver = new PermissionResolver();
-	resolver.isAdmin = async () => isAdmin;
-	resolver.grantsFor = async () => grants;
+project.id = 1;
 
-	return resolver;
+function resolverWith(grants: MembershipGrant[], isAdmin = false) {
+	class FixtureResolver extends PermissionResolver {
+		protected async load() {
+			if (isAdmin) {
+				return 'all' as const;
+			}
+
+			return new Map(grants.map((grant, index) => [index === 0 ? null : index, grant]));
+		}
+	}
+
+	return new FixtureResolver();
 }
 
 test.group('PermissionResolver', (group) => {
@@ -41,7 +49,7 @@ test.group('PermissionResolver', (group) => {
 
 		assert.isTrue(await resolver.can(user, ['missing', 'key.rename'], project));
 		assert.isFalse(await resolver.can(user, 'missing', project));
-		assert.isTrue(await resolver.canInAnyScope(persistedUser, 'project.view'));
+		assert.isTrue(await new PermissionResolver().canInAnyScope(persistedUser, 'project.view'));
 	});
 
 	test('returns the union of permission slugs', async ({ assert }) => {

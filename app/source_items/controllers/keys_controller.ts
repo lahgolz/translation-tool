@@ -2,7 +2,7 @@ import { inject } from '@adonisjs/core';
 import type { HttpContext } from '@adonisjs/core/http';
 import { ValidationError } from '@vinejs/vine';
 
-import { ProjectQuery } from '#projects/queries/project_query';
+import { projectForRequest } from '#permissions/middleware/project_scope';
 import ProjectTransformer from '#projects/transformers/project_transformer';
 
 import { editorLocation, editorSaved } from '../editor_location.ts';
@@ -18,15 +18,15 @@ import { editorSourceValidator } from '../validators/translations.ts';
 @inject()
 export default class KeysController {
 	constructor(
-		private projectQuery: ProjectQuery,
 		private sourceItemService: SourceItemService,
 		private keyPolicy: KeyPolicy,
 		private sourceItemQuery: SourceItemQuery,
 		private editor: TranslationEditor,
 	) {}
 
-	async create({ params, request, inertia }: HttpContext) {
-		const project = await this.projectQuery.findById(params.projectId);
+	async create(context: HttpContext) {
+		const { request, inertia } = context;
+		const project = await projectForRequest(context);
 		const location = await editorLocation(project, request, this.sourceItemQuery);
 
 		return inertia
@@ -38,9 +38,10 @@ export default class KeysController {
 			.forceBase();
 	}
 
-	async store({ params, request, auth, response, session }: HttpContext) {
+	async store(context: HttpContext) {
+		const { request, auth, response, session } = context;
 		const user = auth.getUserOrFail();
-		const project = await this.projectQuery.findById(params.projectId);
+		const project = await projectForRequest(context);
 		const location = await editorLocation(project, request, this.sourceItemQuery);
 		const data = await request.validateUsing(createKeyValidator);
 
@@ -66,9 +67,10 @@ export default class KeysController {
 		}
 	}
 
-	async edit({ params, request, auth, inertia }: HttpContext) {
+	async edit(context: HttpContext) {
+		const { params, request, auth, inertia } = context;
 		const user = auth.getUserOrFail();
-		const project = await this.projectQuery.findById(params.projectId);
+		const project = await projectForRequest(context);
 		const location = await editorLocation(project, request, this.sourceItemQuery);
 		const [{ item, keyItem }, permissions] = await Promise.all([
 			this.editor.key(project, params.id),
@@ -92,9 +94,10 @@ export default class KeysController {
 			.forceBase();
 	}
 
-	async update({ params, request, auth, response, session }: HttpContext) {
+	async update(context: HttpContext) {
+		const { params, request, auth, response, session } = context;
 		const user = auth.getUserOrFail();
-		const project = await this.projectQuery.findById(params.projectId);
+		const project = await projectForRequest(context);
 		const item = await this.sourceItemQuery.findKey(project, params.id);
 		const location = await editorLocation(project, request, this.sourceItemQuery);
 		const permissions = await this.keyPolicy.permissions(user, project);
@@ -125,9 +128,10 @@ export default class KeysController {
 		return editorSaved({ response, session }, location, item.id, 'Key updated');
 	}
 
-	async archive({ params, request, auth, response, session }: HttpContext) {
+	async archive(context: HttpContext) {
+		const { params, request, auth, response, session } = context;
 		const user = auth.getUserOrFail();
-		const project = await this.projectQuery.findById(params.projectId);
+		const project = await projectForRequest(context);
 		const item = await this.sourceItemQuery.findKey(project, params.id);
 		const location = await editorLocation(project, request, this.sourceItemQuery);
 		const { reason } = await request.validateUsing(archiveKeyValidator);
@@ -137,9 +141,10 @@ export default class KeysController {
 		return editorSaved({ response, session }, location, item.id, 'Key archived');
 	}
 
-	async trash({ params, request, auth, response, session }: HttpContext) {
+	async trash(context: HttpContext) {
+		const { params, request, auth, response, session } = context;
 		const user = auth.getUserOrFail();
-		const project = await this.projectQuery.findById(params.projectId);
+		const project = await projectForRequest(context);
 		const item = await this.sourceItemQuery.findKey(project, params.id);
 		const location = await editorLocation(project, request, this.sourceItemQuery);
 
@@ -148,9 +153,10 @@ export default class KeysController {
 		return editorSaved({ response, session }, location, item.id, 'Key moved to trash');
 	}
 
-	async restore({ params, request, auth, response, session }: HttpContext) {
+	async restore(context: HttpContext) {
+		const { params, request, auth, response, session } = context;
 		const user = auth.getUserOrFail();
-		const project = await this.projectQuery.findById(params.projectId);
+		const project = await projectForRequest(context);
 		const item = await this.sourceItemQuery.findKey(project, params.id);
 		const location = await editorLocation(project, request, this.sourceItemQuery);
 

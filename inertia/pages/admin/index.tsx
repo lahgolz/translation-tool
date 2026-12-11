@@ -39,7 +39,6 @@ export default function AdminIndex({ memberships, invitations, roles, roleOption
 						invitations={invitations}
 						roleOptions={roleOptions}
 						permissionOptions={permissionOptions}
-						projectLanguages={null}
 					/>
 				</TabsContent>
 

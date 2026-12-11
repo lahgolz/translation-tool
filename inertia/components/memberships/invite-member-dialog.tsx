@@ -20,6 +20,7 @@ import {
 import { Field, FieldError, FieldGroup, FieldLabel } from '~/components/ui/field';
 import { Input } from '~/components/ui/input';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select';
+import type { MembershipScope } from '~/lib/memberships/membership-routes';
 
 const DELIVERY_OPTIONS = [
 	{ value: 'email' as const, label: 'Send email' },
@@ -31,18 +32,13 @@ type DeliveryOption = (typeof DELIVERY_OPTIONS)[number];
 const EMPTY_GRANT: GrantValue = { mode: 'role', roleId: null, permissions: [], languages: [] };
 
 interface InviteMemberDialogProps {
+	scope: MembershipScope;
 	inviteUrl: string;
 	roleOptions: Data.Memberships.AssignableRole[];
 	permissionOptions: Data.Permissions.Permission[];
-	projectLanguages: string[] | null;
 }
 
-export function InviteMemberDialog({
-	inviteUrl,
-	roleOptions,
-	permissionOptions,
-	projectLanguages,
-}: InviteMemberDialogProps) {
+export function InviteMemberDialog({ scope, inviteUrl, roleOptions, permissionOptions }: InviteMemberDialogProps) {
 	const [open, setOpen] = useState(false);
 	const [grant, setGrant] = useState(EMPTY_GRANT);
 	const [delivery, setDelivery] = useState(DELIVERY_OPTIONS[0]);
@@ -84,7 +80,7 @@ export function InviteMemberDialog({
 					<DialogTitle>{createdUrl ? 'Invitation link created' : 'Invite user'}</DialogTitle>
 					{!createdUrl && (
 						<DialogDescription>
-							{projectLanguages === null
+							{scope === 'global'
 								? 'This invitation grants access to all current and future projects.'
 								: 'This invitation grants access to this project only.'}
 						</DialogDescription>
@@ -176,7 +172,6 @@ export function InviteMemberDialog({
 										onValueChange={setGrant}
 										roleOptions={roleOptions}
 										permissionOptions={permissionOptions}
-										projectLanguages={projectLanguages}
 										errors={errors}
 									/>
 								</FieldGroup>

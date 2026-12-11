@@ -3,7 +3,7 @@ import type { HttpContext } from '@adonisjs/core/http';
 import { ValidationError } from '@vinejs/vine';
 import { readFile } from 'node:fs/promises';
 
-import { ProjectQuery } from '#projects/queries/project_query';
+import { projectForRequest } from '#permissions/middleware/project_scope';
 import ProjectTransformer from '#projects/transformers/project_transformer';
 
 import { ExportQuery } from '../queries/export_query.ts';
@@ -26,13 +26,13 @@ function invalid(field: string, message: string): never {
 @inject()
 export default class ImportsController {
 	constructor(
-		private projectQuery: ProjectQuery,
 		private exportQuery: ExportQuery,
 		private importService: ImportService,
 	) {}
 
-	async create({ params, inertia, breadcrumbs }: HttpContext) {
-		const project = await this.projectQuery.findById(params.projectId);
+	async create(context: HttpContext) {
+		const { inertia, breadcrumbs } = context;
+		const project = await projectForRequest(context);
 		const namespaces = await this.exportQuery.namespaces(project);
 
 		breadcrumbs.add(project.name, `/projects/${project.id}`);
@@ -51,16 +51,18 @@ export default class ImportsController {
 		});
 	}
 
-	async preview({ params, request, auth }: HttpContext) {
+	async preview(context: HttpContext) {
+		const { request, auth } = context;
 		const { importRequest } = await this.readRequest(request);
-		const project = await this.projectQuery.findById(params.projectId);
+		const project = await projectForRequest(context);
 
 		return this.importService.preview(project, auth.getUserOrFail(), importRequest);
 	}
 
-	async store({ params, request, response, auth }: HttpContext) {
+	async store(context: HttpContext) {
+		const { request, response, auth } = context;
 		const { importRequest, token } = await this.readRequest(request);
-		const project = await this.projectQuery.findById(params.projectId);
+		const project = await projectForRequest(context);
 
 		if (!token) {
 			invalid('token', 'Preview the import before applying it.');

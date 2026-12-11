@@ -1,168 +1,175 @@
-import type { ModelQueryBuilderContract } from '@adonisjs/lucid/types/model';
+import type { QueryClientContract } from '@adonisjs/lucid/types/database';
 import { Acl } from '@holoyan/adonisjs-permissions';
 
+import { ADMIN_ROLE, isLanguageScopedRole } from '#permissions/catalogue';
+import { rolePermissionsById } from '#permissions/queries/role_query';
 import type Project from '#projects/models/project';
 import type User from '#users/models/user';
 
 import Membership from '../models/membership.ts';
-
-type MembershipQuery = ModelQueryBuilderContract<typeof Membership, Membership>;
-
-export const LANGUAGE_SCOPED_ROLES = ['translator', 'reviewer'];
 
 export interface MembershipGrant {
 	permissions: Set<string>;
 	languages: string[] | null;
 }
 
-export class PermissionResolver {
-	async isAdmin(user: User) {
-		return user.hasRole('admin');
+type EffectiveAccess = 'all' | Map<number | null, MembershipGrant>;
+type AccessByScope = Map<number | null | undefined, Promise<EffectiveAccess>>;
+
+export function permissionSlugsOf(grants: MembershipGrant[]) {
+	return new Set(grants.flatMap(({ permissions }) => [...permissions]));
+}
+
+export function languagesForPermission(grants: MembershipGrant[], permission: string) {
+	const granting = grants.filter(({ permissions }) => permissions.has(permission));
+
+	if (granting.some(({ languages }) => languages === null)) {
+		return null;
 	}
 
-	async grantsFor(user: User, project?: Project | null) {
-		const query = Membership.query().where('userId', user.id);
+	return [...new Set(granting.flatMap(({ languages }) => languages ?? []))];
+}
 
-		if (project) {
-			query.where((scoped) => scoped.whereNull('projectId').orWhere('projectId', project.id));
-		} else {
-			query.whereNull('projectId');
-		}
+export class PermissionResolver {
+	static forRequest() {
+		const resolver = new PermissionResolver();
+		resolver.requestAccess = new Map();
 
-		return this.toGrants(await this.withGrantData(query));
+		return resolver;
+	}
+
+	private requestAccess?: Map<number, AccessByScope>;
+
+	refresh(user: User) {
+		this.requestAccess?.delete(user.id);
 	}
 
 	async can(user: User, permission: string | string[], project?: Project | null) {
-		const isAdmin = await this.isAdmin(user);
+		const slugs = await this.permissionSlugs(user, project);
 
-		if (isAdmin) {
-			return true;
-		}
-
-		const grants = await this.grantsFor(user, project);
-
-		return this.anyGrants(grants, permission);
+		return slugs === 'all' || this.hasAny(slugs, permission);
 	}
 
 	async canInAnyScope(user: User, permission: string | string[]) {
-		const isAdmin = await this.isAdmin(user);
+		const access = await this.access(user);
 
-		if (isAdmin) {
-			return true;
-		}
-
-		const grants = await this.toGrants(await this.withGrantData(Membership.query().where('userId', user.id)));
-
-		return this.anyGrants(grants, permission);
+		return access === 'all' || access.values().some(({ permissions }) => this.hasAny(permissions, permission));
 	}
 
-	async permissionSlugs(user: User, project?: Project | null): Promise<Set<string> | 'all'> {
-		const isAdmin = await this.isAdmin(user);
+	async permissionSlugs(
+		user: User,
+		project?: Project | null,
+		client?: QueryClientContract,
+	): Promise<Set<string> | 'all'> {
+		const grants = await this.grantsFor(user, project, client);
 
-		if (isAdmin) {
-			return 'all';
-		}
-
-		const grants = await this.grantsFor(user, project);
-		const slugs = new Set<string>();
-
-		for (const grant of grants) {
-			for (const slug of grant.permissions) {
-				slugs.add(slug);
-			}
-		}
-
-		return slugs;
+		return grants === 'all' ? grants : permissionSlugsOf(grants);
 	}
 
 	async canForLanguage(user: User, permission: string, project: Project, languageCode: string) {
-		const isAdmin = await this.isAdmin(user);
+		const languages = await this.languagesFor(user, permission, project);
 
-		if (isAdmin) {
-			return true;
-		}
-
-		const grants = await this.grantsFor(user, project);
-
-		return grants.some(
-			(grant) =>
-				grant.permissions.has(permission) && (grant.languages === null || grant.languages.includes(languageCode)),
-		);
+		return languages === null || languages.includes(languageCode);
 	}
 
-	async languagesFor(user: User, permission: string, project: Project) {
-		const isAdmin = await this.isAdmin(user);
-
-		if (isAdmin) {
-			return null;
-		}
-
+	async languagesFor(user: User, permission: string, project?: Project | null) {
 		const grants = await this.grantsFor(user, project);
-		const granting = grants.filter((grant) => grant.permissions.has(permission));
 
-		if (granting.some((grant) => grant.languages === null)) {
-			return null;
+		return grants === 'all' ? null : languagesForPermission(grants, permission);
+	}
+
+	async grantsFor(user: User, project?: Project | null, client?: QueryClientContract) {
+		const projectId = project?.id ?? null;
+		const access = client ? await this.load(user, client, projectId) : await this.access(user, projectId);
+
+		if (access === 'all') {
+			return access;
 		}
 
-		return [...new Set(granting.flatMap((grant) => grant.languages ?? []))];
+		const global = access.get(null);
+		const local = project ? access.get(project.id) : undefined;
+
+		return [...(global ? [global] : []), ...(local ? [local] : [])];
 	}
 
 	async accessibleProjectIds(user: User, permissions: string[]): Promise<number[] | 'all'> {
-		const isAdmin = await this.isAdmin(user);
+		const access = await this.access(user);
 
-		if (isAdmin) {
+		if (access === 'all' || this.hasAny(access.get(null)?.permissions ?? new Set(), permissions)) {
 			return 'all';
 		}
 
-		const memberships = await this.withGrantData(Membership.query().where('userId', user.id));
-		const projectIds: number[] = [];
+		return [...access].flatMap(([id, grant]) =>
+			id !== null && this.hasAny(grant.permissions, permissions) ? [id] : [],
+		);
+	}
 
-		for (const membership of memberships) {
-			const grant = await this.toGrant(membership);
+	protected async load(user: User, client?: QueryClientContract, projectId?: number | null): Promise<EffectiveAccess> {
+		const hasAdminRole = await Acl.model(user).withQueryOptions({ client }).hasRole(ADMIN_ROLE.slug);
 
-			if (!this.anyGrants([grant], permissions)) {
-				continue;
-			}
-
-			if (membership.projectId === null) {
-				return 'all';
-			}
-
-			projectIds.push(membership.projectId);
+		if (hasAdminRole) {
+			return 'all';
 		}
 
-		return projectIds;
-	}
+		const query = Membership.query({ client })
+			.where('userId', user.id)
+			.preload('role')
+			.preload('permissions')
+			.preload('languages');
 
-	private anyGrants(grants: MembershipGrant[], permission: string | string[]) {
-		const permissions = Array.isArray(permission) ? permission : [permission];
-
-		return grants.some((grant) => permissions.some((slug) => grant.permissions.has(slug)));
-	}
-
-	private withGrantData(query: MembershipQuery) {
-		return query.preload('role').preload('permissions').preload('languages');
-	}
-
-	private async toGrants(memberships: Membership[]) {
-		return Promise.all(memberships.map(async (membership) => this.toGrant(membership)));
-	}
-
-	private async toGrant(membership: Membership): Promise<MembershipGrant> {
-		const permissions = membership.role ? await Acl.role(membership.role).permissions() : membership.permissions;
-
-		return {
-			permissions: new Set(permissions.map((permission) => permission.slug)),
-			languages: this.languageScopeOf(membership),
-		};
-	}
-
-	private languageScopeOf(membership: Membership) {
-		if (membership.isGlobal || !membership.role?.slug || !LANGUAGE_SCOPED_ROLES.includes(membership.role.slug)) {
-			return null;
+		if (projectId === null) {
+			query.whereNull('projectId');
+		} else if (projectId !== undefined) {
+			query.where((scope) => scope.whereNull('projectId').orWhere('projectId', projectId));
 		}
 
-		return membership.languages.map((language) => language.languageCode);
+		const memberships = await query;
+		const roleIds = new Set(memberships.flatMap(({ role }) => (role ? [Number(role.id)] : [])));
+		const rolePermissions = await rolePermissionsById([...roleIds], client);
+
+		return new Map(
+			memberships.map(({ projectId: scope, role, permissions, languages }) => [
+				scope,
+				{
+					permissions: new Set(
+						(role ? (rolePermissions.get(Number(role.id)) ?? []) : permissions).map(({ slug }) => slug),
+					),
+					languages:
+						scope !== null && role && isLanguageScopedRole(role.slug)
+							? languages.map(({ languageCode }) => languageCode)
+							: null,
+				},
+			]),
+		);
+	}
+
+	private async access(user: User, projectId?: number | null) {
+		if (!this.requestAccess) {
+			return this.load(user, undefined, projectId);
+		}
+
+		const scopes: AccessByScope = this.requestAccess.get(user.id) ?? new Map();
+		const cached = scopes.get(undefined) ?? scopes.get(projectId);
+
+		if (cached) {
+			return cached;
+		}
+
+		const access = this.load(user, undefined, projectId);
+
+		scopes.set(projectId, access);
+
+		if (typeof projectId === 'number' && !scopes.has(null)) {
+			scopes.set(null, access);
+		}
+
+		this.requestAccess.set(user.id, scopes);
+
+		return access;
+	}
+
+	private hasAny(slugs: Set<string>, permission: string | string[]) {
+		return Array.isArray(permission) ? permission.some((slug) => slugs.has(slug)) : slugs.has(permission);
 	}
 }
 

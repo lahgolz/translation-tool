@@ -1,7 +1,7 @@
 import { inject } from '@adonisjs/core';
 import type { HttpContext } from '@adonisjs/core/http';
 
-import { ProjectQuery } from '#projects/queries/project_query';
+import { projectForRequest } from '#permissions/middleware/project_scope';
 
 import { editorLocation, editorSaved } from '../editor_location.ts';
 import { assertEditorSource } from '../editor_source.ts';
@@ -14,7 +14,6 @@ import { editorSourceValidator, reviewTranslationValidator } from '../validators
 @inject()
 export default class TranslationReviewsController {
 	constructor(
-		private projectQuery: ProjectQuery,
 		private sourceItemQuery: SourceItemQuery,
 		private keyPolicy: KeyPolicy,
 		private translationService: TranslationService,
@@ -32,9 +31,10 @@ export default class TranslationReviewsController {
 		return this.handle(context, 'request_changes');
 	}
 
-	private async handle({ params, request, auth, response, session }: HttpContext, decision: ReviewDecision) {
+	private async handle(context: HttpContext, decision: ReviewDecision) {
+		const { params, request, auth, response, session } = context;
 		const user = auth.getUserOrFail();
-		const project = await this.projectQuery.findById(params.projectId);
+		const project = await projectForRequest(context);
 		const sourceItem = await this.sourceItemQuery.findKey(project, params.id);
 		const location = await editorLocation(project, request, this.sourceItemQuery);
 		const languageCode = params.language;

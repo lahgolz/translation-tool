@@ -1,11 +1,14 @@
 import app from '@adonisjs/core/services/app';
 import testUtils from '@adonisjs/core/services/test_utils';
 import drive from '@adonisjs/drive/services/main';
+import database from '@adonisjs/lucid/services/db';
+import { Acl } from '@holoyan/adonisjs-permissions';
 import { test } from '@japa/runner';
 import { DateTime } from 'luxon';
 
 import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
+import Membership from '#memberships/models/membership';
 import { InvitationService } from '#memberships/services/invitation_service';
 import { MembershipService } from '#memberships/services/membership_service';
 import Project from '#projects/models/project';
@@ -13,6 +16,7 @@ import { ProjectService } from '#projects/services/project_service';
 import { SourceItemService } from '#source_items/services/source_item_service';
 import { PNG_BUFFER } from '#test-helpers/files';
 import { createUserWithGrants, grantMembership } from '#test-helpers/grants';
+import { createRole } from '#test-helpers/roles';
 
 const projectService = await app.container.make(ProjectService);
 const sourceItemService = await app.container.make(SourceItemService);
@@ -62,6 +66,59 @@ test.group('Projects', (group) => {
 		settings.assertInertiaPropsContains({ canManageProject: false, canManageMembers: true });
 		const create = await client.get('/projects/create').loginAs(user);
 		create.assertStatus(403);
+	});
+
+	test('shares grant reads across project cards and reuses the project resolved by ACL', async ({
+		client,
+		assert,
+		cleanup,
+	}) => {
+		const actor = await createUserWithGrants(['project.manage']);
+		const projects = await ProjectFactory.createMany(12);
+
+		for (const { id } of projects) {
+			const role = await createRole(`editor-${id}`, `Editor ${id}`);
+			await Acl.role(role).sync(['project.view', 'translation.import']);
+			await Membership.create({ userId: actor.id, projectId: id, roleId: Number(role.id) });
+		}
+
+		const connection = database.connection().getWriteClient();
+		const statements: { sql: string; bindings: unknown[] }[] = [];
+		const onQuery = (statement: (typeof statements)[number]) => {
+			statements.push(statement);
+		};
+		const roleQueries = () => statements.filter(({ sql }) => /join ["`]model_permissions["`]/i.test(sql));
+
+		connection.on('query', onQuery);
+		cleanup(() => {
+			connection.removeListener('query', onQuery);
+		});
+
+		const list = await client.get('/projects').loginAs(actor).withInertia();
+		list.assertStatus(200);
+		assert.lengthOf(list.inertiaProps.projects, projects.length);
+		assert.lengthOf(
+			statements.filter(({ sql }) => /from ["`]memberships["`]/i.test(sql)),
+			1,
+		);
+		assert.lengthOf(roleQueries(), 1);
+
+		statements.length = 0;
+		const editor = await client.get(`/projects/${projects[0].id}/import`).loginAs(actor).withInertia();
+		editor.assertStatus(200);
+		assert.lengthOf(
+			statements.filter(({ sql }) => /from ["`]projects["`]/i.test(sql)),
+			1,
+		);
+		assert.lengthOf(
+			statements.filter(({ sql }) => /from ["`]memberships["`]/i.test(sql)),
+			1,
+		);
+		const localRole = await Membership.findByOrFail('projectId', projects[0].id);
+		assert.deepEqual(
+			roleQueries().map(({ bindings }) => bindings.filter((value) => typeof value === 'number')),
+			[[Number(localRole.roleId)]],
+		);
 	});
 
 	test('lists projects for an authorized user', async ({ client }) => {

@@ -5,6 +5,7 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database';
 import { createHash } from 'node:crypto';
 
 import { PermissionResolver } from '#memberships/services/permission_resolver';
+import { PERMISSION } from '#permissions/catalogue';
 import Project from '#projects/models/project';
 import type User from '#users/models/user';
 
@@ -183,14 +184,7 @@ export class ImportService {
 	}
 
 	async apply(project: Project, actor: User, request: ImportRequest, token: string): Promise<ImportSummary> {
-		const allowed = await Promise.all([
-			this.permissionResolver.can(actor, 'project.view', project),
-			this.permissionResolver.can(actor, 'translation.import', project),
-		]);
-
-		if (!allowed.every(Boolean)) {
-			throw new ImportForbiddenError("You don't have permission to import translations.");
-		}
+		await this.authorizeApply(project, actor);
 
 		const claims = encryption.decrypt<{ input: string; snapshot: string }>(token, `${TOKEN_PURPOSE}:${project.id}`);
 
@@ -208,6 +202,12 @@ export class ImportService {
 				.firstOrFail();
 			const state = await this.build(lockedProject, actor, request, parsed, { transaction, claims });
 
+			await this.authorizeApply(lockedProject, actor, transaction);
+
+			if (state.isStale) {
+				throw new ImportStaleError(state.preview);
+			}
+
 			if (!state.canApply) {
 				const { errors, counts } = state.preview;
 
@@ -220,6 +220,14 @@ export class ImportService {
 
 			return this.write(lockedProject, actor, state, transaction);
 		});
+	}
+
+	private async authorizeApply(project: Project, actor: User, transaction?: TransactionClientContract) {
+		const slugs = await this.permissionResolver.permissionSlugs(actor, project, transaction);
+
+		if (slugs !== 'all' && (!slugs.has(PERMISSION.ViewProject) || !slugs.has(PERMISSION.ImportTranslations))) {
+			throw new ImportForbiddenError("You don't have permission to import translations.");
+		}
 	}
 
 	private async write(
@@ -338,11 +346,7 @@ export class ImportService {
 				: null;
 		const preview = { mode: request.mode, files, rows, errors, warnings, counts, token };
 
-		if (isStale) {
-			throw new ImportStaleError(preview);
-		}
-
-		return { preview, plan, canApply };
+		return { preview, plan, canApply, isStale };
 	}
 
 	private async loadExisting(project: Project, mapped: MappedImportFile[], transaction?: TransactionClientContract) {

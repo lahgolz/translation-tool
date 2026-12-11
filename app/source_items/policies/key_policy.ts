@@ -1,6 +1,7 @@
 import { inject } from '@adonisjs/core';
 
 import { PermissionResolver } from '#memberships/services/permission_resolver';
+import { PERMISSION } from '#permissions/catalogue';
 import type Project from '#projects/models/project';
 import type User from '#users/models/user';
 
@@ -26,12 +27,12 @@ export class KeyPolicy {
 			reviewableLanguageCodes,
 			approvableLanguageCodes,
 		] = await Promise.all([
-			this.permissionResolver.can(user, 'source_item.archive', project),
-			this.permissionResolver.can(user, 'source_item.delete', project),
+			this.permissionResolver.can(user, PERMISSION.ArchiveSourceItem, project),
+			this.permissionResolver.can(user, PERMISSION.DeleteSourceItem, project),
 			this.canEditSource(user, project),
-			this.permissionResolver.languagesFor(user, 'translation.update', project),
-			this.permissionResolver.languagesFor(user, 'translation.review', project),
-			this.permissionResolver.languagesFor(user, 'translation.approve', project),
+			this.permissionResolver.languagesFor(user, PERMISSION.UpdateTranslation, project),
+			this.permissionResolver.languagesFor(user, PERMISSION.ReviewTranslation, project),
+			this.permissionResolver.languagesFor(user, PERMISSION.ApproveTranslation, project),
 		]);
 
 		return {
@@ -46,10 +47,10 @@ export class KeyPolicy {
 
 	async permissions(user: User, project: Project): Promise<KeyPermissions> {
 		const [canRename, canEditMetadata, canArchive, canTrash] = await Promise.all([
-			this.permissionResolver.can(user, 'key.rename', project),
-			this.permissionResolver.can(user, 'source_item.update', project),
-			this.permissionResolver.can(user, 'source_item.archive', project),
-			this.permissionResolver.can(user, 'source_item.delete', project),
+			this.permissionResolver.can(user, PERMISSION.RenameKey, project),
+			this.permissionResolver.can(user, PERMISSION.UpdateSourceItem, project),
+			this.permissionResolver.can(user, PERMISSION.ArchiveSourceItem, project),
+			this.permissionResolver.can(user, PERMISSION.DeleteSourceItem, project),
 		]);
 
 		return {
@@ -61,19 +62,19 @@ export class KeyPolicy {
 	}
 
 	async canCreate(user: User, project: Project) {
-		return this.permissionResolver.can(user, 'key.create', project);
+		return this.permissionResolver.can(user, PERMISSION.CreateKey, project);
 	}
 
 	async canEditSource(user: User, project: Project) {
-		return this.permissionResolver.can(user, 'source_item.update', project);
+		return this.permissionResolver.can(user, PERMISSION.UpdateSourceItem, project);
 	}
 
 	async canEditTranslation(user: User, project: Project, languageCode: string) {
-		return this.permissionResolver.canForLanguage(user, 'translation.update', project, languageCode);
+		return this.permissionResolver.canForLanguage(user, PERMISSION.UpdateTranslation, project, languageCode);
 	}
 
 	async canDecideTranslation(user: User, project: Project, languageCode: string, decision: ReviewDecision) {
-		const permission = decision === 'approve' ? 'translation.approve' : 'translation.review';
+		const permission = decision === 'approve' ? PERMISSION.ApproveTranslation : PERMISSION.ReviewTranslation;
 
 		return this.permissionResolver.canForLanguage(user, permission, project, languageCode);
 	}

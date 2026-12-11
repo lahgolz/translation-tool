@@ -1,11 +1,9 @@
 import { inject } from '@adonisjs/core';
 import type { HttpContext } from '@adonisjs/core/http';
 
-import InvitationTransformer from '#memberships/transformers/invitation_transformer';
-import MembershipTransformer from '#memberships/transformers/membership_transformer';
+import { projectForRequest } from '#permissions/middleware/project_scope';
 
 import { ProjectPolicy } from '../policies/project_policy.ts';
-import { ProjectQuery } from '../queries/project_query.ts';
 import { ProjectPageService } from '../services/project_page_service.ts';
 import { ProjectService } from '../services/project_service.ts';
 import ProjectTransformer from '../transformers/project_transformer.ts';
@@ -15,7 +13,6 @@ import { createProjectValidator, updateProjectValidator } from '../validators/pr
 export default class ProjectsController {
 	constructor(
 		private projectPolicy: ProjectPolicy,
-		private projectQuery: ProjectQuery,
 		private projectPageService: ProjectPageService,
 		private projectService: ProjectService,
 	) {}
@@ -48,9 +45,10 @@ export default class ProjectsController {
 			: response.redirect().toRoute('projects.index');
 	}
 
-	async show({ params, request, auth, breadcrumbs, inertia }: HttpContext) {
+	async show(context: HttpContext) {
+		const { request, auth, breadcrumbs, inertia } = context;
 		const user = auth.getUserOrFail();
-		const project = await this.projectQuery.findById(params.projectId);
+		const project = await projectForRequest(context);
 
 		breadcrumbs.add(project.name, request.url());
 		const { canOpenSettings } = await this.projectPolicy.access(user, project);
@@ -64,8 +62,9 @@ export default class ProjectsController {
 		});
 	}
 
-	async update({ params, request, response, session, auth }: HttpContext) {
-		const project = await this.projectQuery.findById(params.projectId, false);
+	async update(context: HttpContext) {
+		const { request, response, session, auth } = context;
+		const project = await projectForRequest(context, false);
 		const data = await request.validateUsing(updateProjectValidator);
 
 		await this.projectService.updateSettings(project, data);
@@ -79,9 +78,10 @@ export default class ProjectsController {
 			: response.redirect().toRoute('projects.index');
 	}
 
-	async settings({ params, auth, breadcrumbs, inertia }: HttpContext) {
+	async settings(context: HttpContext) {
+		const { auth, breadcrumbs, inertia } = context;
 		const user = auth.getUserOrFail();
-		const project = await this.projectQuery.findById(params.projectId);
+		const project = await projectForRequest(context);
 		const page = await this.projectPageService.settings(project, user);
 
 		if (page.canView) {
@@ -95,9 +95,9 @@ export default class ProjectsController {
 			breadcrumbs: breadcrumbs.get(),
 			canManageProject: page.canManageProject,
 			canManageMembers: page.canManageMembers,
-			memberships: MembershipTransformer.transform(page.memberships),
-			globalMemberships: MembershipTransformer.transform(page.globalMemberships),
-			invitations: InvitationTransformer.transform(page.invitations),
+			memberships: page.memberships,
+			globalMemberships: page.globalMemberships,
+			invitations: page.invitations,
 			roleOptions: page.roleOptions,
 			permissionOptions: page.permissionOptions,
 		});

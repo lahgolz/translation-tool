@@ -745,7 +745,7 @@ test.group('Translation import', (group) => {
 test.group('Translation import (HTTP)', (group) => {
 	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
 
-	test('previews and applies multipart uploads, then lists all project keys', async ({ client, assert }) => {
+	test('previews and applies multipart uploads, then lists all project keys', async ({ client, assert, cleanup }) => {
 		const { project, actor, user } = await setupImport();
 		await sourceItemService.createKey(project, { keyName: 'untouched', sourceText: 'Same' }, actor);
 		const files = { 'fr.json': { auth: { title: 'Se connecter' } } };
@@ -781,6 +781,19 @@ test.group('Translation import (HTTP)', (group) => {
 		assert.isString(preview.body().token);
 		assert.lengthOf(await KeyMetadata.query().where('projectId', project.id), 1);
 
+		const connection = database.connection().getWriteClient();
+		let grantReads = 0;
+		const onQuery = ({ sql }: { sql: string }) => {
+			if (/from ["`]memberships["`]/i.test(sql)) {
+				grantReads += 1;
+			}
+		};
+
+		connection.on('query', onQuery);
+		cleanup(() => {
+			connection.removeListener('query', onQuery);
+		});
+
 		const applied = await multipart(
 			client.post(url).loginAs(user).withCsrfToken().header('Accept', 'application/json'),
 			files,
@@ -790,6 +803,7 @@ test.group('Translation import (HTTP)', (group) => {
 
 		applied.assertStatus(200);
 		assert.equal(applied.body().counts.keysCreated, 1);
+		assert.equal(grantReads, 2, 'apply rechecks grants after the route guard');
 
 		const repeated = await multipart(
 			client.post(url).loginAs(user).withCsrfToken().header('Accept', 'application/json'),
@@ -800,6 +814,7 @@ test.group('Translation import (HTTP)', (group) => {
 
 		repeated.assertStatus(409);
 		assert.equal(repeated.body().preview.counts.unchanged, 1);
+		assert.equal(grantReads, 4, 'apply rechecks grants before returning a refreshed preview');
 
 		const viewer = await createUserWithGrants(['project.view'], project);
 		const listing = await client.get(`/projects/${project.id}/translations`).loginAs(viewer).withInertia();

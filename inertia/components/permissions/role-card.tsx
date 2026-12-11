@@ -63,7 +63,7 @@ export function RoleCard({ role }: { role: Data.Permissions.Role }) {
 								<AlertDialogHeader>
 									<AlertDialogTitle>Delete {role.title}?</AlertDialogTitle>
 									<AlertDialogDescription>
-										This removes the role from anyone it's assigned to. This can't be undone.
+										Reassign memberships and revoke pending invitations using this role before deleting it.
 									</AlertDialogDescription>
 								</AlertDialogHeader>
 

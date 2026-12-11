@@ -4,6 +4,7 @@ import type { NextFn } from '@adonisjs/core/types/http';
 import BaseInertiaMiddleware from '@adonisjs/inertia/inertia_middleware';
 
 import { PermissionResolver } from '#memberships/services/permission_resolver';
+import { PERMISSION } from '#permissions/catalogue';
 import type User from '#users/models/user';
 import UserTransformer from '#users/transformers/user_transformer';
 
@@ -60,7 +61,7 @@ export default class InertiaMiddleware extends BaseInertiaMiddleware {
 			return false;
 		}
 
-		return this.permissionResolver.can(user, 'members.manage');
+		return this.permissionResolver.can(user, PERMISSION.ManageMembers);
 	}
 }
 
