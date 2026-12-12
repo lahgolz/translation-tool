@@ -7,47 +7,28 @@ export type ThemeProviderState = {
 	setTheme: (theme: Theme) => void;
 };
 
-export const STORAGE_KEY = 'theme';
-export const THEME_CHANGE_EVENT = 'themechange';
-
-function darkMediaQuery() {
-	return matchMedia('(prefers-color-scheme: dark)');
-}
-
-function resolveIsDark(theme: Theme) {
-	return theme === 'system' ? darkMediaQuery().matches : theme === 'dark';
-}
-
-export function applyTheme(theme: Theme) {
-	document.documentElement.classList.toggle('dark', resolveIsDark(theme));
+declare global {
+	var appTheme: {
+		getPreference: () => Theme;
+		setPreference: (theme: Theme) => void;
+		subscribe: (notify: () => void) => () => void;
+	};
 }
 
 export function getThemeSnapshot(): Theme {
-	const stored = localStorage.getItem(STORAGE_KEY) ?? '';
-
-	return ['light', 'dark'].includes(stored) ? (stored as Theme) : 'system';
+	return globalThis.appTheme.getPreference();
 }
 
 export function subscribeToTheme(callback: () => void) {
-	addEventListener(THEME_CHANGE_EVENT, callback);
-
-	const media = darkMediaQuery();
-
-	const handleSystemChange = () => {
-		applyTheme(getThemeSnapshot());
-		callback();
-	};
-
-	media.addEventListener('change', handleSystemChange);
-
-	return () => {
-		removeEventListener(THEME_CHANGE_EVENT, callback);
-		media.removeEventListener('change', handleSystemChange);
-	};
+	return globalThis.appTheme.subscribe(callback);
 }
 
 export function getThemeServerSnapshot(): Theme {
 	return 'system';
+}
+
+export function setTheme(theme: Theme) {
+	globalThis.appTheme.setPreference(theme);
 }
 
 export const ThemeProviderContext = createContext<ThemeProviderState | undefined>(undefined);

@@ -34,7 +34,12 @@ export function RoleCard({ role }: { role: Data.Permissions.Role }) {
 			{
 				method: 'delete',
 				preserveScroll: true,
-				onSuccess: () => setDeleteOpen(false),
+				preserveState: true,
+				onSuccess: (page) => {
+					if (page.flash.success) {
+						setDeleteOpen(false);
+					}
+				},
 				onFinish: () => setDeleting(false),
 			},
 		);

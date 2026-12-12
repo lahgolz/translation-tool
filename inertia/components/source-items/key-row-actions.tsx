@@ -46,6 +46,10 @@ export function KeyRowActions({
 						method: 'delete',
 						...EDITOR_MUTATION_OPTIONS,
 						onSuccess: (page) => {
+							if (!page.flash.success) {
+								return;
+							}
+
 							updateEditorWindow(page);
 							setOpen(false);
 						},

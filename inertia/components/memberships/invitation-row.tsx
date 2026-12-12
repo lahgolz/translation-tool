@@ -54,7 +54,12 @@ export function InvitationRow({ invitation, resendUrl, destroyUrl }: InvitationR
 			{
 				method: 'delete',
 				preserveScroll: true,
-				onSuccess: () => setDeleteOpen(false),
+				preserveState: true,
+				onSuccess: (page) => {
+					if (page.flash.success) {
+						setDeleteOpen(false);
+					}
+				},
 				onFinish: () => setRemoving(false),
 			},
 		);

@@ -5,6 +5,7 @@ import drive from '@adonisjs/drive/services/main';
 import { test } from '@japa/runner';
 
 import { ProjectFactory } from '#database/factories/project_factory';
+import Membership from '#memberships/models/membership';
 import Project from '#projects/models/project';
 import { PNG_BUFFER } from '#test-helpers/files';
 import { createUserWithGrants } from '#test-helpers/grants';
@@ -205,6 +206,38 @@ test.group('Projects (browser)', (group) => {
 
 		await page.assertPath(`/projects/${project.id}/settings`);
 		await page.assertTextContains('body', 'Magyar');
+	});
+
+	test('keeps the selected language after an assignment blocks adding it and lets the user retry', async ({
+		assert,
+		visit,
+		route,
+		browserContext,
+	}) => {
+		const user = await createProjectManager();
+		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+		const assignment = await Membership.create({ userId: user.id, projectId: project.id });
+		await assignment.related('languages').create({ languageCode: 'fr' });
+
+		await visit(route('home'));
+		await browserContext.loginAs(user);
+		const page = await visit(route('projects.settings', { projectId: project.id }));
+		await page.waitForLoadState('networkidle');
+		await page.getByRole('tab', { name: 'Languages' }).click();
+
+		const language = page.getByRole('combobox', { name: 'Add a language' });
+		await language.fill('French');
+		await page.getByRole('option', { name: 'French | Français (fr)', exact: true }).click();
+		const submit = page.getByRole('button', { name: 'Add language' });
+		await submit.click();
+
+		await page.getByText('Remove existing membership assignments for this language before adding it again').waitFor();
+		assert.match(await language.inputValue(), /French/);
+
+		await assignment.delete();
+		await submit.click();
+		await page.getByRole('button', { name: 'Remove French | Français (fr)' }).waitFor();
+		assert.equal(await language.inputValue(), '');
 	});
 
 	test('removes a language from a project after confirming', async ({ visit, route, browserContext }) => {

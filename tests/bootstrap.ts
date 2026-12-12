@@ -3,6 +3,7 @@ import { authBrowserClient } from '@adonisjs/auth/plugins/browser_client';
 import app from '@adonisjs/core/services/app';
 import testUtils from '@adonisjs/core/services/test_utils';
 import { inertiaApiClient } from '@adonisjs/inertia/plugins/api_client';
+import limiter from '@adonisjs/limiter/services/main';
 import { sessionApiClient } from '@adonisjs/session/plugins/api_client';
 import { sessionBrowserClient } from '@adonisjs/session/plugins/browser_client';
 import { shieldApiClient } from '@adonisjs/shield/plugins/api_client';
@@ -69,6 +70,9 @@ export const runnerHooks: Required<Pick<Config, 'setup' | 'teardown'>> = {
  * Learn more - https://japa.dev/docs/test-suites#lifecycle-hooks
  */
 export const configureSuite: Config['configureSuite'] = (suite) => {
+	suite.onTest((test) => test.setup(async () => limiter.clear(['memory'])));
+	suite.onGroup((group) => group.each.setup(async () => limiter.clear(['memory'])));
+
 	if (['browser', 'functional', 'e2e'].includes(suite.name)) {
 		return suite.setup(async () => testUtils.httpServer().start());
 	}

@@ -217,6 +217,7 @@ test.group('Translations (browser)', (group) => {
 	});
 
 	test('rejects a stale source edit submitted from the translation dialog', async ({
+		assert,
 		visit,
 		route,
 		browserContext,
@@ -239,6 +240,15 @@ test.group('Translations (browser)', (group) => {
 		await page
 			.getByText('The project’s default language changed. Reopen the editor before submitting again.')
 			.waitFor();
+		const draft = page.getByRole('textbox', { name: 'Source text' });
+		await draft.waitFor();
+		assert.equal(await draft.inputValue(), 'Stale source text');
+
+		const expectedLanguage = page.locator('input[name="expectedDefaultLanguage"]');
+		const save = page.getByRole('button', { name: 'Save source text' });
+		if (await save.isVisible()) {
+			assert.equal(await expectedLanguage.inputValue(), 'en');
+		}
 	});
 
 	test('edits source text from the translations table', async ({ visit, route, browserContext }) => {

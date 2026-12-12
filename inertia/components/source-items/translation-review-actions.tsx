@@ -11,6 +11,7 @@ type TranslationReviewActionsProps = {
 	project: Data.Projects.Project;
 	keyItem: Data.SourceItems.Key;
 	languageCode: string;
+	expectedDefaultLanguage: string;
 	filters: TranslationFilters;
 	decisions: ReviewDecision[];
 };
@@ -19,6 +20,7 @@ export function TranslationReviewActions({
 	project,
 	keyItem,
 	languageCode,
+	expectedDefaultLanguage,
 	filters,
 	decisions,
 }: TranslationReviewActionsProps) {
@@ -34,7 +36,7 @@ export function TranslationReviewActions({
 				>
 					{({ processing }: { processing: boolean }) => (
 						<>
-							<input type="hidden" name="expectedDefaultLanguage" value={project.defaultLanguage} />
+							<input type="hidden" name="expectedDefaultLanguage" value={expectedDefaultLanguage} />
 
 							<Button type="submit" variant="secondary" disabled={processing}>
 								Mark as reviewed
@@ -54,7 +56,7 @@ export function TranslationReviewActions({
 				>
 					{({ processing }: { processing: boolean }) => (
 						<>
-							<input type="hidden" name="expectedDefaultLanguage" value={project.defaultLanguage} />
+							<input type="hidden" name="expectedDefaultLanguage" value={expectedDefaultLanguage} />
 
 							<Button type="submit" disabled={processing}>
 								Approve
@@ -74,7 +76,7 @@ export function TranslationReviewActions({
 				>
 					{({ processing }: { processing: boolean }) => (
 						<>
-							<input type="hidden" name="expectedDefaultLanguage" value={project.defaultLanguage} />
+							<input type="hidden" name="expectedDefaultLanguage" value={expectedDefaultLanguage} />
 
 							<Button type="submit" variant="outline" disabled={processing}>
 								Request changes

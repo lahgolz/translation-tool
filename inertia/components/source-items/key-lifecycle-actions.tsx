@@ -47,7 +47,12 @@ export function KeyLifecycleActions({
 				method: 'post',
 				data: { reason: archiveReason },
 				preserveScroll: true,
-				onSuccess: () => setArchiveOpen(false),
+				preserveState: true,
+				onSuccess: (page) => {
+					if (page.flash.success) {
+						setArchiveOpen(false);
+					}
+				},
 				onFinish: () => setPending(false),
 			},
 		);

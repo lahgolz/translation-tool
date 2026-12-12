@@ -30,7 +30,14 @@ export default function AdminRolesCreate({ permissions }: PageProps) {
 			{({ close }) => (
 				<Dialog open onOpenChange={(open) => !open && close()}>
 					<DialogContent className="sm:max-w-2xl">
-						<Form route="admin.roles.store" onSuccess={close}>
+						<Form
+							route="admin.roles.store"
+							onSuccess={(page) => {
+								if (page.flash.success) {
+									close();
+								}
+							}}
+						>
 							{({ errors, processing }: { errors: FormErrors; processing: boolean }) => (
 								<div className="flex flex-col gap-6">
 									<DialogHeader>

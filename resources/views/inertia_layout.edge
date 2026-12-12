@@ -9,12 +9,56 @@
 
     <script nonce="{{ cspNonce }}">
       (function () {
-        const stored = localStorage.getItem('theme');
-        const isDark = stored ? stored === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+        const storageKey = 'theme';
+        const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
+        const subscribers = new Set();
+        let preference = 'system';
 
-        if (isDark) {
-          document.documentElement.classList.add('dark');
+        try {
+          const stored = localStorage.getItem(storageKey);
+
+          if (stored === 'light' || stored === 'dark') {
+            preference = stored;
+          }
+        } catch {
+          // Use the system preference when storage is unavailable.
         }
+
+        function applyTheme() {
+          const dark = preference === 'system' ? systemTheme.matches : preference === 'dark';
+
+          document.documentElement.classList.toggle('dark', dark);
+        }
+
+        window.appTheme = {
+          getPreference: () => preference,
+          setPreference(next) {
+            preference = next;
+
+            applyTheme();
+
+            try {
+              if (next === 'system') {
+                localStorage.removeItem(storageKey);
+              } else {
+                localStorage.setItem(storageKey, next);
+              }
+            } catch {
+              // The preference still applies for this page.
+            }
+
+            subscribers.forEach((notify) => notify());
+          },
+          subscribe(notify) {
+            subscribers.add(notify);
+
+            return () => subscribers.delete(notify);
+          },
+        };
+
+        applyTheme();
+
+        systemTheme.addEventListener('change', applyTheme);
       })();
     </script>
 

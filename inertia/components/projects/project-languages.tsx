@@ -37,7 +37,11 @@ export function ProjectLanguages({ project }: { project: Data.Projects.Project }
 				route="projects.languages.store"
 				routeParams={{ projectId: project.id }}
 				options={{ preserveState: true, preserveScroll: true }}
-				onSuccess={() => setSelectedLanguage(null)}
+				onSuccess={(page) => {
+					if (page.flash.success) {
+						setSelectedLanguage(null);
+					}
+				}}
 			>
 				{({ errors, processing }: { errors: FormErrors; processing: boolean }) => (
 					<FieldGroup>

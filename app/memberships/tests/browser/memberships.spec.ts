@@ -43,6 +43,36 @@ test.group('Memberships (browser)', (group) => {
 		await page.assertVisible(page.getByRole('button', { name: 'Invite user' }));
 	});
 
+	test('keeps the role deletion confirmation open when a membership blocks the deletion', async ({
+		visit,
+		route,
+		browserContext,
+	}) => {
+		const manager = await createManager();
+		const role = await createRole('custom-reviewer', 'Custom reviewer');
+		const member = await UserFactory.create();
+		const membership = await Membership.create({ userId: member.id, projectId: null, roleId: Number(role.id) });
+
+		await visit(route('home'));
+		await browserContext.loginAs(manager);
+		const page = await visit(route('admin.index'));
+		await page.waitForLoadState('networkidle');
+		await page.getByRole('tab', { name: 'Roles' }).click();
+		await page.getByRole('button', { name: 'Delete role' }).click();
+		const confirmation = page.getByRole('alertdialog');
+		const remove = confirmation.getByRole('button', { name: 'Delete role' });
+		await remove.click();
+
+		await page.getByText('Reassign or remove members using this role before deleting it.').waitFor();
+		await page.assertVisible(confirmation);
+
+		await membership.delete();
+		await remove.click();
+		await confirmation.waitFor({ state: 'hidden' });
+		await page.getByText('Role deleted', { exact: true }).waitFor();
+		await page.assertNotExists(page.getByText('Custom reviewer', { exact: true }));
+	});
+
 	test('invites a global member with a role from the admin panel', async ({ visit, route, browserContext }) => {
 		await visit(route('home'));
 

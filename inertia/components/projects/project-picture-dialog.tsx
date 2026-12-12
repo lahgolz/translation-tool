@@ -131,7 +131,12 @@ export function ProjectPictureDialog({ project }: { project: Data.Projects.Proje
 					data: formData,
 					forceFormData: true,
 					preserveScroll: true,
-					onSuccess: () => handleOpenChange(false),
+					preserveState: true,
+					onSuccess: (page) => {
+						if (page.flash.success) {
+							handleOpenChange(false);
+						}
+					},
 					onError: () => setError('Could not upload the picture. Please try again.'),
 					onFinish: () => setProcessing(false),
 				},
@@ -149,7 +154,12 @@ export function ProjectPictureDialog({ project }: { project: Data.Projects.Proje
 			{ route: 'projects.picture.destroy', routeParams: { projectId: project.id } },
 			{
 				preserveScroll: true,
-				onSuccess: () => handleOpenChange(false),
+				preserveState: true,
+				onSuccess: (page) => {
+					if (page.flash.success) {
+						handleOpenChange(false);
+					}
+				},
 				onError: () => setError('Could not remove the picture. Please try again.'),
 				onFinish: () => setProcessing(false),
 			},

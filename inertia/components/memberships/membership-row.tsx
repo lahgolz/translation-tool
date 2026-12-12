@@ -87,7 +87,12 @@ export function MembershipRow({
 			{
 				method: 'delete',
 				preserveScroll: true,
-				onSuccess: () => setDeleteOpen(false),
+				preserveState: true,
+				onSuccess: (page) => {
+					if (page.flash.success) {
+						setDeleteOpen(false);
+					}
+				},
 				onFinish: () => setRemoving(false),
 			},
 		);
@@ -143,7 +148,14 @@ export function MembershipRow({
 									<DialogDescription>{membership.user.name ?? membership.user.email}</DialogDescription>
 								</DialogHeader>
 
-								<Form action={{ url: updateUrl, method: 'put' }} onSuccess={() => setEditOpen(false)}>
+								<Form
+									action={{ url: updateUrl, method: 'put' }}
+									onSuccess={(page) => {
+										if (page.flash.success) {
+											setEditOpen(false);
+										}
+									}}
+								>
 									{({ errors, processing }) => (
 										<FieldGroup className="gap-6">
 											<GrantFields

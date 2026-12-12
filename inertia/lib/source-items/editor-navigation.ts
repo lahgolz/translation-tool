@@ -12,6 +12,7 @@ export type EditorChange = { id: number; row: Data.SourceItems.KeyTranslations |
 export const EDITOR_MUTATION_OPTIONS = {
 	only: ['editorChange', 'modal'],
 	preserveScroll: true,
+	preserveState: true,
 	replace: true,
 };
 
@@ -27,7 +28,7 @@ export function closeEditorModal(projectId: number, filters: TranslationFilters)
 export function updateEditorWindow(page: Page) {
 	const editorChange = page.props.editorChange as EditorChange | null | undefined;
 
-	if (!editorChange) {
+	if (!editorChange || !page.flash.success) {
 		return;
 	}
 

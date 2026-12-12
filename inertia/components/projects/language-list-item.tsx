@@ -41,7 +41,11 @@ export function LanguageListItem({ project, code }: { project: Data.Projects.Pro
 				method: 'delete',
 				preserveScroll: true,
 				preserveState: true,
-				onSuccess: () => setDeleteOpen(false),
+				onSuccess: (page) => {
+					if (page.flash.success) {
+						setDeleteOpen(false);
+					}
+				},
 				onFinish: () => setDeleting(false),
 			},
 		);
@@ -56,7 +60,11 @@ export function LanguageListItem({ project, code }: { project: Data.Projects.Pro
 				method: 'put',
 				preserveScroll: true,
 				preserveState: true,
-				onSuccess: () => setDefaultOpen(false),
+				onSuccess: (page) => {
+					if (page.flash.success) {
+						setDefaultOpen(false);
+					}
+				},
 				onFinish: () => setSettingDefault(false),
 			},
 		);
