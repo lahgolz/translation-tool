@@ -108,15 +108,19 @@ export function InvitationRow({ invitation, resendUrl, destroyUrl }: InvitationR
 
 			<TableCell>
 				<div className="flex justify-end gap-1">
-					<Button variant="ghost" size="icon-sm" onClick={handleResend} disabled={resending}>
-						<MailIcon />
-						<span className="sr-only">Resend email</span>
-					</Button>
+					{!invitation.isExpired && (
+						<>
+							<Button variant="ghost" size="icon-sm" onClick={handleResend} disabled={resending}>
+								<MailIcon />
+								<span className="sr-only">Resend email</span>
+							</Button>
 
-					<Button variant="ghost" size="icon-sm" onClick={handleCopyLink}>
-						<CopyIcon />
-						<span className="sr-only">Copy invitation link</span>
-					</Button>
+							<Button variant="ghost" size="icon-sm" onClick={handleCopyLink}>
+								<CopyIcon />
+								<span className="sr-only">Copy invitation link</span>
+							</Button>
+						</>
+					)}
 
 					<AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
 						<AlertDialogTrigger render={<Button variant="ghost" size="icon-sm" />}>

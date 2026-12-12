@@ -27,10 +27,25 @@ export default class InvitationsController {
 			return response.redirect().back();
 		}
 
-		session.flash(
-			'success',
-			result.delivery === 'email' ? 'Invitation email sent' : 'Invitation created. Copy the link to share it.',
-		);
+		session.flash('invitationDelivery', result.delivery);
+
+		switch (result.delivery.status) {
+			case 'queued': {
+				session.flash('success', 'Invitation email queued');
+
+				break;
+			}
+
+			case 'queue_failed': {
+				session.flash('error', 'Invitation created, but the email could not be queued. Copy the link or retry.');
+
+				break;
+			}
+
+			default: {
+				session.flash('success', 'Invitation created. Copy the link to share it.');
+			}
+		}
 
 		return response.redirect().back();
 	}
@@ -40,9 +55,25 @@ export default class InvitationsController {
 		const project = membershipProject(context);
 		const invitation = await this.invitationQuery.findInScope(params.id, project);
 
-		await this.invitationService.sendEmail(invitation);
+		const status = await this.invitationService.resend(invitation);
 
-		session.flash('success', 'Invitation email sent');
+		switch (status) {
+			case 'queued': {
+				session.flash('success', 'Invitation email queued');
+
+				break;
+			}
+
+			case 'queue_failed': {
+				session.flash('error', 'Invitation email could not be queued. You can copy the link or retry.');
+
+				break;
+			}
+
+			default: {
+				session.flash('error', 'This invitation link is no longer active.');
+			}
+		}
 
 		return response.redirect().back();
 	}
@@ -52,9 +83,11 @@ export default class InvitationsController {
 		const project = membershipProject(context);
 		const invitation = await this.invitationQuery.findInScope(params.id, project);
 
-		await this.invitationService.remove(invitation);
-
-		session.flash('success', 'Invitation removed');
+		if (await this.invitationService.remove(invitation)) {
+			session.flash('success', 'Invitation removed');
+		} else {
+			session.flash('error', 'This invitation can no longer be removed.');
+		}
 
 		return response.redirect().back();
 	}

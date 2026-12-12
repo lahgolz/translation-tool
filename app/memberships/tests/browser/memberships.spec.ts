@@ -7,6 +7,7 @@ import { test } from '@japa/runner';
 
 import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
+import Invitation from '#memberships/models/invitation';
 import Membership from '#memberships/models/membership';
 import { createUserWithGrants, grantMembership } from '#test-helpers/grants';
 import { createRole, createViewerRole } from '#test-helpers/roles';
@@ -61,6 +62,54 @@ test.group('Memberships (browser)', (group) => {
 
 		await page.getByRole('tab', { name: /Invitations/ }).click();
 		await page.assertTextContains('body', 'invitee@example.com');
+	});
+
+	test('keeps a rejected invitation form open and shows the exact new link after retry', async ({
+		assert,
+		visit,
+		route,
+		browserContext,
+	}) => {
+		const manager = await createManager();
+		const role = await createViewerRole();
+		const invitee = await UserFactory.merge({ email: 'copy-invitee@example.com' }).create();
+		const original = await invitationService.create({
+			email: invitee.email,
+			project: null,
+			grant: { roleId: Number(role.id), permissionIds: [], languages: [] },
+			invitedBy: manager,
+		});
+		const membership = await Membership.create({ userId: invitee.id, projectId: null, roleId: Number(role.id) });
+
+		await visit(route('home'));
+		await browserContext.loginAs(manager);
+		const page = await visit(route('admin.index'));
+		await page.waitForLoadState('networkidle');
+		await page.getByRole('button', { name: 'Invite user' }).click();
+		const dialog = page.getByRole('dialog');
+		const email = dialog.getByLabel('Email');
+		const submit = dialog.getByRole('button', { name: 'Send invitation' });
+
+		await email.fill(invitee.email);
+		await dialog.getByLabel('Role').click();
+		await page.getByRole('option', { name: 'Viewer' }).click();
+		await dialog.getByLabel('Delivery').click();
+		await page.getByRole('option', { name: 'Copy link' }).click();
+		await submit.click();
+
+		await page.getByText('This person is already a member of all projects').waitFor();
+		await email.waitFor();
+		assert.equal(await email.inputValue(), invitee.email);
+
+		await membership.delete();
+		await email.fill('Copy-Invitee@EXAMPLE.com');
+		await submit.click();
+		const link = dialog.getByRole('textbox', { name: 'Link' });
+		await link.waitFor();
+
+		const saved = await Invitation.findByOrFail('email', invitee.email);
+		assert.notEqual(saved.token, original.token);
+		assert.equal(await link.inputValue(), invitationService.linkFor(saved));
 	});
 
 	test('lists global members as read-only on the project members tab', async ({ visit, route, browserContext }) => {
@@ -145,6 +194,7 @@ test.group('Memberships (browser)', (group) => {
 		await visit(route('home'));
 		await browserContext.loginAs(manager);
 		const page = await visit(route('projects.settings', { projectId: project.id }));
+		await page.waitForLoadState('networkidle');
 		await page.getByRole('tab', { name: 'Members', exact: true }).click();
 		await page.getByRole('button', { name: 'Invite user' }).click();
 		const dialog = page.getByRole('dialog');

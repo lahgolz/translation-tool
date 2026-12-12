@@ -3,6 +3,7 @@ import type { HttpContext } from '@adonisjs/core/http';
 import type { NextFn } from '@adonisjs/core/types/http';
 import BaseInertiaMiddleware from '@adonisjs/inertia/inertia_middleware';
 
+import type { InvitationDelivery } from '#memberships/services/invitation_service';
 import { PermissionResolver } from '#memberships/services/permission_resolver';
 import { PERMISSION } from '#permissions/catalogue';
 import type User from '#users/models/user';
@@ -43,6 +44,7 @@ export default class InertiaMiddleware extends BaseInertiaMiddleware {
 		return {
 			success: session?.flashMessages.get('success') as string | undefined,
 			error: session?.flashMessages.get('error') as string | undefined,
+			invitationDelivery: session?.flashMessages.get('invitationDelivery') as InvitationDelivery | undefined,
 		};
 	}
 

@@ -3,6 +3,7 @@ import testUtils from '@adonisjs/core/services/test_utils';
 import { Acl } from '@holoyan/adonisjs-permissions';
 import { test } from '@japa/runner';
 import { DateTime } from 'luxon';
+import { mock } from 'node:test';
 
 import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
@@ -183,6 +184,77 @@ test.group('Invitation acceptance', (group) => {
 		assert.isNotNull(invitation.acceptedAt);
 	});
 
+	test('leaves guests signed out and creates no account when a link is revoked during submission', async ({
+		assert,
+		client,
+		cleanup,
+	}) => {
+		const role = await createViewerRole();
+		const inviter = await UserFactory.create();
+		const existingUser = await User.create({ email: 'existing-guest@example.com', password: 'secret123' });
+		const newEmail = 'new-guest@example.com';
+		const attempts = [
+			{ email: newEmail, form: { name: 'New Guest', password: 'secret123', password_confirmation: 'secret123' } },
+			{ email: existingUser.email, form: { password: 'secret123' } },
+		];
+
+		// oxlint-disable-next-line unbound-method -- Called with the invitation service instance below.
+		const accept = InvitationService.prototype.accept;
+		const revokeBeforeAccept = mock.method(
+			InvitationService.prototype,
+			'accept',
+			async function (this: InvitationService, ...[token, recipient]: Parameters<InvitationService['accept']>) {
+				const invitation = await Invitation.findByOrFail('token', token);
+				await this.remove(invitation);
+
+				return accept.call(this, token, recipient);
+			},
+		);
+		cleanup(() => revokeBeforeAccept.mock.restore());
+
+		for (const attempt of attempts) {
+			const invitation = await invitationService.create({
+				email: attempt.email,
+				project: null,
+				grant: { roleId: Number(role.id), permissionIds: [], languages: [] },
+				invitedBy: inviter,
+			});
+			const response = await client
+				.post(`/invitations/${invitation.token}/accept`)
+				.redirects(0)
+				.withCsrfToken()
+				.form(attempt.form);
+
+			response.assertFlashMessage('error', 'This invitation link is invalid.');
+			response.assertSessionMissing('auth_web');
+		}
+
+		assert.isNull(await User.findBy('email', newEmail));
+		assert.isNull(await membershipService.findFor(existingUser, null));
+	});
+
+	test('rolls back both registration and token consumption when the grant write fails', async ({ assert, cleanup }) => {
+		const role = await createViewerRole();
+		const invitation = await invitationService.create({
+			email: 'failed-grant@example.com',
+			project: null,
+			grant: { roleId: Number(role.id), permissionIds: [], languages: [] },
+			invitedBy: await UserFactory.create(),
+		});
+		const failGrant = mock.method(MembershipService.prototype, 'create', async () => {
+			throw new Error('Membership write failed');
+		});
+		cleanup(() => failGrant.mock.restore());
+
+		await assert.rejects(
+			async () => invitationService.accept(invitation.token, { name: 'New Guest', password: 'secret123' }),
+			/Membership write failed/,
+		);
+		assert.isNull(await User.findBy('email', invitation.email));
+		await invitation.refresh();
+		assert.isTrue(invitation.isPending);
+	});
+
 	test('atomically consumes an invitation only once', async ({ assert }) => {
 		const role = await createViewerRole();
 		const user = await User.create({ email: 'concurrent-invitee@example.com', password: 'secret123' });
@@ -294,5 +366,51 @@ test.group('Invitation acceptance', (group) => {
 
 		response.assertHeader('location', `/invitations/${invitation.token}`);
 		response.assertFlashMessage('error', 'This invitation has already been used.');
+	});
+});
+
+test.group('Concurrent invitation transitions', (group) => {
+	group.each.setup(async () => testUtils.db().truncate());
+
+	test('serializes competing global invitations and preserves the grant that wins acceptance', async ({ assert }) => {
+		const viewerRole = await createViewerRole();
+		const developerRole = await Acl.role().create({ slug: 'developer', title: 'Developer' });
+		const user = await User.create({ email: 'competing-invitee@example.com', password: 'secret123' });
+		const invitedBy = await UserFactory.create();
+		const issued = await Promise.all(
+			[viewerRole, developerRole].map(async (role) =>
+				invitationService.create({
+					email: user.email,
+					project: null,
+					grant: { roleId: Number(role.id), permissionIds: [], languages: [] },
+					invitedBy,
+				}),
+			),
+		);
+		const pending = await Invitation.query().where('email', user.email).whereNull('acceptedAt');
+		assert.lengthOf(pending, 1);
+		const [current] = pending;
+		const [first, second] = issued;
+		const displaced = first.token === current.token ? second : first;
+		assert.isNull(await Invitation.findBy('id', displaced.id));
+
+		// Older data can have two pending links for the same recipient and scope.
+		const sibling = await Invitation.create({
+			email: user.email,
+			roleId: displaced.roleId,
+			token: 'legacy-sibling',
+			expiresAt: current.expiresAt,
+			invitedByUserId: invitedBy.id,
+		});
+		const results = await Promise.all([
+			invitationService.accept(current.token, user),
+			invitationService.accept(sibling.token, user),
+		]);
+
+		const accepted = results.filter((result) => result.success);
+		assert.lengthOf(accepted, 1);
+		assert.deepInclude(results, { success: false, failure: 'already_member' });
+		const membership = await Membership.query().where('userId', user.id).whereNull('projectId').firstOrFail();
+		assert.equal(membership.roleId, accepted[0].invitation.roleId);
 	});
 });

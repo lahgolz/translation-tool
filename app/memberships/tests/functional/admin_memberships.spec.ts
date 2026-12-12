@@ -3,6 +3,8 @@ import testUtils from '@adonisjs/core/services/test_utils';
 import mail from '@adonisjs/mail/services/main';
 import { Acl } from '@holoyan/adonisjs-permissions';
 import { test } from '@japa/runner';
+import { DateTime } from 'luxon';
+import { mock } from 'node:test';
 
 import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
@@ -141,9 +143,10 @@ test.group('Admin memberships', (group) => {
 		const manager = await createManager();
 		const role = await createRole('viewer', 'Viewer');
 
-		await client
+		const response = await client
 			.post('/admin/invitations')
 			.loginAs(manager)
+			.redirects(0)
 			.withCsrfToken()
 			.form({ email: 'emailed@example.com', delivery: 'email', mode: 'role', roleId: String(role.id) });
 
@@ -151,19 +154,36 @@ test.group('Admin memberships', (group) => {
 
 		const invitation = await Invitation.findByOrFail('email', 'emailed@example.com');
 		assert.isString(invitation.token);
+		response.assertFlashMessage('success', 'Invitation email queued');
+		response.assertFlashMessage('invitationDelivery', { invitationId: invitation.id, status: 'queued' });
 	});
 
-	test('does not send an email when delivery is link', async ({ client }) => {
+	test('returns the exact replacement link for a normalized email without queuing mail', async ({ client, assert }) => {
 		using fake = mail.fake();
 		const manager = await createManager();
 		const role = await createRole('viewer', 'Viewer');
+		const original = await invitationService.create({
+			email: 'linked@example.com',
+			project: null,
+			grant: { roleId: Number(role.id), permissionIds: [], languages: [] },
+			invitedBy: manager,
+		});
 
-		await client
+		const response = await client
 			.post('/admin/invitations')
 			.loginAs(manager)
+			.redirects(0)
 			.withCsrfToken()
-			.form({ email: 'linked@example.com', delivery: 'link', mode: 'role', roleId: String(role.id) });
+			.form({ email: 'Linked@EXAMPLE.com', delivery: 'link', mode: 'role', roleId: String(role.id) });
 
+		const replacement = await Invitation.findByOrFail('email', original.email);
+		assert.notEqual(replacement.token, original.token);
+		assert.isNull(await Invitation.findBy('id', original.id));
+		response.assertFlashMessage('invitationDelivery', {
+			invitationId: replacement.id,
+			status: 'link',
+			url: invitationService.linkFor(replacement),
+		});
 		fake.mails.assertNoneQueued();
 	});
 
@@ -220,25 +240,88 @@ test.group('Admin memberships', (group) => {
 		response.assertFlashMessage('error', "You don't have permission to do that.");
 	});
 
-	test('resends an invitation email', async ({ client }) => {
-		using fake = mail.fake();
+	test('preserves the link and grant after queueing fails and retries the same invitation', async ({
+		client,
+		assert,
+	}) => {
 		const manager = await createManager();
 		const role = await createRole('viewer', 'Viewer');
-		const invitation = await invitationService.create({
-			email: 'resend@example.com',
-			project: null,
-			grant: { roleId: Number(role.id), permissionIds: [], languages: [] },
-			invitedBy: manager,
+		const email = 'resend@example.com';
+		const failure = mock.method(mail, 'sendLater', async () => {
+			throw new Error('Queue unavailable');
 		});
 
-		const response = await client
+		try {
+			const response = await client
+				.post('/admin/invitations')
+				.loginAs(manager)
+				.redirects(0)
+				.withCsrfToken()
+				.form({ email, delivery: 'email', mode: 'role', roleId: String(role.id) });
+			const invitation = await Invitation.findByOrFail('email', email);
+
+			response.assertFlashMessage(
+				'error',
+				'Invitation created, but the email could not be queued. Copy the link or retry.',
+			);
+			response.assertFlashMessage('invitationDelivery', {
+				invitationId: invitation.id,
+				status: 'queue_failed',
+				url: invitationService.linkFor(invitation),
+			});
+			assert.isTrue(invitation.isPending);
+		} finally {
+			failure.mock.restore();
+		}
+
+		using fake = mail.fake();
+		const invitation = await Invitation.findByOrFail('email', email);
+		const { expiresAt, token, projectId, roleId } = invitation;
+		const url = invitationService.linkFor(invitation);
+		const retry = await client
 			.post(`/admin/invitations/${invitation.id}/resend`)
 			.loginAs(manager)
 			.redirects(0)
 			.withCsrfToken();
 
-		response.assertStatus(302);
-		fake.mails.assertQueued(InvitationNotification, ({ message }) => message.hasTo('resend@example.com'));
+		retry.assertFlashMessage('success', 'Invitation email queued');
+		fake.mails.assertQueued(
+			InvitationNotification,
+			(notification) => notification.invitationUrl === url && notification.message.hasTo(email),
+		);
+		await invitation.refresh();
+		assert.deepInclude(invitation, { token, projectId, roleId });
+		assert.equal(invitation.expiresAt.toMillis(), expiresAt.toMillis());
+	});
+
+	test('refuses to queue email for an expired or accepted invitation', async ({ client }) => {
+		using fake = mail.fake();
+		const manager = await createManager();
+		const role = await createRole('viewer', 'Viewer');
+		const expired = await Invitation.create({
+			email: 'expired@example.com',
+			roleId: Number(role.id),
+			token: 'expired',
+			expiresAt: DateTime.now().minus({ days: 1 }),
+		});
+		const accepted = await Invitation.create({
+			email: 'accepted@example.com',
+			roleId: Number(role.id),
+			token: 'accepted',
+			expiresAt: DateTime.now().plus({ days: 1 }),
+			acceptedAt: DateTime.now(),
+		});
+
+		for (const invitation of [expired, accepted]) {
+			const response = await client
+				.post(`/admin/invitations/${invitation.id}/resend`)
+				.loginAs(manager)
+				.redirects(0)
+				.withCsrfToken();
+
+			response.assertFlashMessage('error', 'This invitation link is no longer active.');
+		}
+		fake.mails.assertNoneQueued();
 	});
 
 	test('removes a pending invitation', async ({ client, assert }) => {

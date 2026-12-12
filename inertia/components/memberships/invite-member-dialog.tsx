@@ -116,12 +116,16 @@ export function InviteMemberDialog({ scope, inviteUrl, roleOptions, permissionOp
 					<Form
 						action={{ url: inviteUrl, method: 'post' }}
 						onSuccess={(page) => {
-							if (delivery.value === 'link') {
-								const invitations = (page.props as { invitations?: Data.Memberships.Invitation[] }).invitations;
+							const result = page.flash.invitationDelivery;
 
-								setCreatedUrl(invitations?.find((invitation) => invitation.email === email)?.url ?? null);
-							} else {
+							if (!result) {
+								return;
+							}
+
+							if (result.status === 'queued') {
 								handleOpenChange(false);
+							} else {
+								setCreatedUrl(result.url);
 							}
 						}}
 					>

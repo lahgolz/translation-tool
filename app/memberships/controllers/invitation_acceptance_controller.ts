@@ -13,6 +13,7 @@ const FAILURE_MESSAGES: Record<InvitationFailure, string> = {
 	expired: 'This invitation link has expired.',
 	accepted: 'This invitation has already been used.',
 	wrong_account: 'This invitation was sent to a different email address.',
+	account_exists: 'An account already exists for this invitation. Sign in to accept it.',
 	already_member: 'You already have access, this invitation is no longer needed.',
 	languages_unavailable: 'This invitation includes a language that is no longer available. Ask for a new invitation.',
 	grant_unavailable: 'This invitation no longer grants access. Ask for a new invitation.',
@@ -58,21 +59,15 @@ export default class InvitationAcceptanceController {
 			return response.redirect().toRoute('invitations.show', { token: params.token });
 		}
 
-		const acceptedAs = user ?? (await this.authenticate(invitation.email, request));
+		const recipient = user ?? (await this.getRecipient(invitation.email, request));
 
-		if (!acceptedAs) {
+		if (!recipient) {
 			session.flash('error', 'Invalid email or password');
 
 			return response.redirect().back();
 		}
 
-		if (!user) {
-			await auth.use('web').login(acceptedAs);
-		}
-
-		session.put('authVersion', acceptedAs.authVersion);
-
-		const result = await this.invitationService.accept(params.token, acceptedAs);
+		const result = await this.invitationService.accept(params.token, recipient);
 
 		if (!result.success) {
 			session.flash('error', FAILURE_MESSAGES[result.failure]);
@@ -80,6 +75,13 @@ export default class InvitationAcceptanceController {
 			return response.redirect().toRoute('invitations.show', { token: params.token });
 		}
 
+		const acceptedAs = result.user;
+
+		if (!user) {
+			await auth.use('web').login(acceptedAs);
+		}
+
+		session.put('authVersion', acceptedAs.authVersion);
 		session.flash(
 			'success',
 			`You now have access to ${result.invitation.project ? result.invitation.project.name : 'all projects'}`,
@@ -95,7 +97,7 @@ export default class InvitationAcceptanceController {
 			: response.redirect().toRoute('projects.index');
 	}
 
-	private async authenticate(email: string, request: HttpContext['request']) {
+	private async getRecipient(email: string, request: HttpContext['request']) {
 		const existingAccount = await this.invitationService.findUserByEmail(email);
 
 		if (existingAccount) {
@@ -104,8 +106,6 @@ export default class InvitationAcceptanceController {
 			return this.invitationAcceptanceService.login(email, password, request.ip());
 		}
 
-		const { name, password } = await request.validateUsing(registerForInvitationValidator);
-
-		return this.invitationAcceptanceService.register(email, name, password);
+		return request.validateUsing(registerForInvitationValidator);
 	}
 }

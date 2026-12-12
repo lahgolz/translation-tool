@@ -56,10 +56,6 @@ export class InvitationAcceptanceService {
 			throw error;
 		}
 	}
-
-	async register(email: string, name: string, password: string) {
-		return User.create({ email, name, password });
-	}
 }
 
 export default InvitationAcceptanceService;
