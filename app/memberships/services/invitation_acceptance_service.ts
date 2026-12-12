@@ -1,15 +1,11 @@
-import { errors } from '@adonisjs/auth';
 import { inject } from '@adonisjs/core';
-import limiter from '@adonisjs/limiter/services/main';
 
 import { hasActiveLanguages } from '#projects/project_language_scope';
-import User from '#users/models/user';
+import type User from '#users/models/user';
 
 import type Invitation from '../models/invitation.ts';
 import { InvitationService, type InvitationFailure } from './invitation_service.ts';
 import { MembershipService } from './membership_service.ts';
-
-const MAX_LOGIN_ATTEMPTS = 5;
 
 @inject()
 export class InvitationAcceptanceService {
@@ -38,23 +34,6 @@ export class InvitationAcceptanceService {
 		}
 
 		return user && (await this.membershipService.hasAccess(user, invitation.project ?? null)) ? 'already_member' : null;
-	}
-
-	async login(email: string, password: string, ip: string) {
-		const loginLimiter = limiter.use({ requests: MAX_LOGIN_ATTEMPTS, duration: '1 min', blockDuration: '20 mins' });
-		const key = `invitation_login_${ip}_${email}`;
-
-		try {
-			const [limitError, user] = await loginLimiter.penalize(key, async () => User.verifyCredentials(email, password));
-
-			return limitError ? null : user;
-		} catch (error) {
-			if (error instanceof errors.E_INVALID_CREDENTIALS) {
-				return null;
-			}
-
-			throw error;
-		}
 	}
 }
 

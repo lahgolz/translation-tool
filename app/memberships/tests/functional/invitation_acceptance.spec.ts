@@ -5,6 +5,7 @@ import { test } from '@japa/runner';
 import { DateTime } from 'luxon';
 import { mock } from 'node:test';
 
+import { PasswordResetService } from '#auth/services/password_reset_service';
 import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
 import { createViewerRole } from '#test-helpers/roles';
@@ -17,6 +18,7 @@ import { MembershipService } from '../../services/membership_service.ts';
 
 const invitationService = await app.container.make(InvitationService);
 const membershipService = await app.container.make(MembershipService);
+const passwordResetService = await app.container.make(PasswordResetService);
 
 test.group('Invitation acceptance', (group) => {
 	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
@@ -139,11 +141,13 @@ test.group('Invitation acceptance', (group) => {
 
 		const user = await User.findByOrFail('email', 'brand-new@example.com');
 		assert.equal(user.name, 'Brand New');
+		response.assertSession('auth_web', user.id);
+		response.assertSession('authVersion', user.authVersion);
 
 		await invitation.refresh();
 		assert.isNotNull(invitation.acceptedAt);
 
-		const projectsResponse = await client.get('/projects').loginAs(user);
+		const projectsResponse = await client.get('/projects').withSession(response.session());
 		projectsResponse.assertStatus(200);
 	});
 
@@ -151,7 +155,7 @@ test.group('Invitation acceptance', (group) => {
 		const role = await createViewerRole();
 		const project = await ProjectFactory.create();
 
-		await User.create({ email: 'project-invitee@example.com', password: 'secret123' });
+		const user = await User.create({ email: 'project-invitee@example.com', password: 'secret123' });
 
 		const invitation = await invitationService.create({
 			email: 'project-invitee@example.com',
@@ -179,9 +183,51 @@ test.group('Invitation acceptance', (group) => {
 			.form({ password: 'secret123' });
 
 		response.assertHeader('location', `/projects/${project.id}`);
+		response.assertSession('auth_web', user.id);
+		response.assertSession('authVersion', user.authVersion);
 
 		await invitation.refresh();
 		assert.isNotNull(invitation.acceptedAt);
+
+		const resetToken = await passwordResetService.generateFor(user);
+		assert.isTrue(await passwordResetService.resetPassword(resetToken, 'new-password'));
+
+		const stale = await client.get('/projects').redirects(0).withSession(response.session());
+		stale.assertHeader('location', '/login');
+		stale.assertSessionMissing('auth_web');
+	});
+
+	test('limits invited sign-in without consuming the invitation or blocking regular sign-in', async ({
+		client,
+		assert,
+	}) => {
+		const role = await createViewerRole();
+		const user = await User.create({ email: 'limited-invitee@example.com', password: 'secret123' });
+		const invitation = await invitationService.create({
+			email: user.email,
+			project: null,
+			grant: { roleId: Number(role.id), permissionIds: [], languages: [] },
+			invitedBy: await UserFactory.create(),
+		});
+		const inviteUrl = `/invitations/${invitation.token}/accept`;
+
+		for (let attempt = 0; attempt < 5; attempt += 1) {
+			await client.post(inviteUrl).redirects(0).withCsrfToken().form({ password: 'wrong-password' });
+		}
+
+		const blocked = await client.post(inviteUrl).redirects(0).withCsrfToken().form({ password: 'secret123' });
+		blocked.assertFlashMessage('error', 'Invalid email or password');
+		blocked.assertSessionMissing('auth_web');
+		await invitation.refresh();
+		assert.isTrue(invitation.isPending);
+		assert.isNull(await membershipService.findFor(user, null));
+
+		const regular = await client
+			.post('/login')
+			.redirects(0)
+			.withCsrfToken()
+			.form({ email: user.email, password: 'secret123' });
+		regular.assertSession('auth_web', user.id);
 	});
 
 	test('leaves guests signed out and creates no account when a link is revoked during submission', async ({

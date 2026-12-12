@@ -1,6 +1,7 @@
 import { inject } from '@adonisjs/core';
 import type { HttpContext } from '@adonisjs/core/http';
 
+import { SessionService } from '#auth/services/session_service';
 import { ProjectPolicy } from '#projects/policies/project_policy';
 
 import { InvitationAcceptanceService } from '../services/invitation_acceptance_service.ts';
@@ -24,6 +25,7 @@ export default class InvitationAcceptanceController {
 	constructor(
 		private invitationAcceptanceService: InvitationAcceptanceService,
 		private invitationService: InvitationService,
+		private sessionService: SessionService,
 		private projectPolicy: ProjectPolicy,
 		private permissionResolver: PermissionResolver,
 	) {}
@@ -48,7 +50,8 @@ export default class InvitationAcceptanceController {
 		});
 	}
 
-	async accept({ params, auth, request, response, session }: HttpContext) {
+	async accept(context: HttpContext) {
+		const { params, auth, request, response, session } = context;
 		const invitation = await this.invitationService.findByToken(params.token);
 		const user = auth.user ?? null;
 		const failure = await this.invitationAcceptanceService.statusOf(invitation, user);
@@ -78,10 +81,9 @@ export default class InvitationAcceptanceController {
 		const acceptedAs = result.user;
 
 		if (!user) {
-			await auth.use('web').login(acceptedAs);
+			await this.sessionService.establish(context, acceptedAs);
 		}
 
-		session.put('authVersion', acceptedAs.authVersion);
 		session.flash(
 			'success',
 			`You now have access to ${result.invitation.project ? result.invitation.project.name : 'all projects'}`,
@@ -102,8 +104,9 @@ export default class InvitationAcceptanceController {
 
 		if (existingAccount) {
 			const { password } = await request.validateUsing(loginForInvitationValidator);
+			const result = await this.sessionService.authenticate('invitation_login', email, password, request.ip());
 
-			return this.invitationAcceptanceService.login(email, password, request.ip());
+			return result.status === 'success' ? result.user : null;
 		}
 
 		return request.validateUsing(registerForInvitationValidator);

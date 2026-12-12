@@ -1,9 +1,14 @@
 import { errors } from '@adonisjs/auth';
+import type { HttpContext } from '@adonisjs/core/http';
 import limiter from '@adonisjs/limiter/services/main';
 
-import User from '#users/models/user';
+import User, { INITIAL_AUTH_VERSION } from '#users/models/user';
 
 const MAX_LOGIN_ATTEMPTS = 5;
+const AUTH_VERSION_KEY = 'authVersion';
+
+type LoginFlow = 'login' | 'invitation_login';
+type SessionContext = Pick<HttpContext, 'auth' | 'session'>;
 
 export type LoginResult =
 	| { status: 'success'; user: User }
@@ -11,9 +16,9 @@ export type LoginResult =
 	| { status: 'invalid' };
 
 export class SessionService {
-	async authenticate(email: string, password: string, ip: string): Promise<LoginResult> {
+	async authenticate(flow: LoginFlow, email: string, password: string, ip: string): Promise<LoginResult> {
 		const loginLimiter = limiter.use({ requests: MAX_LOGIN_ATTEMPTS, duration: '1 min', blockDuration: '20 mins' });
-		const key = `login_${ip}_${email}`;
+		const key = `${flow}_${ip}_${email}`;
 
 		try {
 			const [limitError, user] = await loginLimiter.penalize(key, async () => User.verifyCredentials(email, password));
@@ -29,6 +34,29 @@ export class SessionService {
 			}
 
 			throw error;
+		}
+	}
+
+	async establish({ auth, session }: SessionContext, user: User) {
+		await auth.use('web').login(user);
+		session.put(AUTH_VERSION_KEY, user.authVersion);
+	}
+
+	async check({ auth, session }: SessionContext) {
+		await auth.check();
+
+		const user = auth.user;
+
+		if (!user) {
+			return;
+		}
+
+		const sessionVersion = session.get(AUTH_VERSION_KEY);
+
+		if (sessionVersion === undefined && user.authVersion === INITIAL_AUTH_VERSION) {
+			session.put(AUTH_VERSION_KEY, INITIAL_AUTH_VERSION);
+		} else if (sessionVersion !== user.authVersion) {
+			await auth.use('web').logout();
 		}
 	}
 }

@@ -16,9 +16,10 @@ export default class SessionController {
 		return inertia.render('auth/login', {});
 	}
 
-	async store({ request, auth, response, session }: HttpContext) {
+	async store(context: HttpContext) {
+		const { request, response, session } = context;
 		const { email, password } = await request.validateUsing(loginValidator);
-		const result = await this.sessionService.authenticate(email, password, request.ip());
+		const result = await this.sessionService.authenticate('login', email, password, request.ip());
 
 		if (result.status === 'limited') {
 			session.flash(
@@ -35,8 +36,7 @@ export default class SessionController {
 			return response.redirect().back();
 		}
 
-		await auth.use('web').login(result.user);
-		session.put('authVersion', result.user.authVersion);
+		await this.sessionService.establish(context, result.user);
 
 		return response.redirect().toRoute('projects.index');
 	}

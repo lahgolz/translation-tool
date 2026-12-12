@@ -7,6 +7,8 @@ import type { AclModelInterface } from '@holoyan/adonisjs-permissions/types';
 
 import { UserSchema } from '#database/schema';
 
+export const INITIAL_AUTH_VERSION = 1;
+
 @MorphMap('users')
 export default class User
 	extends compose(UserSchema, withAuthFinder(hash), hasPermissions())
@@ -15,7 +17,7 @@ export default class User
 	@beforeCreate()
 	static assignDefaultAuthVersion(user: User) {
 		// oxlint-disable-next-line typescript/no-unnecessary-condition - undefined at runtime pre-insert, despite the generated type
-		user.authVersion ??= 1;
+		user.authVersion ??= INITIAL_AUTH_VERSION;
 	}
 
 	getModelId() {

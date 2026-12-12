@@ -2,6 +2,7 @@ import app from '@adonisjs/core/services/app';
 import testUtils from '@adonisjs/core/services/test_utils';
 import mail from '@adonisjs/mail/services/main';
 import { test, timeTravel } from '@japa/runner';
+import { mock } from 'node:test';
 
 import Token, { TokenType } from '#common/models/token';
 import { createTestUser, TEST_USER_PASSWORD } from '#test-helpers/users';
@@ -179,25 +180,27 @@ test.group('Password reset', (group) => {
 		response.assertFlashMessage('error', 'This password reset link is invalid or has expired.');
 	});
 
-	test('atomically consumes a password reset token only once', async ({ assert }) => {
-		const user = await createTestUser('concurrent-reset@example.com');
+	test('keeps the password, session version, and reset link when the password write fails', async ({ assert }) => {
+		const user = await createTestUser();
+		const { authVersion, password } = user;
 		const token = await passwordResetService.generateFor(user);
+		const failedSave = mock.method(User.prototype, 'save', async () => {
+			throw new Error('Password write failed');
+		});
 
-		const results = await Promise.all([passwordResetService.consume(token), passwordResetService.consume(token)]);
+		try {
+			await assert.rejects(
+				async () => passwordResetService.resetPassword(token, 'new-secret123'),
+				/Password write failed/,
+			);
+		} finally {
+			failedSave.mock.restore();
+		}
 
-		assert.lengthOf(
-			results.filter((result) => result !== null),
-			1,
-		);
-	});
-
-	test('does not leave more than one valid token when generation races', async ({ assert }) => {
-		const user = await createTestUser('concurrent-generate@example.com');
-
-		await Promise.all([passwordResetService.generateFor(user), passwordResetService.generateFor(user)]);
-
-		const tokens = await Token.query().where('userId', user.id).where('type', TokenType.PasswordReset);
-		assert.lengthOf(tokens, 1);
+		await user.refresh();
+		assert.equal(user.password, password);
+		assert.equal(user.authVersion, authVersion);
+		assert.isTrue(await passwordResetService.resetPassword(token, 'new-secret123'));
 	});
 
 	test('throttles repeated reset requests for the same recipient', async ({ client }) => {
@@ -255,10 +258,18 @@ test.group('Password reset', (group) => {
 		response.assertFlashMessage('error', 'Invalid email or password');
 	});
 
-	test('increments the auth version on a successful reset, invalidating prior sessions', async ({ client, assert }) => {
+	test('invalidates an existing login session after a successful reset', async ({ client, assert }) => {
 		const user = await createTestUser();
 		const initialVersion = user.authVersion;
 		const token = await passwordResetService.generateFor(user);
+		const login = await client
+			.post('/login')
+			.redirects(0)
+			.withCsrfToken()
+			.form({ email: user.email, password: TEST_USER_PASSWORD });
+
+		login.assertSession('auth_web', user.id);
+		login.assertSession('authVersion', initialVersion);
 
 		await client
 			.post('/reset-password')
@@ -267,6 +278,10 @@ test.group('Password reset', (group) => {
 
 		await user.refresh();
 		assert.equal(user.authVersion, initialVersion + 1);
+
+		const stale = await client.get('/projects').redirects(0).withSession(login.session());
+		stale.assertHeader('location', '/login');
+		stale.assertSessionMissing('auth_web');
 	});
 
 	test('requires the new password to meet the minimum length', async ({ client }) => {
@@ -318,5 +333,45 @@ test.group('Password reset', (group) => {
 		response.assertStatus(302);
 
 		await User.verifyCredentials(user.email, TEST_USER_PASSWORD);
+	});
+});
+
+test.group('Concurrent password resets', (group) => {
+	group.each.setup(async () => testUtils.db().truncate());
+
+	test('commits exactly one full reset of a link that is submitted twice', async ({ assert }) => {
+		const user = await createTestUser('concurrent-reset@example.com');
+		const token = await passwordResetService.generateFor(user);
+		const passwords = ['first-password', 'second-password'];
+		const results = await Promise.all(
+			passwords.map(async (password) => passwordResetService.resetPassword(token, password)),
+		);
+
+		assert.sameMembers(results, [true, false]);
+		const updated = await User.verifyCredentials(user.email, passwords[results.indexOf(true)]);
+		assert.equal(updated.authVersion, user.authVersion + 1);
+	});
+
+	test('keeps exactly one link when reset requests race', async ({ assert }) => {
+		const user = await createTestUser('concurrent-issue@example.com');
+
+		await Promise.all([passwordResetService.generateFor(user), passwordResetService.generateFor(user)]);
+
+		const tokens = await Token.query().where('userId', user.id).where('type', TokenType.PasswordReset);
+		assert.lengthOf(tokens, 1);
+	});
+
+	test('lets the replacement link survive a concurrent submission of the previous link', async ({ assert }) => {
+		const user = await createTestUser('concurrent-reissue@example.com');
+		const previous = await passwordResetService.generateFor(user);
+		const [reset, replacement] = await Promise.all([
+			passwordResetService.resetPassword(previous, 'first-password'),
+			passwordResetService.generateFor(user),
+		]);
+
+		assert.isFalse(await passwordResetService.resetPassword(previous, 'stale-password'));
+		assert.isTrue(await passwordResetService.resetPassword(replacement, 'second-password'));
+		const updated = await User.verifyCredentials(user.email, 'second-password');
+		assert.equal(updated.authVersion, user.authVersion + (reset ? 2 : 1));
 	});
 });
