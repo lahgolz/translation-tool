@@ -18,6 +18,8 @@ import path from 'node:path';
 
 import { logBrowser } from '#test-helpers/log_browser';
 
+import { prepareTestDatabase, truncateTestDatabase } from './database.ts';
+
 /**
  * This file is imported by the "bin/test.ts" entrypoint file
  */
@@ -61,17 +63,31 @@ export const plugins: Config['plugins'] = [
  * The teardown functions are executer after all the tests
  */
 export const runnerHooks: Required<Pick<Config, 'setup' | 'teardown'>> = {
-	setup: [async () => testUtils.db().truncate()],
-	teardown: [],
+	setup: [],
+	teardown: [truncateTestDatabase],
 };
+
+export { removeTestDatabase } from './database.ts';
 
 /**
  * Configure suites by tapping into the test suite instance.
  * Learn more - https://japa.dev/docs/test-suites#lifecycle-hooks
  */
 export const configureSuite: Config['configureSuite'] = (suite) => {
-	suite.onTest((test) => test.setup(async () => limiter.clear(['memory'])));
-	suite.onGroup((group) => group.each.setup(async () => limiter.clear(['memory'])));
+	if (suite.name === 'pure') {
+		return suite;
+	}
+
+	suite.setup(prepareTestDatabase);
+
+	const resetTestState = async () => {
+		await limiter.clear(['memory']);
+
+		return suite.name === 'concurrency' ? truncateTestDatabase : testUtils.db().wrapInGlobalTransaction();
+	};
+
+	suite.onTest((test) => test.setup(resetTestState));
+	suite.onGroup((group) => group.each.setup(resetTestState));
 
 	if (['browser', 'functional', 'e2e'].includes(suite.name)) {
 		return suite.setup(async () => testUtils.httpServer().start());

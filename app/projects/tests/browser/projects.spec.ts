@@ -1,6 +1,5 @@
 // oxlint-disable unbound-method
 
-import testUtils from '@adonisjs/core/services/test_utils';
 import drive from '@adonisjs/drive/services/main';
 import { test } from '@japa/runner';
 
@@ -14,9 +13,7 @@ async function createProjectManager() {
 	return createUserWithGrants(['project.view', 'project.manage']);
 }
 
-test.group('Projects (browser)', (group) => {
-	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
-
+test.group('Projects (browser)', () => {
 	test('creates a project and switches to it from the list', async ({ visit, route, browserContext }) => {
 		await visit(route('home'));
 
@@ -25,6 +22,7 @@ test.group('Projects (browser)', (group) => {
 		await browserContext.loginAs(user);
 
 		const page = await visit(route('projects.index'));
+
 		await page.waitForLoadState('networkidle');
 
 		await page.getByRole('button', { name: 'New project' }).click();
@@ -35,7 +33,9 @@ test.group('Projects (browser)', (group) => {
 		await page.getByRole('button', { name: 'Create project' }).click();
 
 		await page.waitForURL(/\/projects\/\d+$/);
+
 		const project = await Project.findByOrFail('name', 'Marketing site');
+
 		await page.assertPath(`/projects/${project.id}`);
 		await page.assertTextContains('body', 'Marketing site');
 
@@ -53,6 +53,7 @@ test.group('Projects (browser)', (group) => {
 		await browserContext.loginAs(user);
 
 		const page = await visit(route('projects.index'));
+
 		await page.waitForLoadState('networkidle');
 
 		await page.getByRole('button', { name: 'New project' }).click();
@@ -78,6 +79,7 @@ test.group('Projects (browser)', (group) => {
 		await browserContext.loginAs(user);
 
 		const page = await visit(route('projects.index'));
+
 		await page.waitForLoadState('networkidle');
 
 		await page.getByRole('button', { name: 'New project' }).click();
@@ -88,8 +90,11 @@ test.group('Projects (browser)', (group) => {
 		await page.getByRole('button', { name: 'Create project' }).click();
 
 		await page.waitForURL(/\/projects\/\d+$/);
+
 		const project = await Project.findByOrFail('name', 'Marketing site');
+
 		await page.assertPath(`/projects/${project.id}`);
+
 		await page.locator('[data-slot="project-picture"]').waitFor({ state: 'attached' });
 	});
 
@@ -105,12 +110,14 @@ test.group('Projects (browser)', (group) => {
 		await browserContext.loginAs(user);
 
 		const page = await visit(route('projects.index'));
+
 		await page.waitForLoadState('networkidle');
 
 		await page.getByRole('button', { name: 'Project actions' }).click();
 		await page.getByRole('menuitem', { name: 'Settings' }).click();
 
 		await page.assertPath(`/projects/${project.id}/settings`);
+
 		await page.getByLabel('Name').fill('Marketing Site Renamed');
 		await page.getByRole('button', { name: 'Save changes' }).click();
 
@@ -129,6 +136,7 @@ test.group('Projects (browser)', (group) => {
 		await browserContext.loginAs(user);
 
 		const page = await visit(route('projects.show', { projectId: project.id }));
+
 		await page.waitForLoadState('networkidle');
 
 		await page.getByRole('link', { name: 'Settings' }).click();
@@ -147,14 +155,18 @@ test.group('Projects (browser)', (group) => {
 
 		await visit(route('home'));
 		await browserContext.loginAs(manager);
+
 		const page = await visit(route('projects.index'));
 
 		await page.assertNotExists(page.getByRole('button', { name: 'New project' }));
 		await page.assertNotExists(page.getByRole('link', { name: unrelated.name }));
+
 		await page.getByRole('link', { name: project.name, exact: true }).click();
 
 		await page.assertPath(`/projects/${project.id}/settings`);
+
 		await page.getByRole('tab', { name: 'Members', exact: true }).first().waitFor();
+
 		await page.assertNotExists(page.getByRole('tab', { name: 'Languages', exact: true }));
 		await page.assertNotExists(page.getByRole('tab', { name: 'General', exact: true }));
 	});
@@ -172,6 +184,7 @@ test.group('Projects (browser)', (group) => {
 		await browserContext.loginAs(user);
 
 		const page = await visit(route('projects.settings', { projectId: project.id }));
+
 		await page.waitForLoadState('networkidle');
 
 		await page.getByRole('button', { name: 'Change project picture' }).click();
@@ -181,6 +194,7 @@ test.group('Projects (browser)', (group) => {
 		await page.getByRole('button', { name: 'Save' }).click();
 
 		await page.assertPath(`/projects/${project.id}/settings`);
+
 		await page.locator('[data-slot="project-picture"]').waitFor({ state: 'attached' });
 	});
 
@@ -195,10 +209,13 @@ test.group('Projects (browser)', (group) => {
 		await browserContext.loginAs(user);
 
 		const page = await visit(route('projects.settings', { projectId: project.id }));
+
 		await page.waitForLoadState('networkidle');
 
 		await page.getByRole('tab', { name: 'Languages' }).click();
+
 		const language = page.getByRole('combobox', { name: 'Add a language' });
+
 		await language.fill('Magyarország');
 		await page.getByRole('option', { name: /Hungarian/ }).waitFor();
 		await language.press('Enter');
@@ -217,26 +234,34 @@ test.group('Projects (browser)', (group) => {
 		const user = await createProjectManager();
 		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
 		const assignment = await Membership.create({ userId: user.id, projectId: project.id });
+
 		await assignment.related('languages').create({ languageCode: 'fr' });
 
 		await visit(route('home'));
 		await browserContext.loginAs(user);
+
 		const page = await visit(route('projects.settings', { projectId: project.id }));
+
 		await page.waitForLoadState('networkidle');
 		await page.getByRole('tab', { name: 'Languages' }).click();
 
 		const language = page.getByRole('combobox', { name: 'Add a language' });
+
 		await language.fill('French');
 		await page.getByRole('option', { name: 'French | Français (fr)', exact: true }).click();
+
 		const submit = page.getByRole('button', { name: 'Add language' });
+
 		await submit.click();
 
 		await page.getByText('Remove existing membership assignments for this language before adding it again').waitFor();
+
 		assert.match(await language.inputValue(), /French/);
 
 		await assignment.delete();
 		await submit.click();
 		await page.getByRole('button', { name: 'Remove French | Français (fr)' }).waitFor();
+
 		assert.equal(await language.inputValue(), '');
 	});
 
@@ -246,12 +271,14 @@ test.group('Projects (browser)', (group) => {
 			name: 'Marketing site',
 			defaultLanguage: 'en',
 		}).create();
+
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
 
 		await visit(route('home'));
 		await browserContext.loginAs(user);
 
 		const page = await visit(route('projects.settings', { projectId: project.id }));
+
 		await page.waitForLoadState('networkidle');
 
 		await page.getByRole('tab', { name: 'Languages' }).click();
@@ -268,12 +295,14 @@ test.group('Projects (browser)', (group) => {
 			name: 'Marketing site',
 			defaultLanguage: 'en',
 		}).create();
+
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
 
 		await visit(route('home'));
 		await browserContext.loginAs(user);
 
 		const page = await visit(route('projects.settings', { projectId: project.id }));
+
 		await page.waitForLoadState('networkidle');
 
 		await page.getByRole('tab', { name: 'Languages' }).click();
@@ -285,6 +314,7 @@ test.group('Projects (browser)', (group) => {
 		await page.getByRole('button', { name: 'Change default language' }).click();
 
 		await page.assertPath(`/projects/${project.id}/settings`);
+
 		await page.getByRole('button', { name: 'Remove English | English (en)' }).waitFor({ state: 'attached' });
 	});
 
@@ -294,12 +324,14 @@ test.group('Projects (browser)', (group) => {
 			name: 'Marketing site',
 			defaultLanguage: 'en',
 		}).create();
+
 		await project.related('languages').create({ languageCode: 'en' });
 
 		await visit(route('home'));
 		await browserContext.loginAs(user);
 
 		const page = await visit(route('projects.settings', { projectId: project.id }));
+
 		await page.waitForLoadState('networkidle');
 
 		await page.getByRole('tab', { name: 'Languages' }).click();
@@ -322,12 +354,14 @@ test.group('Projects (browser)', (group) => {
 		await browserContext.loginAs(user);
 
 		const page = await visit(route('projects.settings', { projectId: project.id }));
+
 		await page.waitForLoadState('networkidle');
 
 		await page.getByRole('button', { name: 'Change project picture' }).click();
 		await page.getByRole('button', { name: 'Delete picture' }).click();
 
 		await page.assertPath(`/projects/${project.id}/settings`);
+
 		await page.locator('[data-slot="project-picture"]').waitFor({ state: 'detached' });
 	});
 });

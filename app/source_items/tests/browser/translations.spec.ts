@@ -1,5 +1,4 @@
 import app from '@adonisjs/core/services/app';
-import testUtils from '@adonisjs/core/services/test_utils';
 import { test } from '@japa/runner';
 
 import { ProjectFactory } from '#database/factories/project_factory';
@@ -28,31 +27,36 @@ async function createEditor(project: Project) {
 	);
 }
 
-test.group('Translations (browser)', (group) => {
-	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
-
+test.group('Translations (browser)', () => {
 	test('opens a key from the translations table and edits it in a modal', async ({ visit, route, browserContext }) => {
 		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+
 		await project.related('languages').create({ languageCode: 'en' });
 
 		await visit(route('home'));
 
 		const user = await createEditor(project);
+
 		await browserContext.loginAs(user);
 
 		const actor = await UserFactory.create();
+
 		await sourceItemService.createKey(project, { keyName: 'auth.title', sourceText: 'Sign in' }, actor);
 
 		const showPage = await visit(route('projects.show', { projectId: project.id }));
 
 		await showPage.getByRole('link', { name: 'English | English (en)' }).click();
+
 		await showPage.assertUrlContains(`/projects/${project.id}/translations`);
 		await showPage.assertTextContains('body', 'auth.title');
 
 		const keyCell = showPage.getByRole('cell', { name: 'auth.title', exact: true });
+
 		// const box = await keyCell.boundingBox();
 		await keyCell.click(/* { position: { x: (box?.width ?? 0) - 4, y: (box?.height ?? 0) - 4 } } */);
+
 		await showPage.assertNotExists(showPage.getByLabel('Source text'));
+
 		await showPage.getByLabel('Key name').fill('auth.heading');
 		await showPage.getByRole('button', { name: 'Save changes' }).click();
 
@@ -61,11 +65,13 @@ test.group('Translations (browser)', (group) => {
 
 	test('creates a key from the translations page', async ({ visit, route, browserContext }) => {
 		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+
 		await project.related('languages').create({ languageCode: 'en' });
 
 		await visit(route('home'));
 
 		const user = await createEditor(project);
+
 		await browserContext.loginAs(user);
 
 		const indexPage = await visit(route('projects.translations.index', { projectId: project.id }));
@@ -85,8 +91,11 @@ test.group('Translations (browser)', (group) => {
 		assert,
 	}) => {
 		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
+
 		const user = await createEditor(project);
+
 		await sourceItemService.createKeys(
 			project,
 			Array.from({ length: 105 }, (_, index) => ({ keyName: `key.${index + 1}`, sourceText: 'Source' })),
@@ -96,37 +105,52 @@ test.group('Translations (browser)', (group) => {
 		await browserContext.loginAs(user);
 
 		const indexUrl = route('projects.translations.index', { projectId: project.id }, { qs: { languages: 'fr' } });
+
 		const page = await visit(indexUrl);
+
 		const rows = page.getByRole('row');
 		const target = page.getByRole('link', { name: 'Edit key.1 in French' });
 		const firstPageEnd = page.getByRole('link', { name: 'key.56', exact: true });
 		const secondPageEnd = page.getByRole('link', { name: 'key.6', exact: true });
+
 		await firstPageEnd.waitFor();
+
 		assert.equal(await rows.count(), 51);
+
 		await firstPageEnd.scrollIntoViewIfNeeded();
 		await secondPageEnd.waitFor();
+
 		assert.equal(await rows.count(), 101);
 		assert.equal(new URL(page.url()).search, '?languages=fr');
+
 		await secondPageEnd.scrollIntoViewIfNeeded();
 		await target.waitFor();
+
 		assert.equal(await rows.count(), 106);
 		assert.equal(new URL(page.url()).search, '?languages=fr');
 
 		await target.scrollIntoViewIfNeeded();
+
 		const scrollTop = await page.evaluate('window.scrollY');
+
 		assert.isAbove(Number(scrollTop), 0);
+
 		await target.click();
 		await page.getByLabel('Translation', { exact: true }).waitFor();
+
 		assert.equal(new URL(page.url()).search, '?languages=fr');
+
 		await page.goBack();
 		await page.waitForURL(indexUrl);
 		await page.getByRole('dialog').waitFor({ state: 'hidden' });
+
 		assert.equal(await rows.count(), 106);
 
 		await target.click();
 		await page.getByRole('button', { name: 'Cancel' }).click();
 		await page.waitForURL(indexUrl);
 		await page.getByRole('dialog').waitFor({ state: 'hidden' });
+
 		assert.equal(await page.evaluate('window.scrollY'), scrollTop);
 
 		await target.click();
@@ -134,6 +158,7 @@ test.group('Translations (browser)', (group) => {
 		await page.getByRole('button', { name: 'Save translation' }).click();
 		await page.waitForURL(indexUrl);
 		await page.getByRole('link', { name: 'Traduction', exact: true }).waitFor();
+
 		assert.equal(await rows.count(), 106);
 		assert.equal(await page.evaluate('window.scrollY'), scrollTop);
 	});
@@ -145,14 +170,19 @@ test.group('Translations (browser)', (group) => {
 		assert,
 	}) => {
 		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+
 		await project.related('languages').create({ languageCode: 'en' });
+
 		const user = await createEditor(project);
+
 		await visit(route('home'));
 		await browserContext.loginAs(user);
 
 		const filters = { languages: 'en', state: 'archived' };
 		const indexUrl = route('projects.translations.index', { projectId: project.id }, { qs: filters });
+
 		const page = await visit(indexUrl);
+
 		await page.getByRole('button', { name: 'New key' }).click();
 		await page.getByLabel('Key name').fill('auth.title');
 		await page.getByLabel('Source text').fill('Sign in');
@@ -162,6 +192,7 @@ test.group('Translations (browser)', (group) => {
 		await page.getByText('Nothing archived').waitFor();
 		await page.getByRole('button', { name: 'Active', exact: true }).click();
 		await page.getByRole('link', { name: 'auth.title', exact: true }).waitFor();
+
 		assert.equal(new URL(page.url()).search, '?languages=en');
 	});
 
@@ -171,15 +202,20 @@ test.group('Translations (browser)', (group) => {
 		browserContext,
 	}) => {
 		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
+
 		const user = await createEditor(project);
 		const item = await sourceItemService.createKey(project, { keyName: 'auth.title', sourceText: 'Sign in' }, user);
+
 		await sourceItemService.archiveKey(item, 'No longer used', user);
 		await visit(route('home'));
 		await browserContext.loginAs(user);
 
 		const filters = { languages: 'fr', state: 'archived' };
+
 		const page = await visit(route('projects.keys.edit', { projectId: project.id, id: item.id }, { qs: filters }));
+
 		await page.getByRole('dialog').getByText('auth.title', { exact: true }).waitFor();
 		await page.keyboard.press('Escape');
 		await page.waitForURL(route('projects.translations.index', { projectId: project.id }, { qs: filters }));
@@ -190,26 +226,32 @@ test.group('Translations (browser)', (group) => {
 
 	test('edits a target-language translation from the translations table', async ({ visit, route, browserContext }) => {
 		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
 
 		await visit(route('home'));
 
 		const user = await createEditor(project);
+
 		await browserContext.loginAs(user);
 
 		const actor = await UserFactory.create();
+
 		await sourceItemService.createKey(
 			project,
 			{ keyName: 'auth.title', sourceText: 'Sign in', characterLimit: 5 },
 			actor,
 		);
+
 		const indexPage = await visit(
 			route('projects.translations.index', { projectId: project.id }, { qs: { languages: 'en,fr' } }),
 		);
 
 		await indexPage.getByRole('link', { name: 'Edit auth.title in French' }).click();
 		await indexPage.getByLabel('Translation').fill('Se connecter');
+
 		await indexPage.assertTextContains('body', 'characters over the limit');
+
 		await indexPage.getByRole('button', { name: 'Save translation' }).click();
 
 		await indexPage.assertTextContains('body', 'Se connecter');
@@ -223,14 +265,20 @@ test.group('Translations (browser)', (group) => {
 		browserContext,
 	}) => {
 		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
+
 		const user = await createEditor(project);
+
 		await sourceItemService.createKey(project, { keyName: 'auth.title', sourceText: 'Sign in' }, user);
+
 		const projects = await app.container.make(ProjectService);
 
 		await visit(route('home'));
 		await browserContext.loginAs(user);
+
 		const page = await visit(route('projects.translations.index', { projectId: project.id }));
+
 		await page.getByRole('link', { name: 'Sign in', exact: true }).click();
 		await page.getByRole('textbox', { name: 'Source text' }).fill('Stale source text');
 
@@ -240,12 +288,16 @@ test.group('Translations (browser)', (group) => {
 		await page
 			.getByText('The project’s default language changed. Reopen the editor before submitting again.')
 			.waitFor();
+
 		const draft = page.getByRole('textbox', { name: 'Source text' });
+
 		await draft.waitFor();
+
 		assert.equal(await draft.inputValue(), 'Stale source text');
 
 		const expectedLanguage = page.locator('input[name="expectedDefaultLanguage"]');
 		const save = page.getByRole('button', { name: 'Save source text' });
+
 		if (await save.isVisible()) {
 			assert.equal(await expectedLanguage.inputValue(), 'en');
 		}
@@ -253,25 +305,30 @@ test.group('Translations (browser)', (group) => {
 
 	test('edits source text from the translations table', async ({ visit, route, browserContext }) => {
 		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
 
 		await visit(route('home'));
 
 		const user = await createEditor(project);
+
 		await browserContext.loginAs(user);
 
 		const actor = await UserFactory.create();
+
 		await sourceItemService.createKey(
 			project,
 			{ keyName: 'auth.title', sourceText: 'Sign in', characterLimit: 5 },
 			actor,
 		);
+
 		const indexPage = await visit(
 			route('projects.translations.index', { projectId: project.id }, { qs: { languages: 'en,fr' } }),
 		);
 
 		const sourceCell = indexPage.getByRole('cell', { name: /^Sign in/ });
 		const sourceBox = await sourceCell.boundingBox();
+
 		await sourceCell.click({
 			position: {
 				x: Math.max((sourceBox?.width ?? 16) - 8, 1),
@@ -287,11 +344,13 @@ test.group('Translations (browser)', (group) => {
 
 	test('reviews and approves a translation from the editor modal', async ({ visit, route, browserContext }) => {
 		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
 
 		await visit(route('home'));
 
 		const reviewer = await createUserWithGrants(['project.view', 'translation.review', 'translation.approve'], project);
+
 		await browserContext.loginAs(reviewer);
 
 		const actor = await UserFactory.create();
@@ -300,13 +359,16 @@ test.group('Translations (browser)', (group) => {
 			{ keyName: 'auth.title', sourceText: 'Sign in' },
 			actor,
 		);
+
 		await createFRTranslation(sourceItem);
 
 		const indexPage = await visit(
 			route('projects.translations.index', { projectId: project.id }, { qs: { languages: 'en,fr' } }),
 		);
+
 		const targetCell = indexPage.getByRole('cell', { name: /Se connecter/ });
 		const targetBox = await targetCell.boundingBox();
+
 		await targetCell.click({
 			position: {
 				x: Math.max((targetBox?.width ?? 16) - 8, 1),
@@ -315,16 +377,24 @@ test.group('Translations (browser)', (group) => {
 		});
 
 		const markReviewed = indexPage.getByRole('button', { name: 'Mark as reviewed' });
+
 		await markReviewed.waitFor();
+
 		await indexPage.assertNotVisible('button:text-is("Approve")');
 		await indexPage.assertNotVisible('button:text-is("Request changes")');
+
 		await markReviewed.click();
+
 		await indexPage.assertNotVisible('.im-dialog');
 
 		const reviewedCell = indexPage.getByRole('cell', { name: /Se connecter/ });
+
 		await reviewedCell.getByLabel('Reviewed').hover();
+
 		await indexPage.assertTextContains('body', 'Reviewed');
+
 		const reviewedBox = await reviewedCell.boundingBox();
+
 		await reviewedCell.click({
 			position: {
 				x: Math.max((reviewedBox?.width ?? 16) - 8, 1),
@@ -332,10 +402,15 @@ test.group('Translations (browser)', (group) => {
 			},
 		});
 		await indexPage.getByRole('button', { name: 'Request changes' }).waitFor();
+
 		await indexPage.assertNotVisible('button:text-is("Mark as reviewed")');
+
 		await indexPage.getByRole('button', { name: 'Approve' }).click();
+
 		await indexPage.assertNotVisible('.im-dialog');
+
 		await reviewedCell.getByLabel('Approved').hover();
+
 		await indexPage.assertTextContains('body', 'Approved');
 	});
 
@@ -346,24 +421,30 @@ test.group('Translations (browser)', (group) => {
 		assert,
 	}) => {
 		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
 
 		await visit(route('home'));
 
 		const user = await createEditor(project);
+
 		await browserContext.loginAs(user);
 
 		const actor = await UserFactory.create();
 		const sourceText = 'A long source sentence that should remain readable within the translation editor. '.repeat(40);
 		const sourceItem = await sourceItemService.createKey(project, { keyName: 'auth.title', sourceText }, actor);
+
 		await createFRTranslation(sourceItem);
 
 		const indexPage = await visit(
 			route('projects.translations.index', { projectId: project.id }, { qs: { languages: 'fr' } }),
 		);
+
 		await indexPage.setViewportSize({ width: 375, height: 480 });
+
 		const targetCell = indexPage.getByRole('cell', { name: /Se connecter/ });
 		const targetBox = await targetCell.boundingBox();
+
 		await targetCell.click({
 			position: {
 				x: Math.max((targetBox?.width ?? 16) - 8, 1),
@@ -372,6 +453,7 @@ test.group('Translations (browser)', (group) => {
 		});
 
 		const textarea = indexPage.getByLabel('Translation');
+
 		await textarea.fill(
 			Array.from({ length: 60 }, (_, index) => `Line ${index + 1}: a long translation draft`).join('\n'),
 		);
@@ -385,12 +467,15 @@ test.group('Translations (browser)', (group) => {
 		assert.isTrue(panelBounds.x >= 0 && panelBounds.x + panelBounds.width <= 375);
 		assert.isTrue(panelBounds.y >= 0 && panelBounds.y + panelBounds.height <= 480);
 		assert.isTrue(panelBounds.height <= 448);
+
 		const panelIsScrollable = await indexPage.getByRole('dialog').evaluate((panel) => {
 			const element = panel as { clientHeight: number; scrollHeight: number };
 
 			return element.scrollHeight > element.clientHeight;
 		});
+
 		assert.isTrue(panelIsScrollable);
+
 		const textareaBounds = await textarea.boundingBox();
 
 		if (textareaBounds === null) {
@@ -400,17 +485,21 @@ test.group('Translations (browser)', (group) => {
 		assert.isTrue(textareaBounds.height <= 200);
 
 		const saveButton = indexPage.getByRole('button', { name: 'Save translation' });
+
 		await saveButton.scrollIntoViewIfNeeded();
+
 		assert.isTrue(await saveButton.isVisible());
 	});
 
 	test('closes the editor modal after requesting changes', async ({ visit, route, browserContext }) => {
 		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
 
 		await visit(route('home'));
 
 		const reviewer = await createUserWithGrants(['project.view', 'translation.review'], project);
+
 		await browserContext.loginAs(reviewer);
 
 		const actor = await UserFactory.create();
@@ -419,13 +508,16 @@ test.group('Translations (browser)', (group) => {
 			{ keyName: 'auth.title', sourceText: 'Sign in' },
 			actor,
 		);
+
 		await createFRTranslation(sourceItem, { state: 'reviewed' });
 
 		const indexPage = await visit(
 			route('projects.translations.index', { projectId: project.id }, { qs: { languages: 'fr' } }),
 		);
+
 		const targetCell = indexPage.getByRole('cell', { name: /Se connecter/ });
 		const targetBox = await targetCell.boundingBox();
+
 		await targetCell.click({
 			position: {
 				x: Math.max((targetBox?.width ?? 16) - 8, 1),
@@ -434,8 +526,11 @@ test.group('Translations (browser)', (group) => {
 		});
 
 		await indexPage.getByRole('button', { name: 'Request changes' }).click();
+
 		await indexPage.assertNotVisible('.im-dialog');
+
 		await targetCell.getByLabel('Translated').hover();
+
 		await indexPage.assertTextContains('body', 'Translated');
 	});
 });

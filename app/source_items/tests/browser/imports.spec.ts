@@ -1,7 +1,6 @@
 // oxlint-disable unbound-method
 
 import app from '@adonisjs/core/services/app';
-import testUtils from '@adonisjs/core/services/test_utils';
 import { test } from '@japa/runner';
 
 import { ProjectFactory } from '#database/factories/project_factory';
@@ -39,9 +38,7 @@ async function setupImport() {
 	return { project, user, key, actor };
 }
 
-test.group('Translation import (browser)', (group) => {
-	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
-
+test.group('Translation import (browser)', () => {
 	test('uploads, maps, resolves conflicts, applies, and opens the full translation list', async ({
 		visit,
 		route,
@@ -175,12 +172,15 @@ test.group('Translation import (browser)', (group) => {
 		await page.getByRole('combobox', { name: 'Language for de.json' }).click();
 		await page.getByRole('option', { name: 'French | Français (fr)', exact: true }).click();
 		await page.getByRole('button', { name: 'Preview changes' }).click();
+
 		await page.assertVisible(page.getByText('Errors block this import'));
 		await page.assertDisabled(page.getByRole('button', { name: 'Apply import' }));
+
 		await page.getByRole('button', { name: 'Back', exact: true }).click();
 		await page.getByRole('combobox', { name: 'Language for de.json' }).click();
 		await page.getByRole('option', { name: 'German | Deutsch (de)', exact: true }).click();
 		await page.getByRole('button', { name: 'Preview changes' }).click();
+
 		await page.assertNotVisible(page.getByText('Errors block this import'));
 		await page.assertNotDisabled(page.getByRole('button', { name: 'Apply import' }));
 	});
@@ -205,16 +205,24 @@ test.group('Translation import (browser)', (group) => {
 		const apply = page.getByRole('button', { name: 'Apply import' });
 
 		await page.assertTextContains(counts.filter({ hasText: 'Review invalidations' }), '0');
+
 		await page.getByRole('button', { name: 'Overwrite', exact: true }).click();
+
 		await page.assertDisabled(apply);
 		await page.assertNotVisible(page.getByLabel('Import counts'));
+
 		await page.getByRole('button', { name: 'Refresh preview' }).click();
+
 		await page.assertNotDisabled(apply);
 		await page.assertTextContains(counts.filter({ hasText: 'Review invalidations' }), '1');
 		await page.assertTextContains(counts.filter({ hasText: 'Unresolved conflicts' }), '0');
+
 		await page.getByRole('button', { name: 'Skip', exact: true }).click();
+
 		await page.assertDisabled(apply);
+
 		await page.getByRole('button', { name: 'Refresh preview' }).click();
+
 		await page.assertVisible(page.getByText('Nothing to import: every entry is unchanged or skipped.'));
 		await page.assertTextContains(counts.filter({ hasText: 'Review invalidations' }), '0');
 		await page.assertDisabled(apply);
@@ -230,14 +238,18 @@ test.group('Translation import (browser)', (group) => {
 
 		await visit(route('home'));
 		await browserContext.loginAs(user);
+
 		const page = await visit(route('projects.import.create', { projectId: project.id }));
 
 		await page.waitForFunction("document.activeElement?.id === 'import-step-heading'");
 		await page.getByLabel('Files', { exact: true }).setInputFiles(jsonFile('en.json', { title: 'Replacement' }));
 		await page.getByRole('button', { name: 'Preview changes' }).click();
+
 		const overwrite = page.getByRole('button', { name: 'Overwrite', exact: true });
+
 		await overwrite.click();
 		await page.getByRole('button', { name: 'Refresh preview' }).click();
+
 		await page.assertNotDisabled(page.getByRole('button', { name: 'Apply import' }));
 
 		await page.getByRole('button', { name: 'Back', exact: true }).click();
@@ -260,27 +272,33 @@ test.group('Translation import (browser)', (group) => {
 
 		await visit(route('home'));
 		await browserContext.loginAs(user);
+
 		const page = await visit(route('projects.import.create', { projectId: project.id }));
 
 		await page.waitForFunction("document.activeElement?.id === 'import-step-heading'");
 		await page.getByLabel('Files', { exact: true }).setInputFiles(jsonFile('en.json', { title: 'Replacement' }));
 		await page.getByRole('button', { name: 'Preview changes' }).click();
+
 		const overwrite = page.getByRole('button', { name: 'Overwrite', exact: true });
 		const refresh = page.getByRole('button', { name: 'Refresh preview' });
 		const apply = page.getByRole('button', { name: 'Apply import' });
+
 		await overwrite.click();
 		await sourceItemService.updateSourceText(project, key, 'Changed before refresh', actor, { minorChange: false });
 		await refresh.click();
+
 		await page.assertVisible(page.getByText('Review the refreshed conflicts before applying.', { exact: false }));
 		assert.equal(await overwrite.getAttribute('aria-pressed'), 'false');
 		await page.assertDisabled(apply);
 
 		await overwrite.click();
 		await refresh.click();
+
 		await page.assertNotDisabled(apply);
 
 		await sourceItemService.updateSourceText(project, key, 'Concurrent edit', actor, { minorChange: false });
 		await apply.click();
+
 		await page.assertVisible(page.getByText('Translations changed since this preview.', { exact: false }));
 		assert.equal(await overwrite.getAttribute('aria-pressed'), 'false');
 		await page.assertDisabled(apply);
@@ -288,13 +306,16 @@ test.group('Translation import (browser)', (group) => {
 
 		await overwrite.click();
 		await refresh.click();
+
 		await page.assertNotDisabled(apply);
+
 		await page.route(
 			`**/projects/${project.id}/import`,
 			async (request) => request.fulfill({ json: { unexpected: true } }),
 			{ times: 1 },
 		);
 		await apply.click();
+
 		await page.assertVisible(page.getByText('The server returned an unexpected import response.', { exact: false }));
 		assert.equal(await overwrite.getAttribute('aria-pressed'), 'true');
 		await page.assertNotDisabled(apply);
@@ -323,7 +344,9 @@ test.group('Translation import (browser)', (group) => {
 		await page.assertDisabled(page.getByRole('button', { name: 'Preview changes' }));
 
 		await page.getByRole('button', { name: 'Remove de.json' }).click();
+
 		await page.assertVisible(page.getByRole('combobox', { name: 'Language for fr.json' }));
+
 		await page.getByRole('button', { name: 'Preview changes' }).click();
 
 		await page.assertVisible(page.getByText('Nothing to import', { exact: false }));

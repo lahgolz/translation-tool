@@ -7,6 +7,7 @@ import { DateTime } from 'luxon';
 import Project from '#projects/models/project';
 import User from '#users/models/user';
 
+import { EditorRejection } from '../editor_rejection.ts';
 import { assertEditorSource } from '../editor_source.ts';
 import KeyMetadata from '../models/key_metadata.ts';
 import SourceItem from '../models/source_item.ts';
@@ -465,7 +466,7 @@ export class SourceItemService {
 
 	private requireActiveKey(sourceItem: SourceItem) {
 		if (!canEditSourceItem(sourceItem.lifecycleState)) {
-			throw new Error('Only active keys can be updated.');
+			throw new EditorRejection('Only active keys can be updated.');
 		}
 	}
 
@@ -505,7 +506,7 @@ export class SourceItemService {
 			const item = byId.get(input.sourceItemId);
 
 			if (!item) {
-				throw new Error('Only active keys can be updated.');
+				throw new EditorRejection('Only active keys can be updated.');
 			}
 
 			this.requireActiveKey(item);

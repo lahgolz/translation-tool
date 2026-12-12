@@ -6,6 +6,7 @@ import { projectForRequest } from '#permissions/middleware/project_scope';
 import ProjectTransformer from '#projects/transformers/project_transformer';
 
 import { editorLocation, editorSaved } from '../editor_location.ts';
+import { EditorRejection } from '../editor_rejection.ts';
 import { assertEditorSource } from '../editor_source.ts';
 import { KeyPolicy } from '../policies/key_policy.ts';
 import { SourceItemQuery } from '../queries/source_item_query.ts';
@@ -61,7 +62,11 @@ export default class KeysController {
 				]);
 			}
 
-			session.flash('error', error instanceof Error ? error.message : 'Could not create key');
+			if (!(error instanceof EditorRejection)) {
+				throw error;
+			}
+
+			session.flash('error', error.message);
 
 			return response.redirect().back();
 		}
@@ -120,7 +125,11 @@ export default class KeysController {
 				]);
 			}
 
-			session.flash('error', error instanceof Error ? error.message : 'Could not update key');
+			if (!(error instanceof EditorRejection)) {
+				throw error;
+			}
+
+			session.flash('error', error.message);
 
 			return response.redirect().back();
 		}

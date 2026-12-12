@@ -1,5 +1,4 @@
 import app from '@adonisjs/core/services/app';
-import testUtils from '@adonisjs/core/services/test_utils';
 import database from '@adonisjs/lucid/services/db';
 import { test } from '@japa/runner';
 import { DateTime } from 'luxon';
@@ -19,6 +18,7 @@ const translationService = await app.container.make(TranslationService);
 
 async function createSourceItem() {
 	const project = await ProjectFactory.create();
+
 	await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
 
 	const actor = await UserFactory.create();
@@ -31,9 +31,7 @@ async function createSourceItem() {
 	return { actor, project, sourceItem };
 }
 
-test.group('TranslationService', (group) => {
-	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
-
+test.group('TranslationService', () => {
 	test('does not create a version or event for an unchanged translation', async ({ assert }) => {
 		const { actor, project, sourceItem } = await createSourceItem();
 		const translation = await createFRTranslation(sourceItem, { updatedBy: actor.id });
@@ -67,6 +65,7 @@ test.group('TranslationService', (group) => {
 		);
 
 		await translation.refresh();
+
 		assert.equal(translation.text, 'Se connecter');
 		assert.equal(translation.versionNumber, 1);
 
@@ -117,6 +116,7 @@ test.group('TranslationService', (group) => {
 			.where('translationId', translation.id)
 			.andWhere('versionNumber', 2)
 			.firstOrFail();
+
 		assert.equal(version.textBefore, 'Se connecter');
 		assert.equal(version.textAfter, 'Connectez-vous');
 		assert.equal(version.stateBefore, 'approved');
@@ -170,6 +170,7 @@ test.group('TranslationService', (group) => {
 			.where('translationId', source.id)
 			.andWhere('versionNumber', 3)
 			.firstOrFail();
+
 		assert.equal(version.stateBefore, 'reviewed');
 		assert.equal(version.stateAfter, 'approved');
 		assert.equal(version.changeSource, 'review');
@@ -178,9 +179,11 @@ test.group('TranslationService', (group) => {
 			.where('eventType', 'translation.approved')
 			.andWhere('entityId', source.id)
 			.firstOrFail();
+
 		assert.include(event.summary, 'Source text');
 
 		await target.refresh();
+
 		assert.equal(target.state, 'translated');
 		assert.equal(target.versionNumber, 1);
 	});
@@ -189,6 +192,7 @@ test.group('TranslationService', (group) => {
 		const { actor, project, sourceItem } = await createSourceItem();
 
 		await translationService.review(project, sourceItem, project.defaultLanguage, actor);
+
 		const source = await translationService.requestChanges(
 			project,
 			sourceItem,
@@ -227,6 +231,7 @@ test.group('TranslationService', (group) => {
 			.where('translationId', translation.id)
 			.where('versionNumber', 2)
 			.firstOrFail();
+
 		assert.equal(version.textBefore, 'Se connecter');
 		assert.equal(version.textAfter, 'Se connecter');
 		assert.equal(version.stateBefore, 'translated');
@@ -237,6 +242,7 @@ test.group('TranslationService', (group) => {
 			.where('eventType', 'translation.reviewed')
 			.andWhere('entityId', translation.id)
 			.firstOrFail();
+
 		assert.equal(event.metadata.newState, 'reviewed');
 	});
 
@@ -260,6 +266,7 @@ test.group('TranslationService', (group) => {
 			.where('eventType', 'translation.approved')
 			.andWhere('entityId', translation.id)
 			.firstOrFail();
+
 		assert.equal(event.metadata.previousState, 'reviewed');
 	});
 
@@ -282,6 +289,7 @@ test.group('TranslationService', (group) => {
 			.where('translationId', translation.id)
 			.where('versionNumber', 2)
 			.firstOrFail();
+
 		assert.equal(version.reason, 'Use the formal phrasing.');
 		assert.equal(version.changeSource, 'review');
 	});
@@ -296,6 +304,7 @@ test.group('TranslationService', (group) => {
 		);
 
 		translated.text = '';
+
 		await translated.save();
 
 		await assert.rejects(

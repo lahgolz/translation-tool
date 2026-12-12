@@ -4,6 +4,7 @@ import type { HttpContext } from '@adonisjs/core/http';
 import { projectForRequest } from '#permissions/middleware/project_scope';
 
 import { editorLocation, editorSaved } from '../editor_location.ts';
+import { EditorRejection } from '../editor_rejection.ts';
 import { assertEditorSource } from '../editor_source.ts';
 import { KeyPolicy } from '../policies/key_policy.ts';
 import { SourceItemQuery } from '../queries/source_item_query.ts';
@@ -55,7 +56,11 @@ export default class TranslationReviewsController {
 
 			await this.translationService.reviewDecision(project, sourceItem, languageCode, decision, user, reason);
 		} catch (error) {
-			session.flash('error', error instanceof Error ? error.message : 'Could not update translation review state.');
+			if (!(error instanceof EditorRejection)) {
+				throw error;
+			}
+
+			session.flash('error', error.message);
 
 			return response.redirect().back();
 		}

@@ -1,11 +1,8 @@
-import testUtils from '@adonisjs/core/services/test_utils';
 import { test } from '@japa/runner';
 
 import { createTestUser, TEST_USER_PASSWORD } from '#test-helpers/users';
 
-test.group('Session / login', (group) => {
-	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
-
+test.group('Session / login', () => {
 	test('renders the login page for a guest', async ({ client }) => {
 		const response = await client.get('/login').withInertia();
 
@@ -37,11 +34,14 @@ test.group('Session / login', (group) => {
 
 	test('backfills an unversioned session only while the account is at its initial version', async ({ client }) => {
 		const user = await createTestUser();
+
 		const legacy = await client.get('/projects').loginAs(user);
+
 		legacy.assertStatus(200);
 		legacy.assertSession('authVersion', user.authVersion);
 
 		user.authVersion += 1;
+
 		await user.save();
 
 		const response = await client.get('/projects').loginAs(user).redirects(0);

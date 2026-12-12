@@ -1,7 +1,10 @@
 import app from '@adonisjs/core/services/app';
 import { defineConfig } from '@adonisjs/lucid';
+import { randomUUID } from 'node:crypto';
 
 import env from '#start/env';
+
+const defaultSqliteFilename = app.inTest ? `test-${randomUUID()}.sqlite3` : 'db.sqlite3';
 
 const migrationsConfig = {
 	/**
@@ -50,7 +53,7 @@ const databaseConfig = defineConfig({
 			client: 'better-sqlite3',
 
 			connection: {
-				filename: app.tmpPath(env.get('DB_FILENAME', 'db.sqlite3')),
+				filename: app.tmpPath(env.get('DB_FILENAME', defaultSqliteFilename)),
 			},
 
 			/**
@@ -71,7 +74,7 @@ const databaseConfig = defineConfig({
 
 			connection: {
 				host: env.get('DB_HOST'),
-				port: env.get('DB_PORT'),
+				port: env.get('DB_PORT', 5432),
 				user: env.get('DB_USER'),
 				password: env.get('DB_PASSWORD'),
 				database: env.get('DB_DATABASE'),

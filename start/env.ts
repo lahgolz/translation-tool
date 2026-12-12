@@ -11,6 +11,8 @@
 
 import { Env } from '@adonisjs/core/env';
 
+const isPostgresOptional = () => process.env.DB_CONNECTION !== 'pg';
+
 export default await Env.create(new URL('../', import.meta.url), {
 	// Node
 	NODE_ENV: Env.schema.enum(['development', 'production', 'test'] as const),
@@ -30,11 +32,11 @@ export default await Env.create(new URL('../', import.meta.url), {
 
 	// Database
 	DB_CONNECTION: Env.schema.enum(['sqlite', 'pg'] as const),
-	DB_HOST: Env.schema.string.optional({ format: 'host' }),
+	DB_HOST: Env.schema.string.optionalWhen(isPostgresOptional, { format: 'host' }),
 	DB_PORT: Env.schema.number.optional(),
-	DB_USER: Env.schema.string.optional(),
-	DB_PASSWORD: Env.schema.string.optional(),
-	DB_DATABASE: Env.schema.string.optional(),
+	DB_USER: Env.schema.string.optionalWhen(isPostgresOptional),
+	DB_PASSWORD: Env.schema.string.optionalWhen(isPostgresOptional),
+	DB_DATABASE: Env.schema.string.optionalWhen(isPostgresOptional),
 	DB_FILENAME: Env.schema.string.optional(),
 
 	// Default admin
@@ -57,7 +59,6 @@ export default await Env.create(new URL('../', import.meta.url), {
   | Variables for configuring the drive package
   |----------------------------------------------------------
   */
-	DRIVE_DISK: Env.schema.enum(['s3'] as const),
 	AWS_ACCESS_KEY_ID: Env.schema.string(),
 	AWS_SECRET_ACCESS_KEY: Env.schema.string(),
 	AWS_REGION: Env.schema.string(),

@@ -1,5 +1,4 @@
 import app from '@adonisjs/core/services/app';
-import testUtils from '@adonisjs/core/services/test_utils';
 import { Acl } from '@holoyan/adonisjs-permissions';
 import { test } from '@japa/runner';
 
@@ -13,14 +12,13 @@ const grantService = await app.container.make(GrantService);
 
 async function createRoleWithPermissions(slug: string, permissions: string[] = []) {
 	const role = await Acl.role().create({ slug, title: slug });
+
 	await Acl.role(role).sync(permissions);
 
 	return role;
 }
 
-test.group('GrantService', (group) => {
-	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
-
+test.group('GrantService', () => {
 	test('rejects the administrator role', async ({ assert }) => {
 		const actor = await UserFactory.create();
 		const adminRole = await createRoleWithPermissions('admin');
@@ -32,6 +30,7 @@ test.group('GrantService', (group) => {
 
 	test('requires and validates languages for a project translator role', async ({ assert }) => {
 		const project = await ProjectFactory.create();
+
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
 
 		const actor = await createUserWithGrants(['project.view', 'translation.update'], project);
@@ -43,6 +42,7 @@ test.group('GrantService', (group) => {
 			{ mode: 'role', roleId: Number(translatorRole.id) },
 			actor,
 		);
+
 		assert.deepEqual(missingLanguage, {
 			success: false,
 			error: 'Select at least one language for the translator role',
@@ -53,6 +53,7 @@ test.group('GrantService', (group) => {
 			{ mode: 'role', roleId: Number(translatorRole.id), languages: ['de'] },
 			actor,
 		);
+
 		assert.deepEqual(inactiveLanguage, {
 			success: false,
 			error: 'Languages must be active languages of this project',
@@ -63,6 +64,7 @@ test.group('GrantService', (group) => {
 			{ mode: 'role', roleId: Number(translatorRole.id), languages: ['fr', 'fr'] },
 			actor,
 		);
+
 		assert.deepEqual(valid, {
 			success: true,
 			grant: { roleId: Number(translatorRole.id), permissionIds: [], languages: ['fr'] },
@@ -90,6 +92,7 @@ test.group('GrantService', (group) => {
 		const actor = await UserFactory.create();
 		const permission = await Acl.permission().create({ slug: 'project.view', title: 'View projects' });
 		const membership = await grantMembership(actor, [], null);
+
 		await membership.related('permissions').sync([Number(permission.id)]);
 
 		const result = await grantService.resolve(

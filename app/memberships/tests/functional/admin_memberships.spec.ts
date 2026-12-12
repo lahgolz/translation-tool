@@ -1,5 +1,4 @@
 import app from '@adonisjs/core/services/app';
-import testUtils from '@adonisjs/core/services/test_utils';
 import mail from '@adonisjs/mail/services/main';
 import { Acl } from '@holoyan/adonisjs-permissions';
 import { test } from '@japa/runner';
@@ -24,9 +23,7 @@ async function createManager() {
 	return createUserWithGrants(['members.manage']);
 }
 
-test.group('Admin memberships', (group) => {
-	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
-
+test.group('Admin memberships', () => {
 	test('lists global members and pending invitations on the admin page', async ({ client }) => {
 		const manager = await createManager();
 		const otherUser = await UserFactory.create();
@@ -85,6 +82,7 @@ test.group('Admin memberships', (group) => {
 		response.assertStatus(302);
 
 		const invitation = await Invitation.findByOrFail('email', 'dev@example.com');
+
 		assert.isNull(invitation.projectId);
 		assert.equal(String(invitation.roleId), String(role.id));
 	});
@@ -153,6 +151,7 @@ test.group('Admin memberships', (group) => {
 		fake.mails.assertQueued(InvitationNotification, ({ message }) => message.hasTo('emailed@example.com'));
 
 		const invitation = await Invitation.findByOrFail('email', 'emailed@example.com');
+
 		assert.isString(invitation.token);
 		response.assertFlashMessage('success', 'Invitation email queued');
 		response.assertFlashMessage('invitationDelivery', { invitationId: invitation.id, status: 'queued' });
@@ -177,6 +176,7 @@ test.group('Admin memberships', (group) => {
 			.form({ email: 'Linked@EXAMPLE.com', delivery: 'link', mode: 'role', roleId: String(role.id) });
 
 		const replacement = await Invitation.findByOrFail('email', original.email);
+
 		assert.notEqual(replacement.token, original.token);
 		assert.isNull(await Invitation.findBy('id', original.id));
 		response.assertFlashMessage('invitationDelivery', {
@@ -258,6 +258,7 @@ test.group('Admin memberships', (group) => {
 				.redirects(0)
 				.withCsrfToken()
 				.form({ email, delivery: 'email', mode: 'role', roleId: String(role.id) });
+
 			const invitation = await Invitation.findByOrFail('email', email);
 
 			response.assertFlashMessage(
@@ -278,6 +279,7 @@ test.group('Admin memberships', (group) => {
 		const invitation = await Invitation.findByOrFail('email', email);
 		const { expiresAt, token, projectId, roleId } = invitation;
 		const url = invitationService.linkFor(invitation);
+
 		const retry = await client
 			.post(`/admin/invitations/${invitation.id}/resend`)
 			.loginAs(manager)
@@ -289,7 +291,9 @@ test.group('Admin memberships', (group) => {
 			InvitationNotification,
 			(notification) => notification.invitationUrl === url && notification.message.hasTo(email),
 		);
+
 		await invitation.refresh();
+
 		assert.deepInclude(invitation, { token, projectId, roleId });
 		assert.equal(invitation.expiresAt.toMillis(), expiresAt.toMillis());
 	});
@@ -321,6 +325,7 @@ test.group('Admin memberships', (group) => {
 
 			response.assertFlashMessage('error', 'This invitation link is no longer active.');
 		}
+
 		fake.mails.assertNoneQueued();
 	});
 
@@ -343,6 +348,7 @@ test.group('Admin memberships', (group) => {
 		response.assertStatus(302);
 
 		const found = await invitationService.findByToken(invitation.token);
+
 		assert.isNull(found);
 	});
 
@@ -367,6 +373,7 @@ test.group('Admin memberships', (group) => {
 		response.assertStatus(302);
 
 		await membership.refresh();
+
 		assert.equal(String(membership.roleId), String(developerRole.id));
 	});
 

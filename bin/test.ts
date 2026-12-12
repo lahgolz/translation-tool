@@ -55,14 +55,23 @@ try {
 		.testRunner()
 		.configure(async (app) => {
 			// oxlint-disable-next-line import/no-relative-parent-imports -- Japa loads its bootstrap after Adonis boots.
-			const { runnerHooks, ...config } = await import('../tests/bootstrap.js');
+			const { runnerHooks, removeTestDatabase, ...config } = await import('../tests/bootstrap.js');
 
 			processCLIArgs(process.argv.splice(FIRST_CLI_ARGUMENT));
 			configure({
 				...app.rcFile.tests,
 				...config,
 				setup: runnerHooks.setup,
-				teardown: [...runnerHooks.teardown, async () => app.terminate()],
+				teardown: [
+					...runnerHooks.teardown,
+					async () => {
+						try {
+							await app.terminate();
+						} finally {
+							await removeTestDatabase();
+						}
+					},
+				],
 				reporters: {
 					activated,
 					list: [reporters.spec(), reporters.ndjson(), reporters.dot(), reporters.github()],

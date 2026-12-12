@@ -1,7 +1,6 @@
 // oxlint-disable unbound-method
 
 import app from '@adonisjs/core/services/app';
-import testUtils from '@adonisjs/core/services/test_utils';
 import { test } from '@japa/runner';
 import { strFromU8, unzipSync } from 'fflate';
 import { readFile } from 'node:fs/promises';
@@ -28,9 +27,7 @@ async function setupExport() {
 	return { project, actor, user };
 }
 
-test.group('Translation export (browser)', (group) => {
-	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
-
+test.group('Translation export (browser)', () => {
 	test('opens with defaults through Inertia and downloads namespace files in all four formats', async ({
 		visit,
 		route,
@@ -38,6 +35,7 @@ test.group('Translation export (browser)', (group) => {
 		assert,
 	}) => {
 		const { project, actor, user } = await setupExport();
+
 		await project.merge({ name: 'Marketing Site' }).save();
 
 		for (const namespace of ['', 'billing/invoices']) {
@@ -55,6 +53,7 @@ test.group('Translation export (browser)', (group) => {
 		await browserContext.loginAs(user);
 
 		const page = await visit(route('projects.show', { projectId: project.id }));
+
 		await page.evaluate("document.documentElement.dataset.exportNavigation = 'preserved'");
 		await page.getByRole('button', { name: 'Export', exact: true }).click();
 
@@ -65,6 +64,7 @@ test.group('Translation export (browser)', (group) => {
 		assert.equal(await page.getByText('Files with matching entries will be included.', { exact: false }).count(), 0);
 
 		const languages = page.getByRole('combobox', { name: 'Languages', exact: true });
+
 		await languages.click();
 
 		assert.equal(
@@ -85,6 +85,7 @@ test.group('Translation export (browser)', (group) => {
 		await languages.press('Escape');
 
 		const states = page.getByRole('combobox', { name: 'Review states', exact: true });
+
 		await states.click();
 
 		for (const state of ['Reviewed', 'Approved']) {
@@ -98,6 +99,7 @@ test.group('Translation export (browser)', (group) => {
 		await states.press('Escape');
 
 		const namespaces = page.getByRole('combobox', { name: 'Namespaces', exact: true });
+
 		await namespaces.click();
 
 		assert.equal(
@@ -116,7 +118,9 @@ test.group('Translation export (browser)', (group) => {
 			await page.getByRole('option', { name: format, exact: true }).click();
 
 			const pending = page.waitForEvent('download');
+
 			await page.getByRole('button', { name: 'Download export', exact: true }).click();
+
 			const download = await pending;
 
 			assert.equal(download.suggestedFilename(), 'marketing-site.zip');
@@ -139,6 +143,7 @@ test.group('Translation export (browser)', (group) => {
 		await languages.press('Escape');
 
 		const pending = page.waitForEvent('download');
+
 		await page.getByRole('button', { name: 'Download export', exact: true }).click();
 
 		const download = await pending;
@@ -166,12 +171,14 @@ test.group('Translation export (browser)', (group) => {
 		await browserContext.loginAs(user);
 
 		const page = await visit(route('projects.show', { projectId: project.id }));
+
 		await page.getByRole('button', { name: 'Export', exact: true }).click();
 		await page.getByRole('button', { name: 'Download export', exact: true }).click();
 
 		await page.assertTextContains('[data-slot="dialog-content"]', 'No translations match your selection.');
 
 		const languages = page.getByRole('combobox', { name: 'Languages', exact: true });
+
 		await languages.click();
 
 		assert.equal(
@@ -182,6 +189,7 @@ test.group('Translation export (browser)', (group) => {
 		await languages.press('Escape');
 
 		const states = page.getByRole('combobox', { name: 'Review states', exact: true });
+
 		await states.click();
 		await page.getByRole('option', { name: 'Translated', exact: true }).click();
 		await states.press('Escape');
@@ -190,6 +198,7 @@ test.group('Translation export (browser)', (group) => {
 		await languages.press('Escape');
 
 		const namespaces = page.getByRole('combobox', { name: 'Namespaces', exact: true });
+
 		await namespaces.click();
 		await page.getByRole('checkbox', { name: 'Select all namespaces', exact: true }).uncheck();
 		await namespaces.press('Escape');
@@ -216,13 +225,17 @@ test.group('Translation export (browser)', (group) => {
 			{ times: 1 },
 		);
 		await page.getByRole('button', { name: 'Download export', exact: true }).click();
+
 		await page.assertVisible(page.getByText('Your session may have expired.', { exact: false }));
 
 		const pending = page.waitForEvent('download');
+
 		await page.getByRole('button', { name: 'Download export', exact: true }).click();
+
 		const download = await pending;
 
 		assert.equal(download.suggestedFilename(), 'fr.json');
+
 		const text = await readFile(await download.path(), 'utf8');
 
 		assert.deepEqual(JSON.parse(text), { title: 'Connexion' });
@@ -246,16 +259,20 @@ test.group('Translation export (browser)', (group) => {
 		await browserContext.loginAs(user);
 
 		const page = await visit(route('projects.show', { projectId: project.id }));
+
 		await page.getByRole('button', { name: 'Export', exact: true }).click();
 
 		await page.getByLabel('Format', { exact: true }).click();
 		await page.getByRole('option', { name: 'Structured JSON', exact: true }).click();
 
 		const pending = page.waitForEvent('download');
+
 		await page.getByRole('button', { name: 'Download export', exact: true }).click();
+
 		const download = await pending;
 
 		assert.equal(download.suggestedFilename(), 'fr.json');
+
 		const text = await readFile(await download.path(), 'utf8');
 
 		assert.deepEqual(JSON.parse(text), {

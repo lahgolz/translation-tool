@@ -25,18 +25,46 @@ jobs:
       - name: Check out repository code
         uses: actions/checkout@v7
 
-      - name: Install pnpm
-        uses: pnpm/action-setup@v6
-        with:
-          run_install: false
+      - uses: ./.github/actions/setup-node
 
-      - uses: actions/setup-node@v7
+      - uses: ./.github/actions/test-env
         with:
-          node-version: 24
-          cache: pnpm
+          dotenv: ${{ vars.ENV_TEST }}
 
-      - name: Install dependencies
-        run: pnpm i --frozen-lockfile
+      - name: Verify generated interfaces
+        run: |
+          node ace codegen
+          git diff --exit-code -- .adonisjs
+          test -z "$(git status --porcelain -- .adonisjs)"
+        env:
+          NODE_ENV: test
 
       - name: Type check
         run: pnpm typecheck
+
+      - name: Production build
+        run: pnpm build
+
+      - name: Smoke-test the built app
+        run: |
+          cp .env build/.env
+          cd build
+          mkdir -p tmp
+          node ace migration:run --force --no-schema-generate
+          node bin/server.js &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --retry 10 --retry-connrefused --retry-delay 1 --max-time 5 --fail --silent --show-error \
+            http://127.0.0.1:3333/login > login.html
+          grep -q '<main id="content">' login.html
+          projects_redirect=$(curl --fail --silent --show-error -o /dev/null -w '%{redirect_url}' http://127.0.0.1:3333/projects)
+          test "$projects_redirect" = http://127.0.0.1:3333/login
+        env:
+          NODE_ENV: production
+          HOST: 127.0.0.1
+          PORT: 3333
+          APP_URL: http://127.0.0.1:3333
+          DB_CONNECTION: sqlite
+          DB_FILENAME: build-smoke.sqlite3
+          SESSION_DRIVER: memory
+          LIMITER_STORE: memory

@@ -1,5 +1,4 @@
 import app from '@adonisjs/core/services/app';
-import testUtils from '@adonisjs/core/services/test_utils';
 import { test } from '@japa/runner';
 import { DateTime } from 'luxon';
 
@@ -12,6 +11,7 @@ const invitationService = await app.container.make(InvitationService);
 
 function makeInvitation(overrides: Partial<Invitation> = {}) {
 	const invitation = new Invitation();
+
 	invitation.email = 'invitee@example.com';
 	invitation.acceptedAt = null;
 	invitation.expiresAt = DateTime.now().plus({ days: 1 });
@@ -23,14 +23,13 @@ function makeInvitation(overrides: Partial<Invitation> = {}) {
 
 function user(email: string) {
 	const account = new User();
+
 	account.email = email;
 
 	return account;
 }
 
-test.group('InvitationService.statusOf', (group) => {
-	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
-
+test.group('InvitationService.statusOf', () => {
 	test('reports a missing invitation', ({ assert }) => {
 		assert.equal(invitationService.statusOf(null), 'not_found');
 	});

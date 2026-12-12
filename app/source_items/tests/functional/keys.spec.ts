@@ -1,5 +1,4 @@
 import app from '@adonisjs/core/services/app';
-import testUtils from '@adonisjs/core/services/test_utils';
 import { test } from '@japa/runner';
 
 import { ProjectFactory } from '#database/factories/project_factory';
@@ -12,9 +11,7 @@ import { SourceItemService } from '../../services/source_item_service.ts';
 
 const sourceItemService = await app.container.make(SourceItemService);
 
-test.group('Keys', (group) => {
-	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
-
+test.group('Keys', () => {
 	test('opens the create key modal for a user with key.create', async ({ client }) => {
 		const project = await ProjectFactory.create();
 		const user = await createUserWithGrants(['project.view', 'key.create'], project);
@@ -49,6 +46,7 @@ test.group('Keys', (group) => {
 			.where('projectId', project.id)
 			.andWhere('keyName', 'auth.title')
 			.firstOrFail();
+
 		assert.equal(keyMetadata.characterLimit, 40);
 
 		response.assertHeader('location', `/projects/${project.id}/translations`);
@@ -73,6 +71,7 @@ test.group('Keys', (group) => {
 		const project = await ProjectFactory.create();
 		const user = await createUserWithGrants(['project.view', 'key.create'], project);
 		const actor = await UserFactory.create();
+
 		await sourceItemService.createKey(project, { keyName: 'auth.title', sourceText: 'Sign in' }, actor);
 
 		const response = await client
@@ -145,6 +144,7 @@ test.group('Keys', (group) => {
 		response.assertHeader('location', `/projects/${project.id}/translations`);
 
 		const keyMetadata = await KeyMetadata.query().where('sourceItemId', sourceItem.id).firstOrFail();
+
 		assert.equal(keyMetadata.keyName, 'auth.heading');
 		assert.equal(keyMetadata.description, 'Login title');
 		assert.equal(keyMetadata.characterLimit, 60);
@@ -154,7 +154,9 @@ test.group('Keys', (group) => {
 		const project = await ProjectFactory.create();
 		const user = await createUserWithGrants(['project.view', 'key.rename', 'source_item.update'], project);
 		const actor = await UserFactory.create();
+
 		await sourceItemService.createKey(project, { keyName: 'heading', namespace: 'old', sourceText: 'Other' }, actor);
+
 		const item = await sourceItemService.createKey(
 			project,
 			{ keyName: 'title', namespace: 'old', sourceText: 'Sign in' },
@@ -172,9 +174,12 @@ test.group('Keys', (group) => {
 		response.assertHeader('location', `/projects/${project.id}/translations`);
 
 		const metadata = await KeyMetadata.findByOrFail('sourceItemId', item.id);
+
 		assert.equal(metadata.namespace, 'new');
 		assert.equal(metadata.keyName, 'heading');
+
 		await translation.refresh();
+
 		assert.equal(translation.sourceItemId, item.id);
 		assert.equal(translation.versionNumber, 1);
 	});
@@ -183,12 +188,15 @@ test.group('Keys', (group) => {
 		const project = await ProjectFactory.create();
 		const user = await createUserWithGrants(['project.view', 'key.rename'], project);
 		const actor = await UserFactory.create();
+
 		await sourceItemService.createKey(project, { keyName: 'heading', sourceText: 'In the root' }, actor);
+
 		const item = await sourceItemService.createKey(
 			project,
 			{ keyName: 'title', namespace: 'checkout', sourceText: 'Sign in' },
 			actor,
 		);
+
 		const response = await client
 			.put(`/projects/${project.id}/keys/${item.id}`)
 			.loginAs(user)
@@ -197,7 +205,9 @@ test.group('Keys', (group) => {
 			.form({ keyName: 'heading' });
 
 		response.assertHeader('location', `/projects/${project.id}/translations`);
+
 		const metadata = await KeyMetadata.findByOrFail('sourceItemId', item.id);
+
 		assert.equal(metadata.namespace, 'checkout');
 		assert.equal(metadata.keyName, 'heading');
 	});
@@ -206,10 +216,14 @@ test.group('Keys', (group) => {
 		const project = await ProjectFactory.create();
 		const user = await createUserWithGrants(['project.view', 'source_item.update'], project);
 		const actor = await UserFactory.create();
+
 		await sourceItemService.createKey(project, { keyName: 'heading', namespace: 'taken', sourceText: 'Other' }, actor);
+
 		const item = await sourceItemService.createKey(project, { keyName: 'heading', sourceText: 'Sign in' }, actor);
 		const url = `/projects/${project.id}/keys/${item.id}`;
+
 		const move = await client.put(url).loginAs(user).redirects(0).withCsrfToken().form({ namespace: 'new' });
+
 		move.assertHeader('location', `/projects/${project.id}/translations`);
 
 		const collision = await client
@@ -223,7 +237,9 @@ test.group('Keys', (group) => {
 		collision.assertInertiaPropsContains({
 			errors: { keyName: 'A key with this name already exists in this namespace.' },
 		});
+
 		const metadata = await KeyMetadata.findByOrFail('sourceItemId', item.id);
+
 		assert.equal(metadata.namespace, 'new');
 		assert.equal(metadata.keyName, 'heading');
 		assert.isNull(metadata.description);
@@ -252,6 +268,7 @@ test.group('Keys', (group) => {
 			.where('sourceItemId', sourceItem.id)
 			.andWhere('languageCode', project.defaultLanguage)
 			.firstOrFail();
+
 		assert.equal(sourceTranslation.text, 'Log in');
 		assert.equal(sourceTranslation.versionNumber, 2);
 	});
@@ -271,9 +288,11 @@ test.group('Keys', (group) => {
 			.redirects(0)
 			.withCsrfToken()
 			.form({ keyName: 'auth.title', namespace: '', description: '' });
+
 		clearResponse.assertHeader('location', `/projects/${project.id}/translations`);
 
 		const metadata = await KeyMetadata.query().where('sourceItemId', sourceItem.id).firstOrFail();
+
 		assert.equal(metadata.namespace, '');
 		assert.isNull(metadata.description);
 
@@ -286,9 +305,11 @@ test.group('Keys', (group) => {
 			.withCsrfToken()
 			.header('referer', `/projects/${project.id}/translations`)
 			.form({ keyName: 'auth.title', sourceText: 'Changed' });
+
 		archivedResponse.assertFlashMessage('error', 'Only active keys can be updated.');
 
 		await sourceItem.refresh();
+
 		assert.equal(sourceItem.lifecycleState, 'archived');
 	});
 
@@ -296,7 +317,9 @@ test.group('Keys', (group) => {
 		const project = await ProjectFactory.create();
 		const user = await createUserWithGrants(['project.view', 'key.rename'], project);
 		const actor = await UserFactory.create();
+
 		await sourceItemService.createKey(project, { keyName: 'auth.title', sourceText: 'Sign in' }, actor);
+
 		const second = await sourceItemService.createKey(
 			project,
 			{ keyName: 'auth.subtitle', sourceText: 'Welcome back' },
@@ -357,6 +380,7 @@ test.group('Keys', (group) => {
 		response.assertStatus(302);
 
 		await sourceItem.refresh();
+
 		assert.equal(sourceItem.lifecycleState, 'archived');
 	});
 
@@ -421,7 +445,9 @@ test.group('Keys', (group) => {
 			.withCsrfToken();
 
 		trashResponse.assertStatus(302);
+
 		await sourceItem.refresh();
+
 		assert.equal(sourceItem.lifecycleState, 'trashed');
 
 		const restoreResponse = await client
@@ -431,7 +457,9 @@ test.group('Keys', (group) => {
 			.withCsrfToken();
 
 		restoreResponse.assertStatus(302);
+
 		await sourceItem.refresh();
+
 		assert.equal(sourceItem.lifecycleState, 'active');
 	});
 
@@ -442,6 +470,7 @@ test.group('Keys', (group) => {
 		const actor = await UserFactory.create();
 		const archived = await sourceItemService.createKey(project, { keyName: 'archived', sourceText: 'Archive' }, actor);
 		const trashed = await sourceItemService.createKey(project, { keyName: 'trashed', sourceText: 'Trash' }, actor);
+
 		await sourceItemService.archiveKey(archived, 'No longer needed', actor);
 		await sourceItemService.trashKey(trashed, actor);
 
@@ -453,18 +482,27 @@ test.group('Keys', (group) => {
 			const restoreUrl = `/projects/${project.id}/keys/${scenario.item.id}/restore`;
 
 			const deniedList = await client.get(listUrl).loginAs(scenario.denied).withInertia();
+
 			deniedList.assertInertiaPropsContains({ keys: { data: [{ id: scenario.item.id, action: null }] } });
+
 			const allowedList = await client.get(listUrl).loginAs(scenario.allowed).withInertia();
+
 			allowedList.assertInertiaPropsContains({ keys: { data: [{ id: scenario.item.id, action: 'restore' }] } });
 
 			const denied = await client.post(restoreUrl).loginAs(scenario.denied).withCsrfToken();
+
 			denied.assertStatus(403);
+
 			await scenario.item.refresh();
+
 			assert.equal(scenario.item.lifecycleState, scenario.state);
 
 			const allowed = await client.post(restoreUrl).loginAs(scenario.allowed).withCsrfToken().redirects(0);
+
 			allowed.assertStatus(302);
+
 			await scenario.item.refresh();
+
 			assert.equal(scenario.item.lifecycleState, 'active');
 		}
 	});

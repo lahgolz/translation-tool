@@ -1,26 +1,24 @@
 import app from '@adonisjs/core/services/app';
-import testUtils from '@adonisjs/core/services/test_utils';
 import { Acl } from '@holoyan/adonisjs-permissions';
 import { test } from '@japa/runner';
+import { mock } from 'node:test';
 
 import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
-import Membership from '#memberships/models/membership';
 import { ProjectService } from '#projects/services/project_service';
-import { createUserWithGrants } from '#test-helpers/grants';
+import { createUserWithGrants, grantRole } from '#test-helpers/grants';
 import { createFRTranslation } from '#test-helpers/translations';
 
 import DomainEvent from '../../models/domain_event.ts';
 import Translation from '../../models/translation.ts';
 import TranslationVersion from '../../models/translation_version.ts';
+import { DomainEventService } from '../../services/domain_event_service.ts';
 import { SourceItemService } from '../../services/source_item_service.ts';
 
 const projectService = await app.container.make(ProjectService);
 const sourceItemService = await app.container.make(SourceItemService);
 
-test.group('Translations', (group) => {
-	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
-
+test.group('Translations', () => {
 	test('requires authentication to list translations', async ({ client }) => {
 		const project = await ProjectFactory.create();
 
@@ -40,9 +38,12 @@ test.group('Translations', (group) => {
 
 	test('lists active keys with translations for the requested language', async ({ client }) => {
 		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
+
 		const user = await createUserWithGrants(['project.view'], project);
 		const actor = await UserFactory.create();
+
 		await sourceItemService.createKey(project, { keyName: 'auth.title', sourceText: 'Sign in' }, actor);
 
 		const response = await client
@@ -61,7 +62,9 @@ test.group('Translations', (group) => {
 
 	test('excludes archived keys from the table', async ({ client, assert }) => {
 		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+
 		await project.related('languages').createMany([{ languageCode: 'en' }]);
+
 		const user = await createUserWithGrants(['project.view'], project);
 		const actor = await UserFactory.create();
 		const sourceItem = await sourceItemService.createKey(
@@ -69,6 +72,7 @@ test.group('Translations', (group) => {
 			{ keyName: 'auth.title', sourceText: 'Sign in' },
 			actor,
 		);
+
 		await sourceItemService.archiveKey(sourceItem, 'No longer used', actor);
 
 		const response = await client
@@ -78,12 +82,15 @@ test.group('Translations', (group) => {
 			.withInertia();
 
 		const props = response.body().props as { keys: { data: unknown[] } };
+
 		assert.lengthOf(props.keys.data, 0);
 	});
 
 	test('filters keys by state', async ({ client, assert }) => {
 		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+
 		await project.related('languages').createMany([{ languageCode: 'en' }]);
+
 		const user = await createUserWithGrants(['project.view'], project);
 		const actor = await UserFactory.create();
 		const sourceItem = await sourceItemService.createKey(
@@ -91,6 +98,7 @@ test.group('Translations', (group) => {
 			{ keyName: 'auth.title', sourceText: 'Sign in' },
 			actor,
 		);
+
 		await sourceItemService.archiveKey(sourceItem, 'No longer used', actor);
 
 		const response = await client
@@ -100,7 +108,9 @@ test.group('Translations', (group) => {
 			.withInertia();
 
 		response.assertInertiaPropsContains({ state: 'archived' });
+
 		const props = response.body().props as { keys: { data: unknown[] } };
+
 		assert.lengthOf(props.keys.data, 1);
 	});
 
@@ -133,7 +143,9 @@ test.group('Translations', (group) => {
 
 	test('falls back to all project languages when none are requested', async ({ client }) => {
 		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
+
 		const user = await createUserWithGrants(['project.view'], project);
 
 		const response = await client.get(`/projects/${project.id}/translations`).loginAs(user).withInertia();
@@ -143,7 +155,9 @@ test.group('Translations', (group) => {
 
 	test('ignores language codes that are not part of the project', async ({ client }) => {
 		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
+
 		const user = await createUserWithGrants(['project.view'], project);
 
 		const response = await client
@@ -157,7 +171,9 @@ test.group('Translations', (group) => {
 
 	test('creates and updates a target translation with version history', async ({ client, assert }) => {
 		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
+
 		const user = await createUserWithGrants(['project.view', 'translation.update'], project);
 		const sourceItem = await sourceItemService.createKey(
 			project,
@@ -178,6 +194,7 @@ test.group('Translations', (group) => {
 			.where('sourceItemId', sourceItem.id)
 			.andWhere('languageCode', 'fr')
 			.firstOrFail();
+
 		assert.equal(translation.text, 'Se connecter');
 		assert.equal(translation.state, 'translated');
 		assert.equal(translation.versionNumber, 1);
@@ -185,6 +202,7 @@ test.group('Translations', (group) => {
 		assert.equal(translation.updatedBy, user.id);
 
 		const firstVersion = await TranslationVersion.query().where('translationId', translation.id).firstOrFail();
+
 		assert.equal(firstVersion.textBefore, null);
 		assert.equal(firstVersion.textAfter, 'Se connecter');
 		assert.equal(firstVersion.changeSource, 'manual_edit');
@@ -200,12 +218,14 @@ test.group('Translations', (group) => {
 		updateResponse.assertHeader('location', `/projects/${project.id}/translations?languages=fr`);
 
 		await translation.refresh();
+
 		assert.equal(translation.text, 'Connectez-vous');
 		assert.equal(translation.versionNumber, 2);
 
 		const versions = await TranslationVersion.query()
 			.where('translationId', translation.id)
 			.orderBy('versionNumber', 'asc');
+
 		assert.lengthOf(versions, 2);
 		assert.equal(versions[1]?.textBefore, 'Se connecter');
 
@@ -214,12 +234,15 @@ test.group('Translations', (group) => {
 			.andWhere('entityId', translation.id)
 			.orderBy('id', 'desc')
 			.firstOrFail();
+
 		assert.equal(event.entityType, 'translation');
 	});
 
 	test('updates source text through the translation editor route', async ({ client, assert }) => {
 		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
+
 		const user = await createUserWithGrants(['project.view', 'source_item.update'], project);
 		const sourceItem = await sourceItemService.createKey(
 			project,
@@ -240,6 +263,7 @@ test.group('Translations', (group) => {
 			.where('sourceItemId', sourceItem.id)
 			.andWhere('languageCode', 'en')
 			.firstOrFail();
+
 		assert.equal(sourceTranslation.text, 'Log in');
 		assert.equal(sourceTranslation.versionNumber, 2);
 
@@ -247,12 +271,15 @@ test.group('Translations', (group) => {
 			.where('translationId', sourceTranslation.id)
 			.andWhere('versionNumber', 2)
 			.firstOrFail();
+
 		assert.equal(version.reason, 'Minor source text edit');
 	});
 
 	test('opens and creates source text when the new default language has no translation', async ({ client, assert }) => {
 		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
+
 		const user = await createUserWithGrants(['project.view', 'source_item.update'], project);
 		const sourceItem = await sourceItemService.createKey(
 			project,
@@ -266,6 +293,7 @@ test.group('Translations', (group) => {
 			.get(`/projects/${project.id}/keys/${sourceItem.id}/translations/fr/edit`)
 			.loginAs(user)
 			.withInertia();
+
 		editResponse.assertStatus(200);
 		editResponse.assertInertiaPropsContains({
 			state: 'active',
@@ -289,21 +317,25 @@ test.group('Translations', (group) => {
 			.where('sourceItemId', sourceItem.id)
 			.andWhere('languageCode', 'fr')
 			.firstOrFail();
+
 		assert.equal(sourceTranslation.text, 'Se connecter');
 		assert.equal(sourceTranslation.versionNumber, 1);
 	});
 
 	test('rejects source and target forms opened before the default language changed', async ({ client, assert }) => {
 		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+
 		await project
 			.related('languages')
 			.createMany([{ languageCode: 'en' }, { languageCode: 'fr' }, { languageCode: 'de' }]);
+
 		const user = await createUserWithGrants(
 			['project.view', 'key.create', 'source_item.update', 'translation.update', 'translation.review'],
 			project,
 		);
 		const item = await sourceItemService.createKey(project, { keyName: 'auth.title', sourceText: 'Sign in' }, user);
 		const german = await createFRTranslation(item, { languageCode: 'de', text: 'Anmelden' });
+
 		await projectService.setDefaultLanguage(project, 'fr');
 
 		const base = `/projects/${project.id}/keys/${item.id}/translations`;
@@ -316,6 +348,7 @@ test.group('Translations', (group) => {
 				.withCsrfToken()
 				.redirects(0)
 				.form({ expectedDefaultLanguage: 'en', text: 'Stale text' });
+
 			response.assertFlashMessage('error', message);
 		}
 
@@ -325,20 +358,25 @@ test.group('Translations', (group) => {
 			.withCsrfToken()
 			.redirects(0)
 			.form({ expectedDefaultLanguage: 'en' });
+
 		review.assertFlashMessage('error', message);
+
 		const create = await client
 			.post(`/projects/${project.id}/keys`)
 			.loginAs(user)
 			.withCsrfToken()
 			.redirects(0)
 			.form({ expectedDefaultLanguage: 'en', keyName: 'stale.key', sourceText: 'Stale text' });
+
 		create.assertFlashMessage('error', message);
 
 		await assert.rejects(
 			async () => sourceItemService.updateSourceText(project, item, 'Late stale write', user, { minorChange: false }),
 			/default language changed/,
 		);
+
 		const translations = await Translation.query().where('sourceItemId', item.id).orderBy('languageCode');
+
 		assert.deepEqual(
 			translations.map(({ languageCode, text }) => [languageCode, text]),
 			[
@@ -346,31 +384,38 @@ test.group('Translations', (group) => {
 				['en', 'Sign in'],
 			],
 		);
+
 		await german.refresh();
+
 		assert.equal(german.state, 'translated');
 		assert.equal(german.versionNumber, 1);
 	});
 
 	test('allows a translator to edit only assigned languages', async ({ client, assert }) => {
 		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+
 		await project
 			.related('languages')
 			.createMany([{ languageCode: 'en' }, { languageCode: 'fr' }, { languageCode: 'de' }]);
+
 		const user = await UserFactory.create();
 		const role = await Acl.role().create({ slug: 'translator', title: 'Translator' });
+
 		await Acl.role(role).sync(['project.view', 'translation.update']);
-		const membership = await Membership.create({ userId: user.id, projectId: project.id, roleId: Number(role.id) });
-		await membership.related('languages').create({ languageCode: 'fr' });
+		await grantRole(user, role, project, ['fr']);
+
 		const sourceItem = await sourceItemService.createKey(
 			project,
 			{ keyName: 'auth.title', sourceText: 'Sign in' },
 			user,
 		);
+
 		const list = await client
 			.get(`/projects/${project.id}/translations`)
 			.qs({ languages: 'de,fr' })
 			.loginAs(user)
 			.withInertia();
+
 		list.assertInertiaPropsContains({
 			languages: ['de', 'fr'],
 			keys: {
@@ -393,6 +438,7 @@ test.group('Translations', (group) => {
 			.redirects(0)
 			.withCsrfToken()
 			.form({ text: 'Se connecter' });
+
 		allowedResponse.assertHeader('location', `/projects/${project.id}/translations`);
 
 		const deniedResponse = await client
@@ -402,6 +448,7 @@ test.group('Translations', (group) => {
 			.withCsrfToken()
 			.header('referer', `/projects/${project.id}/translations`)
 			.form({ text: 'Anmelden' });
+
 		deniedResponse.assertHeader('location', `/projects/${project.id}/translations`);
 		deniedResponse.assertFlashMessage('error', "You don't have permission to edit this language.");
 
@@ -412,7 +459,9 @@ test.group('Translations', (group) => {
 
 	test('rejects editing the source language and archived keys', async ({ client, assert }) => {
 		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
+
 		const user = await createUserWithGrants(['project.view', 'translation.update', 'source_item.archive'], project);
 		const sourceItem = await sourceItemService.createKey(
 			project,
@@ -427,6 +476,7 @@ test.group('Translations', (group) => {
 			.withCsrfToken()
 			.header('referer', `/projects/${project.id}/translations`)
 			.form({ text: 'Log in' });
+
 		sourceResponse.assertFlashMessage('error', "You don't have permission to edit source text.");
 
 		await sourceItemService.archiveKey(sourceItem, 'No longer used', user);
@@ -438,6 +488,7 @@ test.group('Translations', (group) => {
 			.withCsrfToken()
 			.header('referer', `/projects/${project.id}/translations`)
 			.form({ text: 'Se connecter' });
+
 		archivedResponse.assertFlashMessage('error', 'Only active keys can be translated.');
 		assert.isNull(
 			await Translation.query().where('sourceItemId', sourceItem.id).andWhere('languageCode', 'fr').first(),
@@ -446,7 +497,9 @@ test.group('Translations', (group) => {
 
 	test('allows translations over the key character limit', async ({ client, assert }) => {
 		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
+
 		const user = await createUserWithGrants(['project.view', 'translation.update'], project);
 		const sourceItem = await sourceItemService.createKey(
 			project,
@@ -468,12 +521,73 @@ test.group('Translations', (group) => {
 			.where('sourceItemId', sourceItem.id)
 			.andWhere('languageCode', 'fr')
 			.firstOrFail();
+
 		assert.equal(translation.text, 'Too long');
+	});
+
+	test('keeps visible source text validation on the form', async ({ client, assert }) => {
+		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+
+		await project.related('languages').create({ languageCode: 'en' });
+
+		const user = await createUserWithGrants(['project.view', 'source_item.update'], project);
+		const key = await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Title' }, user);
+
+		const response = await client
+			.put(`/projects/${project.id}/keys/${key.id}/translations/en`)
+			.loginAs(user)
+			.withInertia()
+			.withCsrfToken()
+			.header('referer', `/projects/${project.id}/translations`)
+			.form({ text: '' });
+
+		response.assertInertiaComponent('projects/translations/index');
+		assert.property(response.inertiaProps.errors, 'text');
+		response.assertFlashMissing('error');
+	});
+
+	test('rolls back a failed write and sends the exception to the HTTP error handler', async ({
+		client,
+		assert,
+		cleanup,
+	}) => {
+		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+
+		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
+
+		const user = await createUserWithGrants(['project.view', 'translation.update'], project);
+		const key = await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Title' }, user);
+		const translation = await createFRTranslation(key, { text: 'Original' });
+		const failEventWrite = mock.method(DomainEventService.prototype, 'recordMany', async () => {
+			throw new Error('Simulated storage failure');
+		});
+
+		cleanup(() => failEventWrite.mock.restore());
+
+		const response = await client
+			.put(`/projects/${project.id}/keys/${key.id}/translations/fr`)
+			.loginAs(user)
+			.withCsrfToken()
+			.redirects(0)
+			.form({ text: 'New text' });
+
+		response.assertStatus(500);
+		response.assertFlashMissing('error');
+
+		await translation.refresh();
+
+		assert.equal(translation.text, 'Original');
+		assert.equal(translation.versionNumber, 1);
+		assert.isNull(
+			await TranslationVersion.query().where('translationId', translation.id).where('versionNumber', 2).first(),
+		);
 	});
 
 	test('reviews and approves a target translation through the action routes', async ({ client, assert }) => {
 		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
+
 		const reviewer = await createUserWithGrants(['project.view', 'translation.review', 'translation.approve'], project);
 		const sourceItem = await sourceItemService.createKey(
 			project,
@@ -482,16 +596,31 @@ test.group('Translations', (group) => {
 		);
 		const translation = await createFRTranslation(sourceItem);
 
+		const rejectedApproval = await client
+			.post(`/projects/${project.id}/keys/${sourceItem.id}/translations/fr/approve`)
+			.loginAs(reviewer)
+			.redirects(0)
+			.withCsrfToken()
+			.header('referer', `/projects/${project.id}/translations`);
+
+		rejectedApproval.assertFlashMessage('error', 'Cannot approve a translation in the translated state.');
+
+		await translation.refresh();
+
+		assert.equal(translation.state, 'translated');
+
 		const reviewResponse = await client
 			.post(`/projects/${project.id}/keys/${sourceItem.id}/translations/fr/review`)
 			.loginAs(reviewer)
 			.redirects(0)
 			.withCsrfToken()
 			.header('referer', `/projects/${project.id}/translations`);
+
 		reviewResponse.assertHeader('location', `/projects/${project.id}/translations`);
 		reviewResponse.assertFlashMessage('success', 'Translation marked as reviewed');
 
 		await translation.refresh();
+
 		assert.equal(translation.state, 'reviewed');
 		assert.equal(translation.reviewedBy, reviewer.id);
 
@@ -501,32 +630,40 @@ test.group('Translations', (group) => {
 			.redirects(0)
 			.withCsrfToken()
 			.header('referer', `/projects/${project.id}/translations`);
+
 		approveResponse.assertHeader('location', `/projects/${project.id}/translations`);
 		approveResponse.assertFlashMessage('success', 'Translation approved');
 
 		await translation.refresh();
+
 		assert.equal(translation.state, 'approved');
 		assert.equal(translation.approvedBy, reviewer.id);
 	});
 
 	test('enforces reviewer language assignments and review permissions', async ({ client, assert }) => {
 		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+
 		await project
 			.related('languages')
 			.createMany([{ languageCode: 'en' }, { languageCode: 'fr' }, { languageCode: 'de' }]);
+
 		const reviewer = await UserFactory.create();
 		const role = await Acl.role().create({ slug: 'reviewer', title: 'Reviewer' });
+
 		await Acl.role(role).sync(['project.view', 'translation.review', 'translation.approve']);
-		const membership = await Membership.create({ userId: reviewer.id, projectId: project.id, roleId: Number(role.id) });
-		await membership.related('languages').create({ languageCode: 'fr' });
+		await grantRole(reviewer, role, project, ['fr']);
+
 		const sourceItem = await sourceItemService.createKey(
 			project,
 			{ keyName: 'auth.title', sourceText: 'Sign in' },
 			reviewer,
 		);
 		const germanTranslation = await createFRTranslation(sourceItem, { languageCode: 'de', text: 'Anmelden' });
+
 		await createFRTranslation(sourceItem);
+
 		const list = await client.get(`/projects/${project.id}/translations`).loginAs(reviewer).withInertia();
+
 		list.assertInertiaPropsContains({
 			keys: {
 				data: [
@@ -544,10 +681,12 @@ test.group('Translations', (group) => {
 			.redirects(0)
 			.withCsrfToken()
 			.header('referer', `/projects/${project.id}/translations`);
+
 		deniedResponse.assertHeader('location', `/projects/${project.id}/translations`);
 		deniedResponse.assertFlashMessage('error', "You don't have permission to review this language.");
 
 		await germanTranslation.refresh();
+
 		assert.equal(germanTranslation.state, 'translated');
 
 		const translator = await createUserWithGrants(['project.view', 'translation.update'], project);
@@ -557,12 +696,15 @@ test.group('Translations', (group) => {
 			.loginAs(translator)
 			.redirects(0)
 			.withCsrfToken();
+
 		unauthorizedResponse.assertHeader('location', `/projects/${project.id}/translations`);
 	});
 
 	test('sends a reviewed translation back to translated', async ({ client, assert }) => {
 		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
+
 		const reviewer = await createUserWithGrants(['project.view', 'translation.review'], project);
 		const sourceItem = await sourceItemService.createKey(
 			project,
@@ -577,18 +719,24 @@ test.group('Translations', (group) => {
 			.redirects(0)
 			.withCsrfToken()
 			.form({ reason: 'Use the formal phrasing.' });
+
 		response.assertHeader('location', `/projects/${project.id}/translations`);
 		response.assertFlashMessage('success', 'Changes requested');
 
 		await translation.refresh();
+
 		assert.equal(translation.state, 'translated');
+
 		const version = await TranslationVersion.query().where('translationId', translation.id).firstOrFail();
+
 		assert.equal(version.reason, 'Use the formal phrasing.');
 	});
 
 	test('reviews and approves source text without changing target translations', async ({ client, assert }) => {
 		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
+
 		const reviewer = await createUserWithGrants(['project.view', 'translation.review', 'translation.approve'], project);
 		const sourceItem = await sourceItemService.createKey(
 			project,
@@ -607,6 +755,7 @@ test.group('Translations', (group) => {
 			.redirects(0)
 			.withCsrfToken()
 			.header('referer', `/projects/${project.id}/translations`);
+
 		reviewResponse.assertFlashMessage('success', 'Source text marked as reviewed');
 
 		const approveResponse = await client
@@ -615,25 +764,31 @@ test.group('Translations', (group) => {
 			.redirects(0)
 			.withCsrfToken()
 			.header('referer', `/projects/${project.id}/translations`);
+
 		approveResponse.assertFlashMessage('success', 'Source text approved');
 
 		await source.refresh();
+
 		assert.equal(source.state, 'approved');
 		assert.equal(source.approvedBy, reviewer.id);
 
 		await target.refresh();
+
 		assert.equal(target.state, 'translated');
 		assert.equal(target.versionNumber, 1);
 	});
 
 	test('rejects source review from a reviewer assigned only to other languages', async ({ client, assert }) => {
 		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
+
 		const reviewer = await UserFactory.create();
 		const role = await Acl.role().create({ slug: 'reviewer', title: 'Reviewer' });
+
 		await Acl.role(role).sync(['project.view', 'translation.review']);
-		const membership = await Membership.create({ userId: reviewer.id, projectId: project.id, roleId: Number(role.id) });
-		await membership.related('languages').create({ languageCode: 'fr' });
+		await grantRole(reviewer, role, project, ['fr']);
+
 		const sourceItem = await sourceItemService.createKey(
 			project,
 			{ keyName: 'auth.title', sourceText: 'Sign in' },
@@ -646,12 +801,14 @@ test.group('Translations', (group) => {
 			.redirects(0)
 			.withCsrfToken()
 			.header('referer', `/projects/${project.id}/translations`);
+
 		response.assertFlashMessage('error', "You don't have permission to review this language.");
 
 		const source = await Translation.query()
 			.where('sourceItemId', sourceItem.id)
 			.andWhere('languageCode', 'en')
 			.firstOrFail();
+
 		assert.equal(source.state, 'translated');
 	});
 });

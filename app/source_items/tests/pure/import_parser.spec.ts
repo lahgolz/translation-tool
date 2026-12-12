@@ -1,4 +1,3 @@
-import testUtils from '@adonisjs/core/services/test_utils';
 import { test } from '@japa/runner';
 import { strToU8, UnzipInflate, zipSync } from 'fflate';
 import { mock } from 'node:test';
@@ -37,9 +36,7 @@ const ENTRIES: [string, string][] = [
 	['emoji', '👋🏽 \t tab'],
 ];
 
-test.group('Import parser', (group) => {
-	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
-
+test.group('Import parser', () => {
 	for (const structured of [false, true]) {
 		for (const json of [true, false]) {
 			test(`reads ${structured ? 'structured' : 'flat'} ${json ? 'JSON' : 'YAML'} export output exactly`, ({
@@ -91,6 +88,7 @@ test.group('Import parser', (group) => {
 
 		assert.equal(dictionary[overDepth], 'child');
 		assert.deepEqual(Object.keys(dictionary.other ?? {}), ['deep']);
+
 		for (const [name, content] of [
 			['en.json', JSON.stringify(dictionary)],
 			['en.yaml', stringify(dictionary)],
@@ -103,6 +101,7 @@ test.group('Import parser', (group) => {
 
 		const atLimit = dictionaryFor([[maximumDepth, 'allowed']], true, '', 'en');
 		const nested = parseOne('en.json', JSON.stringify(atLimit));
+
 		assert.deepEqual(nested.errors, []);
 		assert.equal(nested.files[0].structure, 'nested');
 		assert.equal(nested.files[0].entries.get(maximumDepth), 'allowed');
@@ -239,6 +238,7 @@ test.group('Import parser', (group) => {
 			parseImportUploads([upload('fr.json', '{"a":"x"}'), upload('fr.json', '{"a":"x"}')]).errors[0].message,
 			'same name',
 		);
+
 		const archive = zipSync({ 'fr.json': strToU8('{"a":"x"}') });
 		const mixed = parseImportUploads([upload('a.zip', archive), upload('fr.json', '{}')]);
 
@@ -364,6 +364,7 @@ test.group('Import parser', (group) => {
 
 		assert.deepEqual(parseOne('fr.json', deep).errors, []);
 		assert.include(parseOne('fr.json', tooDeep).errors[0].message, 'deeper than 50');
+
 		const nestedYaml = Array.from({ length: 51 }, (_, index) => `${'  '.repeat(index)}a:`).join('\n');
 
 		assert.include(parseOne('fr.yaml', `${nestedYaml} x\n`).errors[0].message, 'deeper than 50');
@@ -371,6 +372,7 @@ test.group('Import parser', (group) => {
 		const longValue = JSON.stringify({ a: 'x'.repeat(IMPORT_LIMITS.valueLength + 1) });
 
 		assert.include(parseOne('fr.json', longValue).errors[0].message, 'longer than');
+
 		const acceptedValue = 'x'.repeat(IMPORT_LIMITS.valueLength);
 
 		assert.deepEqual(parseOne('fr.json', JSON.stringify({ a: acceptedValue })).errors, []);

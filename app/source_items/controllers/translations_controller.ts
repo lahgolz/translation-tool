@@ -6,6 +6,7 @@ import { projectForRequest } from '#permissions/middleware/project_scope';
 import ProjectTransformer from '#projects/transformers/project_transformer';
 
 import { EDITOR_CHANGED_KEY, editorLocation, editorSaved, TRANSLATION_EDITOR_ROUTE } from '../editor_location.ts';
+import { EditorRejection } from '../editor_rejection.ts';
 import { assertEditorSource } from '../editor_source.ts';
 import { KeyPolicy } from '../policies/key_policy.ts';
 import { SourceItemQuery } from '../queries/source_item_query.ts';
@@ -102,7 +103,7 @@ export default class TranslationsController {
 				: await this.keyPolicy.canEditTranslation(user, project, params.language);
 
 			if (!canEdit) {
-				throw new Error(
+				throw new EditorRejection(
 					isSourceMode
 						? "You don't have permission to edit source text."
 						: "You don't have permission to edit this language.",
@@ -119,9 +120,11 @@ export default class TranslationsController {
 				await this.translationService.update(project, item, params.language, text ?? '', user);
 			}
 		} catch (error) {
-			const fallback = isSourceMode ? 'Could not update source text' : 'Could not update translation';
+			if (!(error instanceof EditorRejection)) {
+				throw error;
+			}
 
-			session.flash('error', error instanceof Error ? error.message : fallback);
+			session.flash('error', error.message);
 
 			return response.redirect().back();
 		}

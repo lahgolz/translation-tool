@@ -1,5 +1,4 @@
 import app from '@adonisjs/core/services/app';
-import testUtils from '@adonisjs/core/services/test_utils';
 import database from '@adonisjs/lucid/services/db';
 import type { ApiRequest } from '@japa/api-client';
 import { test } from '@japa/runner';
@@ -155,9 +154,7 @@ function multipart(request: ApiRequest, files: Files, settings: unknown, token?:
 	return request;
 }
 
-test.group('Translation import', (group) => {
-	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
-
+test.group('Translation import', () => {
 	test('upsert creates keys from source and target files with one attributed import event', async ({ assert }) => {
 		const { project, user } = await setupImport();
 		const summary = await importFiles(project, user, {
@@ -175,6 +172,7 @@ test.group('Translation import', (group) => {
 		assert.lengthOf(sourceVersions, 1);
 		assert.equal(sourceVersions[0].changeSource, 'import');
 		assert.equal(sourceVersions[0].importEventId, summary.importEventId);
+
 		const importedSource = await translationOf(project, 'auth.cta', 'en');
 
 		assert.equal(importedSource?.text, '  Go\n');
@@ -183,6 +181,7 @@ test.group('Translation import', (group) => {
 
 		assert.equal(targetOnlySource?.text, '');
 		assert.equal(targetOnlySource?.state, 'untranslated');
+
 		const target = await translationOf(project, 'only.target', 'fr');
 
 		assert.equal(target?.state, 'translated');
@@ -233,6 +232,7 @@ test.group('Translation import', (group) => {
 		const existingSource = await translationOf(project, 'existing', 'en');
 
 		assert.equal(existingSource?.text, 'Existing');
+
 		const freshTarget = await translationOf(project, 'fresh', 'fr');
 
 		assert.equal(freshTarget?.text, 'Frais');
@@ -265,6 +265,7 @@ test.group('Translation import', (group) => {
 
 		assert.equal(approved?.state, 'approved');
 		assert.lengthOf(await versionsOf(approved), before.length);
+
 		const otherTarget = await translationOf(project, 'other', 'fr');
 
 		assert.equal(otherTarget?.state, 'translated');
@@ -273,6 +274,7 @@ test.group('Translation import', (group) => {
 
 		assert.equal(emptied?.text, '');
 		assert.equal(emptied?.state, 'untranslated');
+
 		const emptyVersions = await versionsOf(emptied);
 
 		assert.equal(emptyVersions.at(-1)?.changeSource, 'import');
@@ -359,6 +361,7 @@ test.group('Translation import', (group) => {
 		);
 
 		assert.deepInclude(summary.counts, { valuesUpdated: 1, skipped: 1, invalidations: 2 });
+
 		const source = await translationOf(project, 'title', 'en');
 
 		assert.equal(source?.text, 'New title');
@@ -406,14 +409,22 @@ test.group('Translation import', (group) => {
 			{ language: 'de', state: 'reviewed' },
 			{ language: 'fr', state: 'reviewed', finalState: 'untranslated' },
 		]);
+
 		const summary = await importService.apply(project, user, request, preview.token ?? '');
+
 		assert.deepEqual(summary.counts, preview.counts);
 		assert.equal(summary.counts.invalidations, 2);
+
 		const german = await translationOf(project, 'title', 'de');
+
 		assert.equal(german?.state, 'outdated');
+
 		const french = await translationOf(project, 'title', 'fr');
+
 		assert.equal(french?.state, 'untranslated');
+
 		const versions = await versionsOf(french);
+
 		assert.deepEqual(
 			versions
 				.filter((version) => version.importEventId === summary.importEventId)
@@ -430,8 +441,10 @@ test.group('Translation import', (group) => {
 		const item = await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Title' }, actor);
 		const french = importEntryId('', 'title', 'fr');
 		const source = importEntryId('', 'title', 'en');
+
 		await translationService.update(project, item, 'fr', 'Titre', actor);
 		await translationService.review(project, item, 'fr', actor);
+
 		const files = { 'en.json': { title: 'New source' }, 'fr.json': { title: 'Replacement' } };
 		const { request, preview } = await previewFor(project, user, files, {
 			decisions: [
@@ -439,19 +452,25 @@ test.group('Translation import', (group) => {
 				{ entry: french, decision: 'overwrite' },
 			],
 		});
+
 		assert.isString(preview.token);
 
 		await translationService.update(project, item, 'fr', 'New reviewed value', actor);
 		await translationService.review(project, item, 'fr', actor);
 
 		const error = await rejection(importService.apply(project, user, request, preview.token ?? ''));
+
 		assert.instanceOf(error, ImportStaleError);
+
 		const refreshed = (error as ImportStaleError).preview;
+
 		assert.isNull(refreshed.token);
 		assert.equal(refreshed.counts.conflicts, 2);
 		assert.isTrue(refreshed.rows.every((row) => row.decision === null && row.outcome === 'conflict'));
 		assert.equal(refreshed.rows.find((row) => row.id === french)?.before, 'New reviewed value');
+
 		const unchanged = await translationOf(project, 'title', 'fr');
+
 		assert.equal(unchanged?.text, 'New reviewed value');
 	});
 
@@ -497,6 +516,7 @@ test.group('Translation import', (group) => {
 		await importFiles(project, user, files, { decisions: [{ entry, decision: 'skip' }] });
 
 		assert.isNull(await translationOf(project, 'old', 'fr'));
+
 		const archivedItem = await SourceItem.findOrFail(archived.id);
 
 		assert.equal(archivedItem.lifecycleState, 'archived');
@@ -593,6 +613,7 @@ test.group('Translation import', (group) => {
 			const { request, preview } = await previewFor(project, user, files, options);
 
 			assert.isString(preview.token);
+
 			queries = 0;
 
 			const summary = await importService.apply(project, user, request, preview.token ?? '');
@@ -624,9 +645,11 @@ test.group('Translation import', (group) => {
 		);
 
 		assert.equal(summary.counts.invalidations, 1);
+
 		const outdatedTarget = await translationOf(project, 'key0', 'fr');
 
 		assert.equal(outdatedTarget?.state, 'outdated');
+
 		const lastTarget = await translationOf(project, 'key999', 'fr');
 
 		assert.equal(lastTarget?.text, 'Value 999 changed');
@@ -742,12 +765,12 @@ test.group('Translation import', (group) => {
 	}
 });
 
-test.group('Translation import (HTTP)', (group) => {
-	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
-
+test.group('Translation import (HTTP)', () => {
 	test('previews and applies multipart uploads, then lists all project keys', async ({ client, assert, cleanup }) => {
 		const { project, actor, user } = await setupImport();
+
 		await sourceItemService.createKey(project, { keyName: 'untouched', sourceText: 'Same' }, actor);
+
 		const files = { 'fr.json': { auth: { title: 'Se connecter' } } };
 		const url = `/projects/${project.id}/import`;
 
@@ -817,6 +840,7 @@ test.group('Translation import (HTTP)', (group) => {
 		assert.equal(grantReads, 4, 'apply rechecks grants before returning a refreshed preview');
 
 		const viewer = await createUserWithGrants(['project.view'], project);
+
 		const listing = await client.get(`/projects/${project.id}/translations`).loginAs(viewer).withInertia();
 
 		listing.assertStatus(200);
@@ -827,7 +851,9 @@ test.group('Translation import (HTTP)', (group) => {
 			keys.data.map((key) => key.keyName),
 			['auth.title', 'untouched'],
 		);
+
 		const other = await setupImport();
+
 		const foreign = await client.get(`/projects/${other.project.id}/translations`).loginAs(other.user).withInertia();
 
 		foreign.assertInertiaPropsContains({ keys: { data: [] } });
@@ -856,6 +882,7 @@ test.group('Translation import (HTTP)', (group) => {
 			const user = await createUserWithGrants(grants, project);
 
 			const pageResponse = await client.get(url).loginAs(user);
+
 			const previewResponse = await multipart(
 				client.post(`${url}/preview`).loginAs(user).withCsrfToken(),
 				files,
@@ -879,6 +906,7 @@ test.group('Translation import (HTTP)', (group) => {
 		outsiderResponse.assertStatus(403);
 
 		const user = await createUserWithGrants(['project.view', 'translation.import'], project);
+
 		const page = await client.get(url).loginAs(user).withInertia();
 
 		page.assertStatus(200);

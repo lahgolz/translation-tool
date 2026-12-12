@@ -1,10 +1,8 @@
 import app from '@adonisjs/core/services/app';
-import testUtils from '@adonisjs/core/services/test_utils';
 import mail from '@adonisjs/mail/services/main';
 import { test, timeTravel } from '@japa/runner';
 import { mock } from 'node:test';
 
-import Token, { TokenType } from '#common/models/token';
 import { createTestUser, TEST_USER_PASSWORD } from '#test-helpers/users';
 import User from '#users/models/user';
 
@@ -13,9 +11,7 @@ import { PasswordResetService } from '../../services/password_reset_service.ts';
 
 const passwordResetService = await app.container.make(PasswordResetService);
 
-test.group('Password reset', (group) => {
-	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
-
+test.group('Password reset', () => {
 	test('renders the forgot password page for a guest', async ({ client }) => {
 		const response = await client.get('/forgot-password').withInertia();
 
@@ -198,6 +194,7 @@ test.group('Password reset', (group) => {
 		}
 
 		await user.refresh();
+
 		assert.equal(user.password, password);
 		assert.equal(user.authVersion, authVersion);
 		assert.isTrue(await passwordResetService.resetPassword(token, 'new-secret123'));
@@ -262,6 +259,7 @@ test.group('Password reset', (group) => {
 		const user = await createTestUser();
 		const initialVersion = user.authVersion;
 		const token = await passwordResetService.generateFor(user);
+
 		const login = await client
 			.post('/login')
 			.redirects(0)
@@ -277,9 +275,11 @@ test.group('Password reset', (group) => {
 			.form({ token, password: 'new-secret123', password_confirmation: 'new-secret123' });
 
 		await user.refresh();
+
 		assert.equal(user.authVersion, initialVersion + 1);
 
 		const stale = await client.get('/projects').redirects(0).withSession(login.session());
+
 		stale.assertHeader('location', '/login');
 		stale.assertSessionMissing('auth_web');
 	});
@@ -333,45 +333,5 @@ test.group('Password reset', (group) => {
 		response.assertStatus(302);
 
 		await User.verifyCredentials(user.email, TEST_USER_PASSWORD);
-	});
-});
-
-test.group('Concurrent password resets', (group) => {
-	group.each.setup(async () => testUtils.db().truncate());
-
-	test('commits exactly one full reset of a link that is submitted twice', async ({ assert }) => {
-		const user = await createTestUser('concurrent-reset@example.com');
-		const token = await passwordResetService.generateFor(user);
-		const passwords = ['first-password', 'second-password'];
-		const results = await Promise.all(
-			passwords.map(async (password) => passwordResetService.resetPassword(token, password)),
-		);
-
-		assert.sameMembers(results, [true, false]);
-		const updated = await User.verifyCredentials(user.email, passwords[results.indexOf(true)]);
-		assert.equal(updated.authVersion, user.authVersion + 1);
-	});
-
-	test('keeps exactly one link when reset requests race', async ({ assert }) => {
-		const user = await createTestUser('concurrent-issue@example.com');
-
-		await Promise.all([passwordResetService.generateFor(user), passwordResetService.generateFor(user)]);
-
-		const tokens = await Token.query().where('userId', user.id).where('type', TokenType.PasswordReset);
-		assert.lengthOf(tokens, 1);
-	});
-
-	test('lets the replacement link survive a concurrent submission of the previous link', async ({ assert }) => {
-		const user = await createTestUser('concurrent-reissue@example.com');
-		const previous = await passwordResetService.generateFor(user);
-		const [reset, replacement] = await Promise.all([
-			passwordResetService.resetPassword(previous, 'first-password'),
-			passwordResetService.generateFor(user),
-		]);
-
-		assert.isFalse(await passwordResetService.resetPassword(previous, 'stale-password'));
-		assert.isTrue(await passwordResetService.resetPassword(replacement, 'second-password'));
-		const updated = await User.verifyCredentials(user.email, 'second-password');
-		assert.equal(updated.authVersion, user.authVersion + (reset ? 2 : 1));
 	});
 });

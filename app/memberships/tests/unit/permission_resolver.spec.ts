@@ -1,4 +1,3 @@
-import testUtils from '@adonisjs/core/services/test_utils';
 import { test } from '@japa/runner';
 
 import Project from '#projects/models/project';
@@ -26,9 +25,7 @@ function resolverWith(grants: MembershipGrant[], isAdmin = false) {
 	return new FixtureResolver();
 }
 
-test.group('PermissionResolver', (group) => {
-	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
-
+test.group('PermissionResolver', () => {
 	test('allows administrators in every permission scope', async ({ assert }) => {
 		const resolver = resolverWith([], true);
 

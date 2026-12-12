@@ -6,6 +6,7 @@ import { DateTime } from 'luxon';
 import Project from '#projects/models/project';
 import User from '#users/models/user';
 
+import { EditorRejection } from '../editor_rejection.ts';
 import { assertEditorSource } from '../editor_source.ts';
 import KeyMetadata from '../models/key_metadata.ts';
 import SourceItem from '../models/source_item.ts';
@@ -113,15 +114,15 @@ export class TranslationService {
 				const item = byId.get(input.sourceItemId);
 
 				if (!item || !canEditSourceItem(item.lifecycleState)) {
-					throw new Error('Only active keys can be translated.');
+					throw new EditorRejection('Only active keys can be translated.');
 				}
 
 				if (lockedProject.languages.every((language) => language.languageCode !== input.languageCode)) {
-					throw new Error('The selected language is not active for this project.');
+					throw new EditorRejection('The selected language is not active for this project.');
 				}
 
 				if (input.languageCode === lockedProject.defaultLanguage) {
-					throw new Error('The default language is managed as source text.');
+					throw new EditorRejection('The default language is managed as source text.');
 				}
 
 				const current = translations.get(translationIdentity(item.id, input.languageCode));
@@ -252,11 +253,11 @@ export class TranslationService {
 			.firstOrFail();
 
 		if (!canEditSourceItem(lockedSourceItem.lifecycleState)) {
-			throw new Error('Only active keys can be reviewed.');
+			throw new EditorRejection('Only active keys can be reviewed.');
 		}
 
 		if (lockedProject.languages.every((language) => language.languageCode !== languageCode)) {
-			throw new Error('The selected language is not active for this project.');
+			throw new EditorRejection('The selected language is not active for this project.');
 		}
 
 		const isSource = languageCode === lockedProject.defaultLanguage;
@@ -272,14 +273,14 @@ export class TranslationService {
 		const translation = translations.find((item) => item.languageCode === languageCode);
 
 		if (!translation?.text) {
-			throw new Error('Only translations with text can be reviewed.');
+			throw new EditorRejection('Only translations with text can be reviewed.');
 		}
 
 		const currentState = translation.state;
 		const { to: nextState, label, reason: defaultReason, eventType } = REVIEW_TRANSITIONS[transition];
 
 		if (!canApplyReviewDecision(translation, transition)) {
-			throw new Error(`Cannot ${label} a ${subject} in the ${currentState} state.`);
+			throw new EditorRejection(`Cannot ${label} a ${subject} in the ${currentState} state.`);
 		}
 
 		const sourceTranslation = translations.find((item) => item.languageCode === lockedProject.defaultLanguage);

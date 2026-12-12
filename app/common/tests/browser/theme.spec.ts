@@ -21,6 +21,7 @@ test.group('Theme (browser)', () => {
 
 		for (const { preference, colorScheme, dark } of cases) {
 			const page = await browserContext.newPage();
+
 			await page.emulateMedia({ colorScheme });
 			await page.addInitScript((stored) => {
 				if (stored === null) {
@@ -32,7 +33,9 @@ test.group('Theme (browser)', () => {
 			await page.goto(route('session.create'));
 
 			const classes = await page.locator('html').getAttribute('class');
+
 			assert.equal(classes?.split(/\s+/).includes('dark') ?? false, dark, `Theme ${preference} on ${colorScheme}`);
+
 			await page.close();
 		}
 	});
@@ -44,11 +47,14 @@ test.group('Theme (browser)', () => {
 	}) => {
 		await visit(route('home'));
 		await browserContext.loginAs(await createTestUser());
+
 		const page = await visit(route('projects.index'));
+
 		await page.emulateMedia({ colorScheme: 'dark' });
 		await page.locator('html.dark').waitFor({ state: 'attached' });
 
 		const menu = page.getByRole('button', { name: 'Open user menu' });
+
 		await menu.click();
 		await page.getByRole('menuitemradio', { name: 'Light' }).click();
 		await page.locator('html:not(.dark)').waitFor({ state: 'attached' });

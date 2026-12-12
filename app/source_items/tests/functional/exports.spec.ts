@@ -1,5 +1,4 @@
 import app from '@adonisjs/core/services/app';
-import testUtils from '@adonisjs/core/services/test_utils';
 import { Acl } from '@holoyan/adonisjs-permissions';
 import { ApiRequest } from '@japa/api-client';
 import { test } from '@japa/runner';
@@ -53,11 +52,10 @@ async function setupNamespacedExport() {
 }
 
 test.group('Translation export', (group) => {
-	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
-
 	group.setup(() => {
 		ApiRequest.addParser('application/zip', (response, callback) => {
 			const chunks: Buffer[] = [];
+
 			response.on('data', (chunk: Buffer) => {
 				chunks.push(chunk);
 			});
@@ -70,12 +68,15 @@ test.group('Translation export', (group) => {
 
 	test('uses the browser language for the ZIP filename, falling back to English', async ({ client }) => {
 		const { project, actor, user } = await setupExport();
+
 		await project.merge({ name: 'Äpfel' }).save();
+
 		const key = await sourceItemService.createKey(
 			project,
 			{ keyName: 'title', namespace: 'auth', sourceText: 'Source' },
 			actor,
 		);
+
 		await createFRTranslation(key, { state: 'approved' });
 
 		const response = await client
@@ -83,6 +84,7 @@ test.group('Translation export', (group) => {
 			.loginAs(user)
 			.withCsrfToken()
 			.json({ ...selection, namespaces: ['auth'] });
+
 		response.assertStatus(200);
 		response.assertHeader('content-disposition', 'attachment; filename="apfel.zip"');
 	});
@@ -164,6 +166,7 @@ test.group('Translation export', (group) => {
 		assert,
 	}) => {
 		const { project, actor, user } = await setupExport();
+
 		await project.merge({ name: 'Mon Projet — Été 2025' }).save();
 
 		for (const namespace of ['', 'auth', '../billing/é']) {
@@ -232,6 +235,7 @@ test.group('Translation export', (group) => {
 
 	test('keeps a single namespaced file in its ZIP folder', async ({ client, assert }) => {
 		const { project, user } = await setupNamespacedExport();
+
 		const response = await client
 			.post(`/projects/${project.id}/export`)
 			.loginAs(user)
@@ -240,6 +244,7 @@ test.group('Translation export', (group) => {
 
 		response.assertStatus(200);
 		response.assertHeader('content-type', 'application/zip');
+
 		const files = unzipSync(response.body());
 
 		assert.deepEqual(Object.keys(files), ['auth/fr.json']);
@@ -247,6 +252,7 @@ test.group('Translation export', (group) => {
 
 	test('omits ZIP files for selected languages without matching translations', async ({ client, assert }) => {
 		const { project, user } = await setupNamespacedExport();
+
 		const response = await client
 			.post(`/projects/${project.id}/export`)
 			.loginAs(user)
@@ -254,6 +260,7 @@ test.group('Translation export', (group) => {
 			.json({ ...selection, languages: ['en', 'fr'], namespaces: ['auth'] });
 
 		response.assertStatus(200);
+
 		const files = unzipSync(response.body());
 
 		assert.deepEqual(Object.keys(files), ['auth/fr.json']);
@@ -261,6 +268,7 @@ test.group('Translation export', (group) => {
 
 	test('uses the project ID for the ZIP filename when the slug is empty', async ({ client }) => {
 		const { project, user } = await setupNamespacedExport();
+
 		await project.merge({ name: '日本語' }).save();
 
 		const response = await client
@@ -275,6 +283,7 @@ test.group('Translation export', (group) => {
 
 	test('truncates the ZIP filename to 255 characters including the extension', async ({ client }) => {
 		const { project, user } = await setupNamespacedExport();
+
 		await project.merge({ name: '%'.repeat(120) }).save();
 
 		const response = await client
@@ -284,7 +293,9 @@ test.group('Translation export', (group) => {
 			.json({ ...selection, namespaces: ['auth'] });
 
 		response.assertStatus(200);
+
 		const prefix = 'percent'.repeat(120).slice(0, 251);
+
 		response.assertHeader('content-disposition', `attachment; filename="${prefix}.zip"`);
 	});
 
@@ -430,6 +441,7 @@ test.group('Translation export', (group) => {
 
 		for (const grants of [[], ['project.view'], ['translation.export']]) {
 			const user = await createUserWithGrants(grants, project);
+
 			const page = await client.get(`/projects/${project.id}/export`).loginAs(user);
 
 			page.assertStatus(403);
@@ -445,11 +457,13 @@ test.group('Translation export', (group) => {
 
 		const other = await ProjectFactory.create();
 		const user = await createUserWithGrants(['project.view', 'translation.export'], other);
+
 		const forbidden = await client.post(`/projects/${project.id}/export`).loginAs(user).withCsrfToken().json(selection);
 
 		forbidden.assertStatus(403);
 
 		const authorized = await createUserWithGrants(['project.view', 'translation.export'], project);
+
 		const csrf = await client
 			.post(`/projects/${project.id}/export`)
 			.loginAs(authorized)
@@ -476,6 +490,7 @@ test.group('Translation export', (group) => {
 			{ keyName: 'old', namespace: 'old', sourceText: 'Old' },
 			actor,
 		);
+
 		archived.lifecycleState = 'archived';
 
 		await archived.save();

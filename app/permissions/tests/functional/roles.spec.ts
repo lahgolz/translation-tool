@@ -1,4 +1,3 @@
-import testUtils from '@adonisjs/core/services/test_utils';
 import database from '@adonisjs/lucid/services/db';
 import { Acl, ModelRole, Permission } from '@holoyan/adonisjs-permissions';
 import { test } from '@japa/runner';
@@ -23,9 +22,7 @@ async function createPermission(slug: string, title: string) {
 	return Acl.permission().create({ slug, title });
 }
 
-test.group('Roles admin', (group) => {
-	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
-
+test.group('Roles admin', () => {
 	test('requires authentication to list roles', async ({ client }) => {
 		const response = await client.get('/admin').redirects(0);
 
@@ -141,6 +138,7 @@ test.group('Roles admin', (group) => {
 
 	test('generates a unique slug when role names collide', async ({ client, assert }) => {
 		const user = await createMembersManager();
+
 		await createPermission('project.view', 'View projects');
 
 		await client
@@ -204,6 +202,7 @@ test.group('Roles admin', (group) => {
 		response.assertHeader('location', '/admin');
 
 		const deleted = await Role.findBy('slug', 'custom-role-2');
+
 		assert.isNull(deleted);
 	});
 
@@ -224,18 +223,26 @@ test.group('Roles admin', (group) => {
 		const remove = async () => client.delete('/admin/roles/in-use').loginAs(manager).redirects(0).withCsrfToken();
 
 		const referenced = await remove();
+
 		referenced.assertFlashMessage('error', 'Reassign or remove members using this role before deleting it.');
+
 		await membership.delete();
 
 		const pending = await remove();
+
 		pending.assertFlashMessage('error', 'Revoke pending invitations using this role before deleting it.');
+
 		invitation.expiresAt = DateTime.now().minus({ days: 1 });
+
 		await invitation.save();
 
 		const deleted = await remove();
+
 		deleted.assertFlashMessage('success', 'Role deleted');
 		assert.isNull(await Role.findBy('id', role.id));
+
 		await invitation.refresh();
+
 		assert.isNull(invitation.roleId);
 		assert.isTrue(invitation.isExpired);
 	});
@@ -243,12 +250,15 @@ test.group('Roles admin', (group) => {
 	test('reconciles all built-in grants in place and preserves custom rows on rerun', async ({ assert }) => {
 		const custom = await Acl.role().create({ slug: 'custom-translator', title: 'Custom translator' });
 		const extra = await createPermission('custom.permission', 'Custom permission');
+
 		await Acl.role(custom).sync([extra.slug]);
 		await reconcilePermissionCatalogue();
 
 		const viewer = await Role.findByOrFail('slug', 'viewer');
 		const view = await Permission.findByOrFail('slug', PERMISSION.ViewProject);
+
 		view.title = 'Old label';
+
 		await view.save();
 		await Acl.role(viewer).sync([extra.slug]);
 
@@ -256,20 +266,25 @@ test.group('Roles admin', (group) => {
 
 		const current = await Role.findByOrFail('slug', 'viewer');
 		const currentView = await Permission.findByOrFail('slug', PERMISSION.ViewProject);
+
 		assert.equal(current.id, viewer.id);
 		assert.equal(currentView.id, view.id);
 		assert.equal(currentView.title, 'View projects');
 		assert.lengthOf(await Permission.query(), PERMISSION_DEFINITIONS.length + 1);
+
 		for (const expected of DEFAULT_ROLES) {
 			const role = await Role.findByOrFail('slug', expected.slug);
 			const actual = await Acl.role(role).permissions();
+
 			assert.isTrue(role.isSystem);
 			assert.sameMembers(
 				actual.map(({ slug }) => slug),
 				[...expected.permissions],
 			);
 		}
+
 		const customPermissions = await Acl.role(custom).permissions();
+
 		assert.deepEqual(
 			customPermissions.map(({ slug }) => slug),
 			[extra.slug],
@@ -296,12 +311,17 @@ test.group('Roles admin', (group) => {
 		assert.isNull(await Role.findBy('slug', 'admin'));
 
 		shouldFailAssignment = false;
+
 		await seeder.run();
+
 		const admin = await User.findByOrFail('email', email);
+
 		assert.isTrue(await admin.hasRole('admin'));
 
 		await seeder.run();
+
 		const seededAgain = await User.findByOrFail('email', email);
+
 		assert.equal(seededAgain.id, admin.id);
 	});
 
@@ -313,6 +333,7 @@ test.group('Roles admin', (group) => {
 		}, /developer.*conflicts/);
 
 		const role = await Role.findOrFail(custom.id);
+
 		assert.isFalse(role.isSystem);
 		assert.equal(role.title, 'My developer role');
 		assert.isNull(await Permission.findBy('slug', PERMISSION.ViewProject));
@@ -330,6 +351,7 @@ test.group('Roles admin', (group) => {
 		response.assertStatus(403);
 
 		const stillExists = await Role.findBy('slug', 'system-role');
+
 		assert.isNotNull(stillExists);
 	});
 
