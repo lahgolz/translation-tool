@@ -2,15 +2,18 @@ import type { HttpContext } from '@adonisjs/core/http';
 
 import type Project from '#projects/models/project';
 
-import { SourceItemQuery } from './queries/source_item_query.ts';
-import { indexTranslationsValidator, type TranslationFilters } from './validators/translations.ts';
+import { indexTranslationsValidator, type TranslationFilters } from '../validators/translations.ts';
+import { selectEditorLanguages } from './editor_languages.ts';
 
 export const TRANSLATION_EDITOR_ROUTE = 'projects.translations.index';
 export const EDITOR_CHANGED_KEY = 'translationEditorChangedKey';
 
-export async function editorLocation(project: Project, request: HttpContext['request'], query: SourceItemQuery) {
+export async function editorLocation(project: Project, request: HttpContext['request']) {
 	const { languages, state = 'active' } = await indexTranslationsValidator.validate(request.qs());
-	const languageCodes = query.languageCodes(project, languages);
+	const languageCodes = selectEditorLanguages(
+		project.languages.map(({ languageCode }) => languageCode),
+		languages,
+	);
 	const filters: TranslationFilters = {};
 
 	if (languages && languageCodes.length > 0) {
@@ -22,6 +25,7 @@ export async function editorLocation(project: Project, request: HttpContext['req
 	}
 
 	return {
+		windowContext: JSON.stringify([project.id, project.defaultLanguage, state, languageCodes]),
 		languageCodes,
 		state,
 		filters,

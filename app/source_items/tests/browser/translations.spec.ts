@@ -9,6 +9,7 @@ import { createUserWithGrants } from '#test-helpers/grants';
 import { createFRTranslation } from '#test-helpers/translations';
 
 import { SourceItemService } from '../../services/source_item_service.ts';
+import { TranslationService } from '../../services/translation_service.ts';
 
 const sourceItemService = await app.container.make(SourceItemService);
 
@@ -286,6 +287,7 @@ test.group('Translations (browser)', () => {
 		await page.getByRole('button', { name: 'Save source text' }).click();
 
 		await page
+			.getByRole('dialog')
 			.getByText('The project’s default language changed. Reopen the editor before submitting again.')
 			.waitFor();
 
@@ -301,6 +303,133 @@ test.group('Translations (browser)', () => {
 		if (await save.isVisible()) {
 			assert.equal(await expectedLanguage.inputValue(), 'en');
 		}
+	});
+
+	test('keeps a conflicting draft available while loading the latest values', async ({
+		assert,
+		visit,
+		route,
+		browserContext,
+	}) => {
+		const project = await ProjectFactory.create();
+
+		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
+
+		const user = await createUserWithGrants(['project.view', 'translation.update', 'translation.review'], project);
+		const key = await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Title' }, user);
+
+		await createFRTranslation(key, { text: 'Titre original' });
+
+		await visit(route('home'));
+		await browserContext.loginAs(user);
+
+		const page = await visit(route('projects.translations.index', { projectId: project.id }));
+
+		await page.getByRole('link', { name: 'Titre original', exact: true }).click();
+
+		const draft = page.getByRole('textbox', { name: 'Translation', exact: true });
+		const review = page.getByRole('button', { name: 'Mark as reviewed' });
+
+		await draft.fill('Mon brouillon');
+
+		assert.isTrue(await review.isDisabled());
+
+		const translations = await app.container.make(TranslationService);
+
+		await translations.update(project, key, 'fr', 'Titre concurrent', user);
+
+		await page.getByRole('button', { name: 'Save translation' }).click();
+
+		const load = page.getByRole('button', { name: 'Load latest values' });
+
+		await load.waitFor();
+
+		assert.equal(await draft.inputValue(), 'Mon brouillon');
+		assert.isTrue(await page.getByRole('button', { name: 'Save translation' }).isDisabled());
+
+		await load.click();
+
+		const previous = page.getByRole('textbox', { name: 'Previous draft' });
+
+		await previous.waitFor();
+
+		assert.equal(await previous.inputValue(), 'Mon brouillon');
+		assert.equal(await draft.inputValue(), 'Titre concurrent');
+
+		await draft.fill('Titre fusionné');
+		await page.getByRole('button', { name: 'Save translation' }).click();
+		await page.getByRole('link', { name: 'Titre fusionné', exact: true }).waitFor();
+	});
+
+	test('refreshes editor columns when a successful change follows a language removal', async ({
+		visit,
+		route,
+		browserContext,
+	}) => {
+		const project = await ProjectFactory.create();
+
+		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
+
+		const user = await createEditor(project);
+
+		await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Title' }, user);
+
+		await visit(route('home'));
+		await browserContext.loginAs(user);
+
+		const page = await visit(route('projects.translations.index', { projectId: project.id }));
+
+		await page.getByRole('columnheader', { name: 'French' }).waitFor();
+		await page.getByRole('link', { name: 'title', exact: true }).click();
+		await page.getByLabel('Key name').fill('title.updated');
+
+		const projects = await app.container.make(ProjectService);
+
+		await projects.removeLanguage(project, 'fr');
+
+		await page.getByRole('button', { name: 'Save changes' }).click();
+		await page.getByRole('columnheader', { name: 'French' }).waitFor({ state: 'detached' });
+		await page.getByRole('link', { name: 'title.updated', exact: true }).waitFor();
+	});
+
+	test('retains the draft when the open language is removed before its first save', async ({
+		assert,
+		visit,
+		route,
+		browserContext,
+	}) => {
+		const project = await ProjectFactory.create();
+
+		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
+
+		const user = await createEditor(project);
+
+		await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Title' }, user);
+
+		await visit(route('home'));
+		await browserContext.loginAs(user);
+
+		const page = await visit(route('projects.translations.index', { projectId: project.id }));
+
+		await page.getByRole('link', { name: 'Edit title in French' }).click();
+
+		const draft = page.getByRole('textbox', { name: 'Translation', exact: true });
+
+		await draft.fill('Mon brouillon');
+
+		const projects = await app.container.make(ProjectService);
+
+		await projects.removeLanguage(project, 'fr');
+
+		await page.getByRole('button', { name: 'Save translation' }).click();
+		await page.getByRole('button', { name: 'Load latest values' }).click();
+
+		const previous = page.getByRole('textbox', { name: 'Previous draft' });
+
+		await previous.waitFor();
+
+		assert.equal(await previous.inputValue(), 'Mon brouillon');
+		assert.isFalse(await page.getByRole('button', { name: 'Save translation' }).isVisible());
 	});
 
 	test('edits source text from the translations table', async ({ visit, route, browserContext }) => {

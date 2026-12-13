@@ -8,7 +8,7 @@ import { DateTime } from 'luxon';
 import Invitation from '#memberships/models/invitation';
 import Membership from '#memberships/models/membership';
 
-import { ADMIN_ROLE, SYSTEM_ROLE_SLUGS } from '../catalogue.ts';
+import { ADMIN_ROLE, SYSTEM_ROLE_SLUGS } from '../lib/catalogue.ts';
 import Role from '../models/role.ts';
 import { rolePermissionsById } from '../queries/role_query.ts';
 import { DEFAULT_SCOPE, lockRoleCatalogue, syncRolePermissions } from './role_writes.ts';

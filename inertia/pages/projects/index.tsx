@@ -30,7 +30,6 @@ export default function ProjectsIndex({ projects, projectNavigation, canCreate }
 			<div className="flex flex-col items-center justify-between gap-3 sm:flex-row sm:gap-0">
 				<div>
 					<h1 className="font-heading text-2xl font-medium">Projects</h1>
-					<p className="text-muted-foreground text-sm">Top-level boundaries for source content and translations.</p>
 				</div>
 
 				{canCreate && (

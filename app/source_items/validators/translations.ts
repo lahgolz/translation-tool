@@ -18,6 +18,12 @@ export const editorSourceValidator = vine.create({
 	expectedDefaultLanguage: vine.string().trim().regex(languageCodePattern).optional(),
 });
 
+export const editorVersionValidator = vine.create({
+	expectedDefaultLanguage: vine.string().trim().regex(languageCodePattern).optional(),
+	expectedValue: vine.string().maxLength(48).optional(),
+	expectedSource: vine.string().maxLength(64).optional(),
+});
+
 export const updateTranslationValidator = vine.create({
 	text: vine.string().maxLength(100_000).nullable(),
 });

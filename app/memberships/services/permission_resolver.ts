@@ -1,7 +1,7 @@
 import type { QueryClientContract } from '@adonisjs/lucid/types/database';
 import { Acl } from '@holoyan/adonisjs-permissions';
 
-import { ADMIN_ROLE, isLanguageScopedRole } from '#permissions/catalogue';
+import { ADMIN_ROLE, isLanguageScopedRole } from '#permissions/lib/catalogue';
 import { rolePermissionsById } from '#permissions/queries/role_query';
 import type Project from '#projects/models/project';
 import type User from '#users/models/user';

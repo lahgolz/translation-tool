@@ -1,7 +1,7 @@
 import { Link } from '@adonisjs/inertia/react';
 import { InfiniteScroll, usePage } from '@inertiajs/react';
 import { cn } from 'cn';
-import { Fragment } from 'react';
+import { Fragment, useEffect } from 'react';
 
 import type { Data } from '#generated/data';
 import type { TranslationFilters } from '#source_items/validators/translations';
@@ -24,7 +24,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '~/components/u
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '~/components/ui/table';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import { findLanguage } from '~/lib/languages';
-import type { EditorChange, EditorWindow } from '~/lib/source-items/editor-navigation';
+import { reloadEditorWindow, type EditorWindow, type EditorChange } from '~/lib/source-items/editor-navigation';
 import type { InertiaProps } from '~/types';
 
 type KeyState = 'active' | 'archived' | 'trashed';
@@ -32,6 +32,7 @@ type KeyState = 'active' | 'archived' | 'trashed';
 type PageProps = InertiaProps<{
 	project: Data.Projects.Project;
 	languages: string[];
+	editorContext: string;
 	keys: EditorWindow;
 	editorChange?: EditorChange | null;
 	filters: TranslationFilters;
@@ -64,6 +65,7 @@ const EMPTY_COPY: Record<KeyState, { title: string; description: string }> = {
 export default function TranslationsIndex({
 	project,
 	languages,
+	editorContext,
 	keys,
 	state,
 	breadcrumbs,
@@ -73,6 +75,13 @@ export default function TranslationsIndex({
 	const isModalOpen = !!usePage().props.modal;
 
 	const { data } = keys;
+	const haveColumnsChanged = keys.context !== editorContext;
+
+	useEffect(() => {
+		if (haveColumnsChanged && !isModalOpen) {
+			reloadEditorWindow(project.id, filters);
+		}
+	}, [haveColumnsChanged, isModalOpen, project.id, filters]);
 	const showActions = data.some((key) => key.action);
 
 	return (
@@ -97,7 +106,6 @@ export default function TranslationsIndex({
 			<div className="flex flex-col items-center justify-between gap-3 sm:flex-row sm:gap-0">
 				<div>
 					<h1 className="font-heading text-2xl font-medium">Translations</h1>
-					<p className="text-muted-foreground text-sm">Translation keys for {project.name}.</p>
 				</div>
 
 				<div className="ml-auto flex gap-2">
@@ -155,7 +163,7 @@ export default function TranslationsIndex({
 						buffer={160}
 						preserveUrl
 						onlyNext
-						manual={isModalOpen}
+						manual={isModalOpen || haveColumnsChanged}
 						key={JSON.stringify([project.id, state, languages])}
 						loading={<output className="text-muted-foreground block py-2 text-sm">Loading more keys…</output>}
 					>
@@ -183,7 +191,7 @@ export default function TranslationsIndex({
 
 							<TableBody>
 								{data.map((key) => (
-									<TableRow key={key.id}>
+									<TableRow key={key.id} id={`editor-row-${key.id}`} data-editor-row>
 										<TableCell className="p-0 align-top whitespace-normal">
 											<Link
 												only={['modal']}
@@ -209,7 +217,12 @@ export default function TranslationsIndex({
 										</TableCell>
 
 										{languages.map((code) => {
-											const translation = key.cells[code];
+											const translation = key.cells[code] ?? {
+												text: '',
+												state: null,
+												canEdit: false,
+												reviewDecisions: [],
+											};
 											const canOpen = translation.canEdit || translation.reviewDecisions.length > 0;
 											const translationState = translation.state;
 											const content = <span>{translation.text}</span>;

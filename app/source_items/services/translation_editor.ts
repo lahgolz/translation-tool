@@ -1,22 +1,21 @@
 import { inject } from '@adonisjs/core';
-import { Exception } from '@adonisjs/core/exceptions';
 
 import type Project from '#projects/models/project';
 import type User from '#users/models/user';
 
-import type { EditorLocation } from '../editor_location.ts';
+import type { EditorLocation } from '../lib/editor_location.ts';
+import { editorSourceVersion, editorValueVersion } from '../lib/editor_version.ts';
+import { canEditSourceItem, canRestoreSourceItem } from '../lib/source_item_lifecycle.ts';
+import type { ReviewDecision } from '../lib/translation_review.ts';
 import type SourceItem from '../models/source_item.ts';
 import type Translation from '../models/translation.ts';
-import { KeyPolicy } from '../policies/key_policy.ts';
+import { editorActions, KeyPolicy } from '../policies/key_policy.ts';
 import { SourceItemQuery } from '../queries/source_item_query.ts';
-import { canEditSourceItem, canRestoreSourceItem } from '../source_item_lifecycle.ts';
 import KeyTransformer from '../transformers/key_transformer.ts';
 import KeyTranslationsTransformer from '../transformers/key_translations_transformer.ts';
 import TranslationTransformer from '../transformers/translation_transformer.ts';
-import { availableReviewDecisions, type ReviewDecision } from '../translation_review.ts';
 
 const PAGE_SIZE = 50;
-const HTTP_NOT_FOUND = 404;
 
 export type EditorCell = {
 	text: string;
@@ -26,7 +25,7 @@ export type EditorCell = {
 };
 
 export type EditorRowAction = 'trash' | 'restore' | null;
-type EditorPermissions = Awaited<ReturnType<KeyPolicy['indexPermissions']>>;
+type EditorPermissions = Awaited<ReturnType<KeyPolicy['editorPermissions']>>;
 
 function cell(
 	item: SourceItem,
@@ -35,21 +34,11 @@ function cell(
 	isSource: boolean,
 	permissions: EditorPermissions,
 ): EditorCell {
-	const isActive = canEditSourceItem(item.lifecycleState);
-	const canEdit =
-		isActive &&
-		(isSource ? permissions.canEditSource : (permissions.editableLanguageCodes?.includes(language) ?? true));
-	const reviewDecisions =
-		isActive && translation
-			? availableReviewDecisions(translation).filter((decision) => {
-					const allowed =
-						decision === 'approve' ? permissions.approvableLanguageCodes : permissions.reviewableLanguageCodes;
-
-					return allowed?.includes(language) ?? true;
-				})
-			: [];
-
-	return { text: translation?.text ?? '', state: translation?.state ?? null, canEdit, reviewDecisions };
+	return {
+		text: translation?.text ?? '',
+		state: translation?.state ?? null,
+		...editorActions(permissions, item.lifecycleState, language, isSource, translation ?? undefined),
+	};
 }
 
 function row(item: SourceItem, project: Project, location: EditorLocation, permissions: EditorPermissions) {
@@ -85,11 +74,12 @@ export class TranslationEditor {
 				.if(before !== undefined, (query) => query.where('id', '<', before ?? 0))
 				.orderBy('id', 'desc')
 				.limit(PAGE_SIZE + 1),
-			this.policy.indexPermissions(user, project),
+			this.policy.editorPermissions(user, project),
 		]);
 		const visible = items.slice(0, PAGE_SIZE);
 
 		return {
+			context: location.windowContext,
 			data: visible.map((item) => new KeyTranslationsTransformer(row(item, project, location, permissions)).toObject()),
 			nextCursor: items.length > PAGE_SIZE ? (visible.at(-1)?.id ?? null) : null,
 		};
@@ -99,12 +89,17 @@ export class TranslationEditor {
 		const item = await this.query.editorKeys(project, location.state, location.languageCodes).where('id', id).first();
 
 		if (!item) {
-			return { id, row: null };
+			return { context: location.windowContext, filters: location.filters, id, row: null };
 		}
 
-		const permissions = await this.policy.indexPermissions(user, project);
+		const permissions = await this.policy.editorPermissions(user, project);
 
-		return { id, row: new KeyTranslationsTransformer(row(item, project, location, permissions)).toObject() };
+		return {
+			context: location.windowContext,
+			filters: location.filters,
+			id,
+			row: new KeyTranslationsTransformer(row(item, project, location, permissions)).toObject(),
+		};
 	}
 
 	async key(project: Project, id: string | number) {
@@ -115,13 +110,10 @@ export class TranslationEditor {
 	}
 
 	async translation(project: Project, user: User, id: string | number, language: string) {
-		if (project.languages.every(({ languageCode }) => languageCode !== language)) {
-			throw new Exception('This language is not enabled for the project.', { status: HTTP_NOT_FOUND });
-		}
-
+		const isLanguageEnabled = project.languages.some(({ languageCode }) => languageCode === language);
 		const [item, permissions] = await Promise.all([
 			this.query.findEditorKey(project, id, [language]),
-			this.policy.indexPermissions(user, project),
+			this.policy.editorPermissions(user, project),
 		]);
 		const source = item.translations.find(({ languageCode }) => languageCode === project.defaultLanguage) ?? null;
 		const translation = item.translations.find(({ languageCode }) => languageCode === language) ?? null;
@@ -133,9 +125,15 @@ export class TranslationEditor {
 			translation: TranslationTransformer.transform(translation),
 			languageCode: language,
 			sourceMode: isSourceMode,
+			editorVersion: {
+				expectedDefaultLanguage: project.defaultLanguage,
+				expectedValue: editorValueVersion(translation ?? undefined),
+				expectedSource: await editorSourceVersion(source ?? undefined),
+			},
 			readOnly: !canEditSourceItem(item.lifecycleState),
-			canEdit,
-			reviewDecisions,
+			isLanguageEnabled,
+			canEdit: isLanguageEnabled && canEdit,
+			reviewDecisions: isLanguageEnabled ? reviewDecisions : [],
 		};
 	}
 }

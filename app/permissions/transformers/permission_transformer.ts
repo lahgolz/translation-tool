@@ -1,7 +1,7 @@
 import { BaseTransformer } from '@adonisjs/core/transformers';
 import type { PermissionInterface } from '@holoyan/adonisjs-permissions/types';
 
-import { permissionGroup } from '../catalogue.ts';
+import { permissionGroup } from '../lib/catalogue.ts';
 
 export default class PermissionTransformer extends BaseTransformer<PermissionInterface> {
 	toObject() {

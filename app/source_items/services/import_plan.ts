@@ -1,14 +1,14 @@
-import type SourceItem from '../models/source_item.ts';
-import type Translation from '../models/translation.ts';
-import { sourceChangeInvalidatesTranslation } from '../translation_review.ts';
+import { sourceChangeInvalidatesTranslation } from '../lib/translation_review.ts';
 import {
 	type ImportCounts,
 	type ImportDecision,
 	type ImportMode,
 	type ImportPreviewRow,
 	isReviewedTranslationState,
-} from '../types.ts';
-import { compareText } from '../utils.ts';
+} from '../lib/types.ts';
+import { compareText } from '../lib/utils.ts';
+import type SourceItem from '../models/source_item.ts';
+import type Translation from '../models/translation.ts';
 import type { ImportFileError, ParsedImportFile } from './import_parser.ts';
 
 export interface ExistingImportKey {

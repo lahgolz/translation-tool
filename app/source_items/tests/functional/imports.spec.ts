@@ -12,6 +12,8 @@ import type Project from '#projects/models/project';
 import { createUserWithGrants } from '#test-helpers/grants';
 import type User from '#users/models/user';
 
+import type { ImportPreview } from '../../lib/types.ts';
+import { compareText } from '../../lib/utils.ts';
 import DomainEvent from '../../models/domain_event.ts';
 import KeyMetadata from '../../models/key_metadata.ts';
 import SourceItem from '../../models/source_item.ts';
@@ -29,8 +31,6 @@ import {
 import { SourceItemService } from '../../services/source_item_service.ts';
 import { TranslationChanges } from '../../services/translation_changes.ts';
 import { TranslationService } from '../../services/translation_service.ts';
-import type { ImportPreview } from '../../types.ts';
-import { compareText } from '../../utils.ts';
 
 const sourceItemService = await app.container.make(SourceItemService);
 const translationService = await app.container.make(TranslationService);

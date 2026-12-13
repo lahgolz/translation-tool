@@ -1,7 +1,7 @@
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database';
 
-import Project from './models/project.ts';
-import ProjectLanguage from './models/project_language.ts';
+import Project from '../models/project.ts';
+import ProjectLanguage from '../models/project_language.ts';
 
 export class InactiveProjectLanguages extends Error {
 	constructor() {

@@ -1,7 +1,7 @@
 import router from '@adonisjs/core/services/router';
 
 import { controllers } from '#generated/controllers';
-import { PERMISSION } from '#permissions/catalogue';
+import { PERMISSION } from '#permissions/lib/catalogue';
 import { middleware } from '#start/kernel';
 import { throttle } from '#start/limiter';
 

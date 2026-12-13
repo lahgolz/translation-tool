@@ -6,14 +6,14 @@ import { DateTime } from 'luxon';
 import Project from '#projects/models/project';
 import User from '#users/models/user';
 
-import { EditorRejection } from '../editor_rejection.ts';
-import { assertEditorSource } from '../editor_source.ts';
+import { EditorRejection } from '../lib/editor_rejection.ts';
+import { assertEditorSource } from '../lib/editor_source.ts';
+import { canEditSourceItem } from '../lib/source_item_lifecycle.ts';
+import { canApplyReviewDecision, REVIEW_TRANSITIONS, type ReviewDecision } from '../lib/translation_review.ts';
+import type { ImportAttribution } from '../lib/types.ts';
 import KeyMetadata from '../models/key_metadata.ts';
 import SourceItem from '../models/source_item.ts';
 import Translation from '../models/translation.ts';
-import { canEditSourceItem } from '../source_item_lifecycle.ts';
-import { canApplyReviewDecision, REVIEW_TRANSITIONS, type ReviewDecision } from '../translation_review.ts';
-import type { ImportAttribution } from '../types.ts';
 import {
 	CLEARED_REVIEW,
 	requireDistinctTranslations,
@@ -187,8 +187,9 @@ export class TranslationService {
 		decision: ReviewDecision,
 		actor: User,
 		reason?: string,
+		transaction?: TransactionClientContract,
 	) {
-		return this.transition(project, sourceItem, languageCode, decision, actor, reason);
+		return this.transition(project, sourceItem, languageCode, decision, actor, reason, transaction);
 	}
 
 	async review(

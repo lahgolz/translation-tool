@@ -5,15 +5,15 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database';
 import { createHash } from 'node:crypto';
 
 import { PermissionResolver } from '#memberships/services/permission_resolver';
-import { PERMISSION } from '#permissions/catalogue';
+import { PERMISSION } from '#permissions/lib/catalogue';
 import Project from '#projects/models/project';
 import type User from '#users/models/user';
 
+import type { ImportDecision, ImportMode, ImportPreview, ImportPreviewFile, ImportSummary } from '../lib/types.ts';
+import { compareText } from '../lib/utils.ts';
 import KeyMetadata from '../models/key_metadata.ts';
 import SourceItem from '../models/source_item.ts';
 import Translation from '../models/translation.ts';
-import type { ImportDecision, ImportMode, ImportPreview, ImportPreviewFile, ImportSummary } from '../types.ts';
-import { compareText } from '../utils.ts';
 import { DomainEventService } from './domain_event_service.ts';
 import {
 	IMPORT_LIMITS,

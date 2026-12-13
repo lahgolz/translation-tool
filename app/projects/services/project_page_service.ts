@@ -2,7 +2,7 @@ import { inject } from '@adonisjs/core';
 
 import { MembershipPanelService } from '#memberships/services/membership_panel_service';
 import { PermissionResolver } from '#memberships/services/permission_resolver';
-import { PERMISSION } from '#permissions/catalogue';
+import { PERMISSION } from '#permissions/lib/catalogue';
 import type User from '#users/models/user';
 
 import type Project from '../models/project.ts';

@@ -1,7 +1,7 @@
 import database from '@adonisjs/lucid/services/db';
 import { Permission } from '@holoyan/adonisjs-permissions';
 
-import { ADMIN_ROLE, DEFAULT_ROLES, PERMISSION_DEFINITIONS } from '../catalogue.ts';
+import { ADMIN_ROLE, DEFAULT_ROLES, PERMISSION_DEFINITIONS } from '../lib/catalogue.ts';
 import Role from '../models/role.ts';
 import { DEFAULT_SCOPE, lockRoleCatalogue, syncRolePermissions } from './role_writes.ts';
 

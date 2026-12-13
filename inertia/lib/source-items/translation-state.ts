@@ -1,4 +1,4 @@
-import type { TranslationState } from '#source_items/types';
+import type { TranslationState } from '#source_items/lib/types';
 
 const TRANSLATION_STATE_LABELS: Record<TranslationState, string> = {
 	untranslated: 'Untranslated',

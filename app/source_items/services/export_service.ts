@@ -7,9 +7,9 @@ import { stringify } from 'yaml';
 
 import type Project from '#projects/models/project';
 
+import { dictionaryFor, InvalidStructuredKey, namespaceFolder } from '../lib/translation_file_format.ts';
+import { compareText } from '../lib/utils.ts';
 import { type ExportEntry, ExportQuery } from '../queries/export_query.ts';
-import { dictionaryFor, InvalidStructuredKey, namespaceFolder } from '../translation_file_format.ts';
-import { compareText } from '../utils.ts';
 import type { exportTranslationsValidator } from '../validators/export.ts';
 
 export type ExportSelection = Infer<typeof exportTranslationsValidator>;

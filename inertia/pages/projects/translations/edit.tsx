@@ -1,12 +1,15 @@
 import { Form } from '@adonisjs/inertia/react';
+import type { Page } from '@inertiajs/core';
 import { HeadlessModal } from 'adonis-inertia-modal/react';
 import { cn } from 'cn';
 import { useState } from 'react';
 
 import type { Data } from '#generated/data';
-import type { ReviewDecision } from '#source_items/translation_review';
+import type { EditorVersion } from '#source_items/lib/editor_version';
+import type { ReviewDecision } from '#source_items/lib/translation_review';
 import type { TranslationFilters } from '#source_items/validators/translations';
 
+import { EditorVersionFields } from '~/components/source-items/editor-version-fields';
 import { TranslationReviewActions } from '~/components/source-items/translation-review-actions';
 import { Button } from '~/components/ui/button';
 import { Checkbox } from '~/components/ui/checkbox';
@@ -24,6 +27,7 @@ import { Textarea } from '~/components/ui/textarea';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import { findLanguage, formatLanguageLabel } from '~/lib/languages';
 import { closeEditorModal, EDITOR_MUTATION_OPTIONS, updateEditorWindow } from '~/lib/source-items/editor-navigation';
+import { translationStateLabel } from '~/lib/source-items/translation-state';
 import type { FormErrors, InertiaProps } from '~/types';
 
 type PageProps = InertiaProps<{
@@ -33,8 +37,10 @@ type PageProps = InertiaProps<{
 	languageCode: string;
 	filters: TranslationFilters;
 	readOnly: boolean;
+	isLanguageEnabled: boolean;
 	canEdit: boolean;
 	reviewDecisions: ReviewDecision[];
+	editorVersion: EditorVersion;
 }>;
 
 export default function TranslationEdit({
@@ -44,20 +50,66 @@ export default function TranslationEdit({
 	languageCode,
 	filters,
 	readOnly,
+	isLanguageEnabled,
 	canEdit,
 	reviewDecisions,
+	editorVersion,
 }: PageProps) {
 	const text = translation?.text ?? '';
-	const [draftText, setDraftText] = useState(text);
-	const [openedDefaultLanguage] = useState(project.defaultLanguage);
+	const [draft, setDraft] = useState<string | null>(null);
+	const [previousDraft, setPreviousDraft] = useState<string | null>(null);
+	const [openedVersion] = useState(editorVersion);
+	const [loadedLatest, setLoadedLatest] = useState(false);
+	const [pending, setPending] = useState(false);
+	const [conflict, setConflict] = useState<string | null>(null);
 
-	const isSourceMode = languageCode === openedDefaultLanguage;
-	const hasSourceChanged = project.defaultLanguage !== openedDefaultLanguage;
+	const draftText = draft ?? text;
+	const version = loadedLatest ? editorVersion : openedVersion;
+	const isSourceMode = languageCode === version.expectedDefaultLanguage;
+	const isDirty = draft !== null && draft !== text;
+	const routeParams = { projectId: project.id, id: keyItem.id, language: languageCode };
+	const hasNewValues =
+		version.expectedDefaultLanguage !== editorVersion.expectedDefaultLanguage ||
+		version.expectedValue !== editorVersion.expectedValue ||
+		version.expectedSource !== editorVersion.expectedSource;
+	const conflictMessage =
+		conflict ?? (hasNewValues ? 'The saved values changed. Load the latest values before submitting again.' : null);
+
+	const handleResult = (page: Page) => {
+		if (page.flash.error) {
+			setConflict(page.flash.error);
+
+			return;
+		}
+
+		updateEditorWindow(page);
+	};
+
+	const handleReload = async (reload: () => Promise<void>) => {
+		setPending(true);
+
+		try {
+			await reload();
+
+			if (draft !== null) {
+				setPreviousDraft(draft);
+			}
+
+			setDraft(null);
+			setLoadedLatest(true);
+			setConflict(null);
+		} catch {
+			setConflict('Could not load the latest values. Try again.');
+		}
+
+		setPending(false);
+	};
+
 	const language = findLanguage(languageCode);
 	const languageLabel = language ? formatLanguageLabel(language) : languageCode;
-	const disabled = hasSourceChanged || readOnly || !canEdit;
+	const disabled = readOnly || !canEdit;
 	const fieldLabel = isSourceMode ? 'Source text' : 'Translation';
-	const canReviewActions = !hasSourceChanged && reviewDecisions.length > 0;
+	const canReviewActions = reviewDecisions.length > 0;
 	const permissionMessage = canReviewActions
 		? 'You can review but you do not have permission to edit it.'
 		: 'You do not have permission to edit this language.';
@@ -67,8 +119,8 @@ export default function TranslationEdit({
 
 	return (
 		<HeadlessModal>
-			{() => (
-				<Dialog open onOpenChange={(open) => !open && closeEditorModal(project.id, filters)}>
+			{({ reload }) => (
+				<Dialog open onOpenChange={(open) => !open && !pending && closeEditorModal(project.id, filters)}>
 					<DialogContent className={cn('sm:max-w-2xl', !isSourceMode && 'lg:max-w-4xl')}>
 						<TooltipProvider>
 							<div className={cn('grid min-w-0 gap-6', !isSourceMode && 'lg:grid-cols-2')}>
@@ -76,6 +128,36 @@ export default function TranslationEdit({
 									<DialogTitle>{isSourceMode ? 'Edit source text' : `Translate ${keyItem.keyName}`}</DialogTitle>
 									<DialogDescription>{languageLabel}</DialogDescription>
 								</DialogHeader>
+
+								{conflictMessage && (
+									<div className="bg-muted space-y-3 rounded-md p-4 text-sm lg:col-span-full">
+										<p role="alert">{conflictMessage}</p>
+
+										<Button
+											type="button"
+											variant="outline"
+											disabled={pending}
+											onClick={async () => {
+												await handleReload(reload);
+											}}
+										>
+											Load latest values
+										</Button>
+									</div>
+								)}
+
+								{loadedLatest && (
+									<div className="bg-muted space-y-2 rounded-md p-4 text-sm lg:col-span-full">
+										<p>Latest saved state: {translationStateLabel(translation?.state ?? 'untranslated')}</p>
+
+										{previousDraft !== null && (
+											<>
+												<label htmlFor="previous-draft">Previous draft</label>
+												<Textarea id="previous-draft" value={previousDraft} readOnly />
+											</>
+										)}
+									</div>
+								)}
 
 								{!isSourceMode && (
 									<div className="bg-muted flex min-w-0 flex-col gap-3 self-start rounded-md p-4 text-sm">
@@ -100,7 +182,7 @@ export default function TranslationEdit({
 										/>
 
 										<p className="text-muted-foreground text-sm">
-											{hasSourceChanged ? 'Reopen the editor to use the new default language.' : readOnlyMessage}
+											{isLanguageEnabled ? readOnlyMessage : 'This language is no longer enabled for this project.'}
 										</p>
 
 										<DialogFooter>
@@ -110,16 +192,18 @@ export default function TranslationEdit({
 								) : (
 									<Form
 										className="min-w-0"
-										key={`${translation?.id ?? 'new'}-${translation?.versionNumber ?? 0}`}
+										key={version.expectedValue}
 										route="projects.keys.translations.update"
-										routeParams={{ projectId: project.id, id: keyItem.id, language: languageCode }}
+										routeParams={routeParams}
 										qs={filters}
 										options={EDITOR_MUTATION_OPTIONS}
-										onSuccess={updateEditorWindow}
+										onStart={() => setPending(true)}
+										onFinish={() => setPending(false)}
+										onSuccess={handleResult}
 									>
 										{({ errors, processing }: { errors: FormErrors; processing: boolean }) => (
 											<FieldGroup className="gap-6">
-												<input type="hidden" name="expectedDefaultLanguage" value={openedDefaultLanguage} />
+												<EditorVersionFields version={version} />
 
 												<Field data-invalid={errors.text ? true : undefined}>
 													<FieldLabel htmlFor="translation">{fieldLabel}</FieldLabel>
@@ -127,7 +211,7 @@ export default function TranslationEdit({
 														id="translation"
 														name="text"
 														value={draftText}
-														onChange={(event) => setDraftText(event.currentTarget.value)}
+														onChange={(event) => setDraft(event.currentTarget.value)}
 														className="max-h-[40dvh] min-h-40 overflow-y-auto"
 														aria-invalid={errors.text ? true : undefined}
 													/>
@@ -163,7 +247,7 @@ export default function TranslationEdit({
 															Cancel
 														</DialogClose>
 
-														<Button type="submit" disabled={processing}>
+														<Button type="submit" disabled={processing || pending || Boolean(conflictMessage)}>
 															{isSourceMode ? 'Save source text' : 'Save translation'}
 														</Button>
 													</DialogFooter>
@@ -176,12 +260,14 @@ export default function TranslationEdit({
 								{canReviewActions && (
 									<div className={cn('min-w-0', !isSourceMode && 'lg:col-span-2')}>
 										<TranslationReviewActions
-											project={project}
-											keyItem={keyItem}
-											languageCode={languageCode}
-											expectedDefaultLanguage={openedDefaultLanguage}
+											routeParams={routeParams}
+											version={version}
 											filters={filters}
 											decisions={reviewDecisions}
+											disabled={isDirty || pending || Boolean(conflictMessage)}
+											onStart={() => setPending(true)}
+											onFinish={() => setPending(false)}
+											onSuccess={handleResult}
 										/>
 									</div>
 								)}

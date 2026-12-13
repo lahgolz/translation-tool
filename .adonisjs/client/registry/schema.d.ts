@@ -233,10 +233,10 @@ export interface Registry {
     methods: ["PUT"]
     pattern: '/projects/:projectId/keys/:id/translations/:language'
     types: {
-      body: ExtractBody<InferInput<(typeof import('#app/source_items/validators/translations').editorSourceValidator)>|InferInput<(typeof import('#app/source_items/validators/translations').updateSourceTextValidator)>|InferInput<(typeof import('#app/source_items/validators/translations').updateTranslationValidator)>>
+      body: ExtractBody<InferInput<(typeof import('#app/source_items/validators/translations').editorVersionValidator)>|InferInput<(typeof import('#app/source_items/validators/translations').updateSourceTextValidator)>|InferInput<(typeof import('#app/source_items/validators/translations').updateTranslationValidator)>>
       paramsTuple: [ParamValue, ParamValue, ParamValue]
       params: { projectId: ParamValue; id: ParamValue; language: ParamValue }
-      query: ExtractQuery<InferInput<(typeof import('#app/source_items/validators/translations').editorSourceValidator)>|InferInput<(typeof import('#app/source_items/validators/translations').updateSourceTextValidator)>|InferInput<(typeof import('#app/source_items/validators/translations').updateTranslationValidator)>>
+      query: ExtractQuery<InferInput<(typeof import('#app/source_items/validators/translations').editorVersionValidator)>|InferInput<(typeof import('#app/source_items/validators/translations').updateSourceTextValidator)>|InferInput<(typeof import('#app/source_items/validators/translations').updateTranslationValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#app/source_items/controllers/translations_controller').default['update']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source_items/controllers/translations_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/source_items/controllers/translations_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
@@ -285,10 +285,10 @@ export interface Registry {
     methods: ["PUT"]
     pattern: '/projects/:projectId/keys/:id'
     types: {
-      body: ExtractBody<InferInput<(typeof import('#app/source_items/validators/keys').updateKeyValidator)>|InferInput<(typeof import('#app/source_items/validators/translations').editorSourceValidator)>>
+      body: ExtractBody<InferInput<(typeof import('#app/source_items/validators/keys').updateKeyValidator)>|InferInput<(typeof import('#app/source_items/validators/translations').editorVersionValidator)>>
       paramsTuple: [ParamValue, ParamValue]
       params: { projectId: ParamValue; id: ParamValue }
-      query: ExtractQuery<InferInput<(typeof import('#app/source_items/validators/keys').updateKeyValidator)>|InferInput<(typeof import('#app/source_items/validators/translations').editorSourceValidator)>>
+      query: ExtractQuery<InferInput<(typeof import('#app/source_items/validators/keys').updateKeyValidator)>|InferInput<(typeof import('#app/source_items/validators/translations').editorVersionValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#app/source_items/controllers/keys_controller').default['update']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source_items/controllers/keys_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/source_items/controllers/keys_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }

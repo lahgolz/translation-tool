@@ -1,4 +1,4 @@
-import type { ImportDecision, ImportMode, ImportPreview, ImportSummary } from '#source_items/types';
+import type { ImportDecision, ImportMode, ImportPreview, ImportSummary } from '#source_items/lib/types';
 
 import { urlFor } from '~/client';
 

@@ -1,6 +1,6 @@
 import { inject } from '@adonisjs/core';
 
-import { PERMISSION } from '#permissions/catalogue';
+import { PERMISSION } from '#permissions/lib/catalogue';
 import type { RoleWithPermissions } from '#permissions/services/role_service';
 import type Project from '#projects/models/project';
 import type User from '#users/models/user';

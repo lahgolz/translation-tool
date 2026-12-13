@@ -3,9 +3,9 @@ import { strToU8, UnzipInflate, zipSync } from 'fflate';
 import { mock } from 'node:test';
 import { stringify } from 'yaml';
 
+import { dictionaryFor, namespaceFolder, TRANSLATION_FILE_DEPTH_LIMIT } from '../../lib/translation_file_format.ts';
+import { compareText } from '../../lib/utils.ts';
 import { IMPORT_LIMITS, parseImportUploads } from '../../services/import_parser.ts';
-import { dictionaryFor, namespaceFolder, TRANSLATION_FILE_DEPTH_LIMIT } from '../../translation_file_format.ts';
-import { compareText } from '../../utils.ts';
 
 function upload(name: string, content: string | Uint8Array) {
 	return { name, bytes: typeof content === 'string' ? Buffer.from(content) : content };

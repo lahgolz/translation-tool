@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import type { ImportDecision, ImportPreview } from '#source_items/types';
+import type { ImportDecision, ImportPreview } from '#source_items/lib/types';
 
 import { ImportCounts } from '~/components/source-items/import-counts';
 import { ImportRowsTable } from '~/components/source-items/import-rows-table';

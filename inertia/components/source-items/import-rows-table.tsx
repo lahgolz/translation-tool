@@ -2,7 +2,7 @@ import { cn } from 'cn';
 import { CheckIcon, XIcon } from 'lucide-react';
 import { useState } from 'react';
 
-import type { ImportDecision, ImportPreviewRow } from '#source_items/types';
+import type { ImportDecision, ImportPreviewRow } from '#source_items/lib/types';
 
 import { ImportTextDiff } from '~/components/source-items/import-text-diff';
 import { Badge } from '~/components/ui/badge';

@@ -10,8 +10,8 @@ import Invitation from '#memberships/models/invitation';
 import Membership from '#memberships/models/membership';
 import Translation from '#source_items/models/translation';
 
+import { lockProject } from '../lib/project_language_scope.ts';
 import Project from '../models/project.ts';
-import { lockProject } from '../project_language_scope.ts';
 
 const PICTURE_KEY_LENGTH = 24;
 

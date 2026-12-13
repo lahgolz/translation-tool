@@ -2,8 +2,8 @@ import { Unzip, UnzipInflate, unzipSync } from 'fflate';
 import { createHash } from 'node:crypto';
 import { isAlias, isMap, isScalar, isSeq, type Node, parseDocument } from 'yaml';
 
-import { namespaceFromFolder, TRANSLATION_FILE_DEPTH_LIMIT } from '../translation_file_format.ts';
-import { compareText } from '../utils.ts';
+import { namespaceFromFolder, TRANSLATION_FILE_DEPTH_LIMIT } from '../lib/translation_file_format.ts';
+import { compareText } from '../lib/utils.ts';
 
 const MIB = 1_048_576;
 const ESCAPE_LENGTH = 2;

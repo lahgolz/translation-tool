@@ -3,7 +3,7 @@ import type { QueryClientContract } from '@adonisjs/lucid/types/database';
 import { Acl, Permission } from '@holoyan/adonisjs-permissions';
 import type { PermissionInterface } from '@holoyan/adonisjs-permissions/types';
 
-import { ADMIN_ROLE, isLanguageScopedRole, LANGUAGE_PERMISSIONS } from '#permissions/catalogue';
+import { ADMIN_ROLE, isLanguageScopedRole, LANGUAGE_PERMISSIONS } from '#permissions/lib/catalogue';
 import Role from '#permissions/models/role';
 import { RoleService, type RoleWithPermissions } from '#permissions/services/role_service';
 import PermissionTransformer from '#permissions/transformers/permission_transformer';

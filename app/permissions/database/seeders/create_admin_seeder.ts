@@ -1,7 +1,7 @@
 import { BaseSeeder } from '@adonisjs/lucid/seeders';
 import { Acl } from '@holoyan/adonisjs-permissions';
 
-import { ADMIN_ROLE } from '#permissions/catalogue';
+import { ADMIN_ROLE } from '#permissions/lib/catalogue';
 import Role from '#permissions/models/role';
 import { DEFAULT_SCOPE, lockRoleCatalogue } from '#permissions/services/role_writes';
 import env from '#start/env';

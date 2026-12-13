@@ -1,7 +1,7 @@
 import database from '@adonisjs/lucid/services/db';
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database';
 
-import Invitation from './models/invitation.ts';
+import Invitation from '../models/invitation.ts';
 
 export async function lockMembershipRecipient(email: string, transaction: TransactionClientContract) {
 	if (transaction.dialect.name === 'postgres') {

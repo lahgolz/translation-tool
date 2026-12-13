@@ -123,7 +123,6 @@ export class PasswordResetService {
 
 	private async lockAccount(userId: number, transaction: TransactionClientContract) {
 		if (transaction.dialect.name === 'sqlite3') {
-			// Start a SQLite write transaction before reading the account or token state.
 			await transaction
 				.from('users')
 				.whereRaw('1 = 0')

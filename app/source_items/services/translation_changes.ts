@@ -2,9 +2,9 @@ import { inject } from '@adonisjs/core';
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database';
 import { DateTime } from 'luxon';
 
+import type { ChangeSource, TranslationState } from '../lib/types.ts';
 import Translation from '../models/translation.ts';
 import TranslationVersion from '../models/translation_version.ts';
-import type { ChangeSource, TranslationState } from '../types.ts';
 import { DomainEventService, type RecordDomainEventInput } from './domain_event_service.ts';
 
 export const CLEARED_REVIEW = {

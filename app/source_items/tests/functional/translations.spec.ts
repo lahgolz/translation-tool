@@ -6,6 +6,7 @@ import { mock } from 'node:test';
 import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
 import { ProjectService } from '#projects/services/project_service';
+import { editorVersion } from '#test-helpers/editor';
 import { createUserWithGrants, grantRole } from '#test-helpers/grants';
 import { createFRTranslation } from '#test-helpers/translations';
 
@@ -14,6 +15,7 @@ import Translation from '../../models/translation.ts';
 import TranslationVersion from '../../models/translation_version.ts';
 import { DomainEventService } from '../../services/domain_event_service.ts';
 import { SourceItemService } from '../../services/source_item_service.ts';
+import { TranslationService } from '../../services/translation_service.ts';
 
 const projectService = await app.container.make(ProjectService);
 const sourceItemService = await app.container.make(SourceItemService);
@@ -186,7 +188,7 @@ test.group('Translations', () => {
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken()
-			.form({ text: 'Se connecter' });
+			.form({ ...(await editorVersion(project.id, sourceItem.id, 'fr')), text: 'Se connecter' });
 
 		createResponse.assertHeader('location', `/projects/${project.id}/translations`);
 
@@ -213,7 +215,7 @@ test.group('Translations', () => {
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken()
-			.form({ text: 'Connectez-vous' });
+			.form({ ...(await editorVersion(project.id, sourceItem.id, 'fr')), text: 'Connectez-vous' });
 
 		updateResponse.assertHeader('location', `/projects/${project.id}/translations?languages=fr`);
 
@@ -255,7 +257,7 @@ test.group('Translations', () => {
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken()
-			.form({ text: 'Log in', minorChange: true });
+			.form({ ...(await editorVersion(project.id, sourceItem.id, 'en')), text: 'Log in', minorChange: true });
 
 		response.assertHeader('location', `/projects/${project.id}/translations`);
 
@@ -309,7 +311,7 @@ test.group('Translations', () => {
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken()
-			.form({ text: 'Se connecter' });
+			.form({ ...(await editorVersion(project.id, sourceItem.id, 'fr')), text: 'Se connecter' });
 
 		updateResponse.assertHeader('location', `/projects/${project.id}/translations`);
 
@@ -391,6 +393,97 @@ test.group('Translations', () => {
 		assert.equal(german.versionNumber, 1);
 	});
 
+	test('requires a current editor version for the first target save and rejects competing saves and reviews', async ({
+		client,
+		assert,
+	}) => {
+		const project = await ProjectFactory.create();
+
+		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
+
+		const user = await createUserWithGrants(['project.view', 'translation.update', 'translation.review'], project);
+		const item = await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Title' }, user);
+		const url = `/projects/${project.id}/keys/${item.id}/translations/fr`;
+		const missing = await editorVersion(project.id, item.id, 'fr');
+		const save = (fields: Record<string, string>) =>
+			client.put(url).loginAs(user).withCsrfToken().redirects(0).form(fields);
+
+		const unversioned = await save({ text: 'Old form' });
+
+		unversioned.assertFlashMessage(
+			'error',
+			'This form needs the latest editor values. Load them before submitting again.',
+		);
+
+		const first = await save({ ...missing, text: 'Premier' });
+
+		first.assertFlashMessage('success', 'Translation updated');
+
+		const stale = await save({ ...missing, text: 'Second' });
+
+		stale.assertFlashMessage(
+			'error',
+			'The saved translation or its review state changed. Load the latest values before submitting again.',
+		);
+
+		const original = await editorVersion(project.id, item.id, 'fr');
+		const updated = await save({ ...original, text: 'Titre' });
+
+		updated.assertFlashMessage('success', 'Translation updated');
+
+		const review = await client.post(`${url}/review`).loginAs(user).withCsrfToken().redirects(0).form(original);
+
+		review.assertFlashMessage(
+			'error',
+			'The saved translation or its review state changed. Load the latest values before submitting again.',
+		);
+
+		const translation = await Translation.query()
+			.where('sourceItemId', item.id)
+			.where('languageCode', 'fr')
+			.firstOrFail();
+
+		assert.equal(translation.text, 'Titre');
+		assert.equal(translation.state, 'translated');
+		assert.equal(translation.versionNumber, 2);
+		assert.lengthOf(await TranslationVersion.query().where('translationId', translation.id), 2);
+		assert.lengthOf(await DomainEvent.query().where('entityType', 'translation').where('entityId', translation.id), 2);
+	});
+
+	test('target saves allow a source review but catch source text edits even if the text is restored', async ({
+		client,
+	}) => {
+		const project = await ProjectFactory.create();
+
+		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
+
+		const user = await createUserWithGrants(['project.view', 'translation.update', 'translation.review'], project);
+		const item = await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Title' }, user);
+		const url = `/projects/${project.id}/keys/${item.id}/translations/fr`;
+		const translations = await app.container.make(TranslationService);
+		const opened = await editorVersion(project.id, item.id, 'fr');
+
+		await translations.review(project, item, 'en', user);
+
+		const update = await client
+			.put(url)
+			.loginAs(user)
+			.withCsrfToken()
+			.redirects(0)
+			.form({ ...opened, text: 'Titre' });
+
+		update.assertFlashMessage('success', 'Translation updated');
+
+		const current = await editorVersion(project.id, item.id, 'fr');
+
+		await sourceItemService.updateSourceText(project, item, 'Changed', user, { minorChange: true });
+		await sourceItemService.updateSourceText(project, item, 'Title', user, { minorChange: true });
+
+		const stale = await client.post(`${url}/review`).loginAs(user).withCsrfToken().redirects(0).form(current);
+
+		stale.assertFlashMessage('error', 'The source text changed. Load the latest values before submitting again.');
+	});
+
 	test('allows a translator to edit only assigned languages', async ({ client, assert }) => {
 		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
 
@@ -437,7 +530,7 @@ test.group('Translations', () => {
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken()
-			.form({ text: 'Se connecter' });
+			.form({ ...(await editorVersion(project.id, sourceItem.id, 'fr')), text: 'Se connecter' });
 
 		allowedResponse.assertHeader('location', `/projects/${project.id}/translations`);
 
@@ -447,7 +540,7 @@ test.group('Translations', () => {
 			.redirects(0)
 			.withCsrfToken()
 			.header('referer', `/projects/${project.id}/translations`)
-			.form({ text: 'Anmelden' });
+			.form({ ...(await editorVersion(project.id, sourceItem.id, 'de')), text: 'Anmelden' });
 
 		deniedResponse.assertHeader('location', `/projects/${project.id}/translations`);
 		deniedResponse.assertFlashMessage('error', "You don't have permission to edit this language.");
@@ -475,7 +568,7 @@ test.group('Translations', () => {
 			.redirects(0)
 			.withCsrfToken()
 			.header('referer', `/projects/${project.id}/translations`)
-			.form({ text: 'Log in' });
+			.form({ ...(await editorVersion(project.id, sourceItem.id, 'en')), text: 'Log in' });
 
 		sourceResponse.assertFlashMessage('error', "You don't have permission to edit source text.");
 
@@ -487,7 +580,7 @@ test.group('Translations', () => {
 			.redirects(0)
 			.withCsrfToken()
 			.header('referer', `/projects/${project.id}/translations`)
-			.form({ text: 'Se connecter' });
+			.form({ ...(await editorVersion(project.id, sourceItem.id, 'fr')), text: 'Se connecter' });
 
 		archivedResponse.assertFlashMessage('error', 'Only active keys can be translated.');
 		assert.isNull(
@@ -513,7 +606,7 @@ test.group('Translations', () => {
 			.redirects(0)
 			.withCsrfToken()
 			.header('referer', `/projects/${project.id}/translations`)
-			.form({ text: 'Too long' });
+			.form({ ...(await editorVersion(project.id, sourceItem.id, 'fr')), text: 'Too long' });
 
 		response.assertHeader('location', `/projects/${project.id}/translations`);
 
@@ -539,7 +632,7 @@ test.group('Translations', () => {
 			.withInertia()
 			.withCsrfToken()
 			.header('referer', `/projects/${project.id}/translations`)
-			.form({ text: '' });
+			.form({ ...(await editorVersion(project.id, key.id, 'en')), text: '' });
 
 		response.assertInertiaComponent('projects/translations/index');
 		assert.property(response.inertiaProps.errors, 'text');
@@ -569,7 +662,7 @@ test.group('Translations', () => {
 			.loginAs(user)
 			.withCsrfToken()
 			.redirects(0)
-			.form({ text: 'New text' });
+			.form({ ...(await editorVersion(project.id, key.id, 'fr')), text: 'New text' });
 
 		response.assertStatus(500);
 		response.assertFlashMissing('error');
@@ -601,7 +694,8 @@ test.group('Translations', () => {
 			.loginAs(reviewer)
 			.redirects(0)
 			.withCsrfToken()
-			.header('referer', `/projects/${project.id}/translations`);
+			.header('referer', `/projects/${project.id}/translations`)
+			.form(await editorVersion(project.id, sourceItem.id, 'fr'));
 
 		rejectedApproval.assertFlashMessage('error', 'Cannot approve a translation in the translated state.');
 
@@ -614,7 +708,8 @@ test.group('Translations', () => {
 			.loginAs(reviewer)
 			.redirects(0)
 			.withCsrfToken()
-			.header('referer', `/projects/${project.id}/translations`);
+			.header('referer', `/projects/${project.id}/translations`)
+			.form(await editorVersion(project.id, sourceItem.id, 'fr'));
 
 		reviewResponse.assertHeader('location', `/projects/${project.id}/translations`);
 		reviewResponse.assertFlashMessage('success', 'Translation marked as reviewed');
@@ -629,7 +724,8 @@ test.group('Translations', () => {
 			.loginAs(reviewer)
 			.redirects(0)
 			.withCsrfToken()
-			.header('referer', `/projects/${project.id}/translations`);
+			.header('referer', `/projects/${project.id}/translations`)
+			.form(await editorVersion(project.id, sourceItem.id, 'fr'));
 
 		approveResponse.assertHeader('location', `/projects/${project.id}/translations`);
 		approveResponse.assertFlashMessage('success', 'Translation approved');
@@ -680,7 +776,8 @@ test.group('Translations', () => {
 			.loginAs(reviewer)
 			.redirects(0)
 			.withCsrfToken()
-			.header('referer', `/projects/${project.id}/translations`);
+			.header('referer', `/projects/${project.id}/translations`)
+			.form(await editorVersion(project.id, sourceItem.id, 'de'));
 
 		deniedResponse.assertHeader('location', `/projects/${project.id}/translations`);
 		deniedResponse.assertFlashMessage('error', "You don't have permission to review this language.");
@@ -695,7 +792,8 @@ test.group('Translations', () => {
 			.post(`/projects/${project.id}/keys/${sourceItem.id}/translations/fr/review`)
 			.loginAs(translator)
 			.redirects(0)
-			.withCsrfToken();
+			.withCsrfToken()
+			.form(await editorVersion(project.id, sourceItem.id, 'fr'));
 
 		unauthorizedResponse.assertHeader('location', `/projects/${project.id}/translations`);
 	});
@@ -718,7 +816,7 @@ test.group('Translations', () => {
 			.loginAs(reviewer)
 			.redirects(0)
 			.withCsrfToken()
-			.form({ reason: 'Use the formal phrasing.' });
+			.form({ ...(await editorVersion(project.id, sourceItem.id, 'fr')), reason: 'Use the formal phrasing.' });
 
 		response.assertHeader('location', `/projects/${project.id}/translations`);
 		response.assertFlashMessage('success', 'Changes requested');
@@ -754,7 +852,8 @@ test.group('Translations', () => {
 			.loginAs(reviewer)
 			.redirects(0)
 			.withCsrfToken()
-			.header('referer', `/projects/${project.id}/translations`);
+			.header('referer', `/projects/${project.id}/translations`)
+			.form(await editorVersion(project.id, sourceItem.id, 'en'));
 
 		reviewResponse.assertFlashMessage('success', 'Source text marked as reviewed');
 
@@ -763,7 +862,8 @@ test.group('Translations', () => {
 			.loginAs(reviewer)
 			.redirects(0)
 			.withCsrfToken()
-			.header('referer', `/projects/${project.id}/translations`);
+			.header('referer', `/projects/${project.id}/translations`)
+			.form(await editorVersion(project.id, sourceItem.id, 'en'));
 
 		approveResponse.assertFlashMessage('success', 'Source text approved');
 
@@ -800,7 +900,8 @@ test.group('Translations', () => {
 			.loginAs(reviewer)
 			.redirects(0)
 			.withCsrfToken()
-			.header('referer', `/projects/${project.id}/translations`);
+			.header('referer', `/projects/${project.id}/translations`)
+			.form(await editorVersion(project.id, sourceItem.id, 'en'));
 
 		response.assertFlashMessage('error', "You don't have permission to review this language.");
 

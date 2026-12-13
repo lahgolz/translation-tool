@@ -1,4 +1,4 @@
-import type { ImportCounts as Counts } from '#source_items/types';
+import type { ImportCounts as Counts } from '#source_items/lib/types';
 
 type Props = { counts: Counts; includeConflicts?: boolean };
 

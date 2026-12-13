@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 
-import type { ImportDecision, ImportMode, ImportPreview, ImportPreviewRow } from '#source_items/types';
+import type { ImportDecision, ImportMode, ImportPreview, ImportPreviewRow } from '#source_items/lib/types';
 
 import {
 	applyImport,

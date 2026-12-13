@@ -1,6 +1,6 @@
 import { inject } from '@adonisjs/core';
 
-import { hasActiveLanguages } from '#projects/project_language_scope';
+import { hasActiveLanguages } from '#projects/lib/project_language_scope';
 import type User from '#users/models/user';
 
 import type Invitation from '../models/invitation.ts';

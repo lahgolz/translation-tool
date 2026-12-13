@@ -6,13 +6,13 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { ProjectFactory } from '#database/factories/project_factory';
 import { createUserWithGrants } from '#test-helpers/grants';
 
+import type { ImportSummary } from '../../lib/types.ts';
 import DomainEvent from '../../models/domain_event.ts';
 import type Translation from '../../models/translation.ts';
 import TranslationVersion from '../../models/translation_version.ts';
 import { ImportService, ImportStaleError, type ImportRequest } from '../../services/import_service.ts';
 import { SourceItemService } from '../../services/source_item_service.ts';
 import { TranslationService } from '../../services/translation_service.ts';
-import type { ImportSummary } from '../../types.ts';
 
 const imports = await app.container.make(ImportService);
 const sourceItems = await app.container.make(SourceItemService);

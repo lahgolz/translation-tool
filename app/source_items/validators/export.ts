@@ -1,6 +1,6 @@
 import vine from '@vinejs/vine';
 
-import { TRANSLATION_STATES } from '../types.ts';
+import { TRANSLATION_STATES } from '../lib/types.ts';
 
 export const exportTranslationsValidator = vine.create({
 	languages: vine.array(vine.string()).minLength(1),

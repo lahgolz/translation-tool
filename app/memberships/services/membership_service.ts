@@ -2,12 +2,12 @@ import { inject } from '@adonisjs/core';
 import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database';
 
 import { lockAssignedRole, RoleUnavailable } from '#permissions/services/role_writes';
+import { InactiveProjectLanguages, lockLanguageScope } from '#projects/lib/project_language_scope';
 import type Project from '#projects/models/project';
-import { InactiveProjectLanguages, lockLanguageScope } from '#projects/project_language_scope';
 import User from '#users/models/user';
 
+import { lockMembershipRecipient, unacceptedInvitations, withMembershipRecipient } from '../lib/recipient_writes.ts';
 import Membership from '../models/membership.ts';
-import { lockMembershipRecipient, unacceptedInvitations, withMembershipRecipient } from '../recipient_writes.ts';
 import { GrantService, type GrantInput, type ResolvedGrant } from './grant_service.ts';
 
 @inject()

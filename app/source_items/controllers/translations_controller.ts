@@ -5,17 +5,15 @@ import { urlFor } from '@adonisjs/core/services/url_builder';
 import { projectForRequest } from '#permissions/middleware/project_scope';
 import ProjectTransformer from '#projects/transformers/project_transformer';
 
-import { EDITOR_CHANGED_KEY, editorLocation, editorSaved, TRANSLATION_EDITOR_ROUTE } from '../editor_location.ts';
-import { EditorRejection } from '../editor_rejection.ts';
-import { assertEditorSource } from '../editor_source.ts';
+import { EDITOR_CHANGED_KEY, editorLocation, editorSaved, TRANSLATION_EDITOR_ROUTE } from '../lib/editor_location.ts';
+import { EditorRejection } from '../lib/editor_rejection.ts';
+import { requireEditorVersion } from '../lib/editor_source.ts';
 import { KeyPolicy } from '../policies/key_policy.ts';
-import { SourceItemQuery } from '../queries/source_item_query.ts';
-import { SourceItemService } from '../services/source_item_service.ts';
+import { EditorWrites } from '../services/editor_writes.ts';
 import { TranslationEditor } from '../services/translation_editor.ts';
-import { TranslationService } from '../services/translation_service.ts';
 import {
 	editorCursorValidator,
-	editorSourceValidator,
+	editorVersionValidator,
 	updateSourceTextValidator,
 	updateTranslationValidator,
 } from '../validators/translations.ts';
@@ -23,10 +21,8 @@ import {
 @inject()
 export default class TranslationsController {
 	constructor(
-		private sourceItemService: SourceItemService,
-		private translationService: TranslationService,
+		private writes: EditorWrites,
 		private keyPolicy: KeyPolicy,
-		private sourceItemQuery: SourceItemQuery,
 		private editor: TranslationEditor,
 	) {}
 
@@ -34,7 +30,7 @@ export default class TranslationsController {
 		const { request, auth, inertia, breadcrumbs, session } = context;
 		const user = auth.getUserOrFail();
 		const project = await projectForRequest(context);
-		const location = await editorLocation(project, request, this.sourceItemQuery);
+		const location = await editorLocation(project, request);
 		const indexPath = urlFor(TRANSLATION_EDITOR_ROUTE, location.backdrop.params);
 		const { before } = inertia.requestInfo().onlyProps?.includes('keys')
 			? await editorCursorValidator.validate(request.qs())
@@ -46,6 +42,7 @@ export default class TranslationsController {
 		return inertia.render('projects/translations/index', {
 			project: ProjectTransformer.transform(project),
 			languages: location.languageCodes,
+			editorContext: location.windowContext,
 			filters: location.filters,
 			keys: inertia
 				.scroll(
@@ -74,7 +71,7 @@ export default class TranslationsController {
 		const { params, request, auth, inertia } = context;
 		const user = auth.getUserOrFail();
 		const project = await projectForRequest(context);
-		const location = await editorLocation(project, request, this.sourceItemQuery);
+		const location = await editorLocation(project, request);
 		const detail = await this.editor.translation(project, user, params.id, params.language);
 
 		return inertia
@@ -90,35 +87,24 @@ export default class TranslationsController {
 		const { params, request, auth, response, session } = context;
 		const user = auth.getUserOrFail();
 		const project = await projectForRequest(context);
-		const item = await this.sourceItemQuery.findKey(project, params.id);
-		const location = await editorLocation(project, request, this.sourceItemQuery);
-		const isSourceMode = params.language === project.defaultLanguage;
+		const location = await editorLocation(project, request);
+
 		try {
-			const { expectedDefaultLanguage } = await request.validateUsing(editorSourceValidator);
+			const version = requireEditorVersion(
+				project.defaultLanguage,
+				await request.validateUsing(editorVersionValidator),
+			);
+			const input =
+				params.language === project.defaultLanguage
+					? await request.validateUsing(updateSourceTextValidator)
+					: await request.validateUsing(updateTranslationValidator);
+			const { id, isSource } = await this.writes.submit(project, params.id, params.language, user, version, {
+				kind: 'edit',
+				...input,
+				text: input.text ?? '',
+			});
 
-			assertEditorSource(project.defaultLanguage, expectedDefaultLanguage);
-
-			const canEdit = isSourceMode
-				? await this.keyPolicy.canEditSource(user, project)
-				: await this.keyPolicy.canEditTranslation(user, project, params.language);
-
-			if (!canEdit) {
-				throw new EditorRejection(
-					isSourceMode
-						? "You don't have permission to edit source text."
-						: "You don't have permission to edit this language.",
-				);
-			}
-
-			if (isSourceMode) {
-				const { text, minorChange } = await request.validateUsing(updateSourceTextValidator);
-
-				await this.sourceItemService.updateSourceText(project, item, text, user, { minorChange: minorChange ?? false });
-			} else {
-				const { text } = await request.validateUsing(updateTranslationValidator);
-
-				await this.translationService.update(project, item, params.language, text ?? '', user);
-			}
+			return editorSaved({ response, session }, location, id, isSource ? 'Source text updated' : 'Translation updated');
 		} catch (error) {
 			if (!(error instanceof EditorRejection)) {
 				throw error;
@@ -128,12 +114,5 @@ export default class TranslationsController {
 
 			return response.redirect().back();
 		}
-
-		return editorSaved(
-			{ response, session },
-			location,
-			item.id,
-			isSourceMode ? 'Source text updated' : 'Translation updated',
-		);
 	}
 }

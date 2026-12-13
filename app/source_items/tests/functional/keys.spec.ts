@@ -3,6 +3,7 @@ import { test } from '@japa/runner';
 
 import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
+import { editorVersion } from '#test-helpers/editor';
 import { createUserWithGrants } from '#test-helpers/grants';
 
 import KeyMetadata from '../../models/key_metadata.ts';
@@ -247,6 +248,9 @@ test.group('Keys', () => {
 
 	test('updates the source text and creates a new translation version', async ({ client, assert }) => {
 		const project = await ProjectFactory.create();
+
+		await project.related('languages').create({ languageCode: project.defaultLanguage });
+
 		const user = await createUserWithGrants(['project.view', 'source_item.update'], project);
 		const actor = await UserFactory.create();
 		const sourceItem = await sourceItemService.createKey(
@@ -260,7 +264,7 @@ test.group('Keys', () => {
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken()
-			.form({ keyName: 'auth.title', sourceText: 'Log in' });
+			.form({ ...(await editorVersion(project.id, sourceItem.id)), keyName: 'auth.title', sourceText: 'Log in' });
 
 		response.assertHeader('location', `/projects/${project.id}/translations`);
 
@@ -275,6 +279,7 @@ test.group('Keys', () => {
 
 	test('clears key metadata fields and rejects updates to archived keys', async ({ client, assert }) => {
 		const project = await ProjectFactory.create();
+		await project.related('languages').create({ languageCode: project.defaultLanguage });
 		const user = await createUserWithGrants(['project.view', 'source_item.update', 'source_item.archive'], project);
 		const sourceItem = await sourceItemService.createKey(
 			project,
@@ -304,7 +309,7 @@ test.group('Keys', () => {
 			.redirects(0)
 			.withCsrfToken()
 			.header('referer', `/projects/${project.id}/translations`)
-			.form({ keyName: 'auth.title', sourceText: 'Changed' });
+			.form({ ...(await editorVersion(project.id, sourceItem.id)), keyName: 'auth.title', sourceText: 'Changed' });
 
 		archivedResponse.assertFlashMessage('error', 'Only active keys can be updated.');
 

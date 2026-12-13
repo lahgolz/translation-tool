@@ -5,16 +5,17 @@ import { ValidationError } from '@vinejs/vine';
 import { projectForRequest } from '#permissions/middleware/project_scope';
 import ProjectTransformer from '#projects/transformers/project_transformer';
 
-import { editorLocation, editorSaved } from '../editor_location.ts';
-import { EditorRejection } from '../editor_rejection.ts';
-import { assertEditorSource } from '../editor_source.ts';
+import { editorLocation, editorSaved } from '../lib/editor_location.ts';
+import { EditorRejection } from '../lib/editor_rejection.ts';
+import { assertEditorSource, requireEditorVersion } from '../lib/editor_source.ts';
+import { canEditSourceItem } from '../lib/source_item_lifecycle.ts';
 import { KeyPolicy } from '../policies/key_policy.ts';
 import { SourceItemQuery } from '../queries/source_item_query.ts';
+import { EditorWrites } from '../services/editor_writes.ts';
 import { KeyIdentityConflict, SourceItemService } from '../services/source_item_service.ts';
 import { TranslationEditor } from '../services/translation_editor.ts';
-import { canEditSourceItem } from '../source_item_lifecycle.ts';
 import { archiveKeyValidator, createKeyValidator, updateKeyValidator } from '../validators/keys.ts';
-import { editorSourceValidator } from '../validators/translations.ts';
+import { editorSourceValidator, editorVersionValidator } from '../validators/translations.ts';
 
 @inject()
 export default class KeysController {
@@ -23,12 +24,13 @@ export default class KeysController {
 		private keyPolicy: KeyPolicy,
 		private sourceItemQuery: SourceItemQuery,
 		private editor: TranslationEditor,
+		private writes: EditorWrites,
 	) {}
 
 	async create(context: HttpContext) {
 		const { request, inertia } = context;
 		const project = await projectForRequest(context);
-		const location = await editorLocation(project, request, this.sourceItemQuery);
+		const location = await editorLocation(project, request);
 
 		return inertia
 			.modal(
@@ -43,7 +45,7 @@ export default class KeysController {
 		const { request, auth, response, session } = context;
 		const user = auth.getUserOrFail();
 		const project = await projectForRequest(context);
-		const location = await editorLocation(project, request, this.sourceItemQuery);
+		const location = await editorLocation(project, request);
 		const data = await request.validateUsing(createKeyValidator);
 
 		try {
@@ -76,7 +78,7 @@ export default class KeysController {
 		const { params, request, auth, inertia } = context;
 		const user = auth.getUserOrFail();
 		const project = await projectForRequest(context);
-		const location = await editorLocation(project, request, this.sourceItemQuery);
+		const location = await editorLocation(project, request);
 		const [{ item, keyItem }, permissions] = await Promise.all([
 			this.editor.key(project, params.id),
 			this.keyPolicy.permissions(user, project),
@@ -104,20 +106,23 @@ export default class KeysController {
 		const user = auth.getUserOrFail();
 		const project = await projectForRequest(context);
 		const item = await this.sourceItemQuery.findKey(project, params.id);
-		const location = await editorLocation(project, request, this.sourceItemQuery);
+		const location = await editorLocation(project, request);
 		const permissions = await this.keyPolicy.permissions(user, project);
 		const data = await request.validateUsing(updateKeyValidator, {
 			meta: { canRename: permissions.canRename },
 		});
 
 		try {
-			if (data.sourceText !== undefined) {
-				const { expectedDefaultLanguage } = await request.validateUsing(editorSourceValidator);
+			if (permissions.canEditMetadata && data.sourceText !== undefined) {
+				const version = requireEditorVersion(
+					project.defaultLanguage,
+					await request.validateUsing(editorVersionValidator),
+				);
 
-				assertEditorSource(project.defaultLanguage, expectedDefaultLanguage);
+				await this.writes.submit(project, item.id, project.defaultLanguage, user, version, { kind: 'key', data });
+			} else {
+				await this.sourceItemService.updateKey(project, item, data, user, permissions);
 			}
-
-			await this.sourceItemService.updateKey(project, item, data, user, permissions);
 		} catch (error) {
 			if (error instanceof KeyIdentityConflict) {
 				throw new ValidationError([
@@ -142,7 +147,7 @@ export default class KeysController {
 		const user = auth.getUserOrFail();
 		const project = await projectForRequest(context);
 		const item = await this.sourceItemQuery.findKey(project, params.id);
-		const location = await editorLocation(project, request, this.sourceItemQuery);
+		const location = await editorLocation(project, request);
 		const { reason } = await request.validateUsing(archiveKeyValidator);
 
 		await this.sourceItemService.archiveKey(item, reason, user);
@@ -155,7 +160,7 @@ export default class KeysController {
 		const user = auth.getUserOrFail();
 		const project = await projectForRequest(context);
 		const item = await this.sourceItemQuery.findKey(project, params.id);
-		const location = await editorLocation(project, request, this.sourceItemQuery);
+		const location = await editorLocation(project, request);
 
 		await this.sourceItemService.trashKey(item, user);
 
@@ -167,7 +172,7 @@ export default class KeysController {
 		const user = auth.getUserOrFail();
 		const project = await projectForRequest(context);
 		const item = await this.sourceItemQuery.findKey(project, params.id);
-		const location = await editorLocation(project, request, this.sourceItemQuery);
+		const location = await editorLocation(project, request);
 
 		const permissions = await this.keyPolicy.permissions(user, project);
 

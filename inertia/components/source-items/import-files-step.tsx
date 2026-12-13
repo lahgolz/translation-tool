@@ -2,7 +2,7 @@ import { Link } from '@adonisjs/inertia/react';
 import { cn } from 'cn';
 import { useState } from 'react';
 
-import type { ImportMode, ImportPreview } from '#source_items/types';
+import type { ImportMode, ImportPreview } from '#source_items/lib/types';
 
 import { ImportNamespaceCombobox } from '~/components/source-items/import-namespace-combobox';
 import { ImportStepHeading } from '~/components/source-items/import-step-heading';

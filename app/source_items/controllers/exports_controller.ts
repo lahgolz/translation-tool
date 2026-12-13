@@ -4,18 +4,17 @@ import type { HttpContext } from '@adonisjs/core/http';
 import { projectForRequest } from '#permissions/middleware/project_scope';
 import ProjectTransformer from '#projects/transformers/project_transformer';
 
+import { selectEditorLanguages } from '../lib/editor_languages.ts';
+import { REVIEWED_TRANSLATION_STATES, TRANSLATION_STATES } from '../lib/types.ts';
 import { ExportQuery } from '../queries/export_query.ts';
-import { SourceItemQuery } from '../queries/source_item_query.ts';
 import { ExportService } from '../services/export_service.ts';
 import ExportNamespaceTransformer from '../transformers/export_namespace_transformer.ts';
-import { REVIEWED_TRANSLATION_STATES, TRANSLATION_STATES } from '../types.ts';
 import { exportTranslationsValidator } from '../validators/export.ts';
 import { indexTranslationsValidator } from '../validators/translations.ts';
 
 @inject()
 export default class ExportsController {
 	constructor(
-		private sourceItemQuery: SourceItemQuery,
 		private exportQuery: ExportQuery,
 		private exportService: ExportService,
 	) {}
@@ -24,7 +23,10 @@ export default class ExportsController {
 		const { request, inertia } = context;
 		const { languages: requested } = await request.validateUsing(indexTranslationsValidator);
 		const project = await projectForRequest(context);
-		const languages = this.sourceItemQuery.languageCodes(project, requested);
+		const languages = selectEditorLanguages(
+			project.languages.map(({ languageCode }) => languageCode),
+			requested,
+		);
 		const namespaces = await this.exportQuery.namespaces(project);
 
 		return inertia.modal(

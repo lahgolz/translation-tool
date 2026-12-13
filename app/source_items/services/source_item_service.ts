@@ -7,15 +7,15 @@ import { DateTime } from 'luxon';
 import Project from '#projects/models/project';
 import User from '#users/models/user';
 
-import { EditorRejection } from '../editor_rejection.ts';
-import { assertEditorSource } from '../editor_source.ts';
+import { EditorRejection } from '../lib/editor_rejection.ts';
+import { assertEditorSource } from '../lib/editor_source.ts';
+import { canEditSourceItem, canRestoreSourceItem, shouldChangeKeyLifecycle } from '../lib/source_item_lifecycle.ts';
+import { sourceChangeInvalidatesTranslation } from '../lib/translation_review.ts';
+import type { ImportAttribution } from '../lib/types.ts';
 import KeyMetadata from '../models/key_metadata.ts';
 import SourceItem from '../models/source_item.ts';
 import Translation from '../models/translation.ts';
 import type { KeyPermissions } from '../policies/key_policy.ts';
-import { canEditSourceItem, canRestoreSourceItem, shouldChangeKeyLifecycle } from '../source_item_lifecycle.ts';
-import { sourceChangeInvalidatesTranslation } from '../translation_review.ts';
-import type { ImportAttribution } from '../types.ts';
 import { DomainEventService, type RecordDomainEventInput } from './domain_event_service.ts';
 import {
 	CLEARED_REVIEW,
@@ -191,34 +191,39 @@ export class SourceItemService {
 		data: UpdateKeyInput,
 		actor: User,
 		permissions: Pick<KeyPermissions, 'canRename' | 'canEditMetadata'>,
+		transaction?: TransactionClientContract,
 	): Promise<void> {
-		await database.transaction(async (transaction) => {
-			await this.updateKeyMetadata(
+		if (!transaction) {
+			return database.transaction(async (client) =>
+				this.updateKey(project, sourceItem, data, actor, permissions, client),
+			);
+		}
+
+		await this.updateKeyMetadata(
+			sourceItem,
+			permissions.canRename ? data.keyName : undefined,
+			permissions.canEditMetadata
+				? {
+						namespace: data.namespace ?? '',
+						description: data.description?.trim() ?? null,
+						tags: this.parseTags(data.tags),
+						characterLimit: data.characterLimit ?? null,
+					}
+				: {},
+			actor,
+			transaction,
+		);
+
+		if (permissions.canEditMetadata && data.sourceText !== undefined) {
+			await this.updateSourceText(
+				project,
 				sourceItem,
-				permissions.canRename ? data.keyName : undefined,
-				permissions.canEditMetadata
-					? {
-							namespace: data.namespace ?? '',
-							description: data.description?.trim() ?? null,
-							tags: this.parseTags(data.tags),
-							characterLimit: data.characterLimit ?? null,
-						}
-					: {},
+				data.sourceText,
 				actor,
+				{ minorChange: data.minorChange ?? false },
 				transaction,
 			);
-
-			if (permissions.canEditMetadata && data.sourceText !== undefined) {
-				await this.updateSourceText(
-					project,
-					sourceItem,
-					data.sourceText,
-					actor,
-					{ minorChange: data.minorChange ?? false },
-					transaction,
-				);
-			}
-		});
+		}
 	}
 
 	async renameKey(

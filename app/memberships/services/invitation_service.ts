@@ -7,15 +7,15 @@ import { DateTime } from 'luxon';
 import { randomBytes } from 'node:crypto';
 
 import { lockAssignedRole, RoleUnavailable } from '#permissions/services/role_writes';
+import { InactiveProjectLanguages, lockLanguageScope } from '#projects/lib/project_language_scope';
 import type Project from '#projects/models/project';
-import { InactiveProjectLanguages, lockLanguageScope } from '#projects/project_language_scope';
 import env from '#start/env';
 import User from '#users/models/user';
 
+import { unacceptedInvitations, withMembershipRecipient } from '../lib/recipient_writes.ts';
 import InvitationNotification from '../mails/invitation_notification.ts';
 import Invitation from '../models/invitation.ts';
 import type Membership from '../models/membership.ts';
-import { unacceptedInvitations, withMembershipRecipient } from '../recipient_writes.ts';
 import { GrantService, type GrantInput, type ResolvedGrant } from './grant_service.ts';
 import { MembershipService } from './membership_service.ts';
 

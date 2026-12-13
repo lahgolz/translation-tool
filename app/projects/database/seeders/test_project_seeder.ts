@@ -2,9 +2,9 @@ import app from '@adonisjs/core/services/app';
 import { BaseSeeder } from '@adonisjs/lucid/seeders';
 import database from '@adonisjs/lucid/services/db';
 
+import type { SourceItemLifecycleState, TranslationState } from '#source_items/lib/types';
 import { SourceItemService } from '#source_items/services/source_item_service';
 import { TranslationService } from '#source_items/services/translation_service';
-import type { SourceItemLifecycleState, TranslationState } from '#source_items/types';
 import env from '#start/env';
 import User from '#users/models/user';
 
