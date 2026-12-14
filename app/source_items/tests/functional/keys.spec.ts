@@ -88,6 +88,47 @@ test.group('Keys', () => {
 		});
 	});
 
+	test('applies the same source-text length limit to key creation and both edit routes', async ({ client }) => {
+		const project = await ProjectFactory.create();
+
+		await project.related('languages').create({ languageCode: project.defaultLanguage });
+
+		const user = await createUserWithGrants(['project.view', 'key.create', 'source_item.update'], project);
+		const item = await sourceItemService.createKey(project, { keyName: 'auth.title', sourceText: 'Sign in' }, user);
+		const version = await editorVersion(project.id, item.id);
+		const oversized = 'x'.repeat(100_001);
+		const keys = `/projects/${project.id}/keys`;
+		const referer = `/projects/${project.id}/translations`;
+		const create = await client
+			.post(keys)
+			.loginAs(user)
+			.withCsrfToken()
+			.withInertia()
+			.header('referer', referer)
+			.form({ keyName: 'too_long', sourceText: oversized });
+
+		create.assertInertiaPropsContains({
+			errors: { sourceText: 'The sourceText field must not be greater than 100000 characters' },
+		});
+
+		for (const { url, field } of [
+			{ url: `${keys}/${item.id}`, field: 'sourceText' },
+			{ url: `${keys}/${item.id}/translations/en`, field: 'text' },
+		]) {
+			const edit = await client
+				.put(url)
+				.loginAs(user)
+				.withCsrfToken()
+				.withInertia()
+				.header('referer', referer)
+				.form({ ...version, [field]: oversized });
+
+			edit.assertInertiaPropsContains({
+				errors: { [field]: `The ${field} field must not be greater than 100000 characters` },
+			});
+		}
+	});
+
 	test('opens the edit key modal for an authorized user', async ({ client }) => {
 		const project = await ProjectFactory.create();
 		const user = await createUserWithGrants(['project.view'], project);
@@ -255,7 +296,14 @@ test.group('Keys', () => {
 		const actor = await UserFactory.create();
 		const sourceItem = await sourceItemService.createKey(
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			{
+				keyName: 'auth.title',
+				namespace: 'auth',
+				description: 'Login',
+				tags: 'button',
+				characterLimit: 80,
+				sourceText: 'Sign in',
+			},
 			actor,
 		);
 
@@ -264,7 +312,7 @@ test.group('Keys', () => {
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken()
-			.form({ ...(await editorVersion(project.id, sourceItem.id)), keyName: 'auth.title', sourceText: 'Log in' });
+			.form({ ...(await editorVersion(project.id, sourceItem.id)), sourceText: 'Log in' });
 
 		response.assertHeader('location', `/projects/${project.id}/translations`);
 
@@ -275,15 +323,31 @@ test.group('Keys', () => {
 
 		assert.equal(sourceTranslation.text, 'Log in');
 		assert.equal(sourceTranslation.versionNumber, 2);
+
+		const metadata = await KeyMetadata.findByOrFail('sourceItemId', sourceItem.id);
+
+		assert.equal(metadata.namespace, 'auth');
+		assert.equal(metadata.description, 'Login');
+		assert.deepEqual(metadata.tags, ['button']);
+		assert.equal(metadata.characterLimit, 80);
 	});
 
 	test('clears key metadata fields and rejects updates to archived keys', async ({ client, assert }) => {
 		const project = await ProjectFactory.create();
+
 		await project.related('languages').create({ languageCode: project.defaultLanguage });
+
 		const user = await createUserWithGrants(['project.view', 'source_item.update', 'source_item.archive'], project);
 		const sourceItem = await sourceItemService.createKey(
 			project,
-			{ keyName: 'auth.title', namespace: 'auth', sourceText: 'Sign in', description: 'Login title' },
+			{
+				keyName: 'auth.title',
+				namespace: 'auth',
+				sourceText: 'Sign in',
+				description: 'Login title',
+				tags: 'button',
+				characterLimit: 80,
+			},
 			user,
 		);
 
@@ -292,7 +356,7 @@ test.group('Keys', () => {
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken()
-			.form({ keyName: 'auth.title', namespace: '', description: '' });
+			.form({ keyName: 'auth.title', namespace: '', description: '', tags: '', characterLimit: '' });
 
 		clearResponse.assertHeader('location', `/projects/${project.id}/translations`);
 
@@ -300,6 +364,8 @@ test.group('Keys', () => {
 
 		assert.equal(metadata.namespace, '');
 		assert.isNull(metadata.description);
+		assert.deepEqual(metadata.tags, []);
+		assert.isNull(metadata.characterLimit);
 
 		await sourceItemService.archiveKey(sourceItem, 'No longer used', user);
 
@@ -488,11 +554,11 @@ test.group('Keys', () => {
 
 			const deniedList = await client.get(listUrl).loginAs(scenario.denied).withInertia();
 
-			deniedList.assertInertiaPropsContains({ keys: { data: [{ id: scenario.item.id, action: null }] } });
+			deniedList.assertInertiaPropsContains({ keys: { data: [{ id: scenario.item.id, actions: [] }] } });
 
 			const allowedList = await client.get(listUrl).loginAs(scenario.allowed).withInertia();
 
-			allowedList.assertInertiaPropsContains({ keys: { data: [{ id: scenario.item.id, action: 'restore' }] } });
+			allowedList.assertInertiaPropsContains({ keys: { data: [{ id: scenario.item.id, actions: ['restore'] }] } });
 
 			const denied = await client.post(restoreUrl).loginAs(scenario.denied).withCsrfToken();
 

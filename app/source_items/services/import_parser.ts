@@ -2,6 +2,7 @@ import { Unzip, UnzipInflate, unzipSync } from 'fflate';
 import { createHash } from 'node:crypto';
 import { isAlias, isMap, isScalar, isSeq, type Node, parseDocument } from 'yaml';
 
+import { TRANSLATION_TEXT_LIMIT } from '../lib/source_text.ts';
 import { namespaceFromFolder, TRANSLATION_FILE_DEPTH_LIMIT } from '../lib/translation_file_format.ts';
 import { compareText } from '../lib/utils.ts';
 
@@ -18,7 +19,7 @@ export const IMPORT_LIMITS = {
 	files: 100,
 	entries: 10_000,
 	depth: TRANSLATION_FILE_DEPTH_LIMIT,
-	valueLength: 100_000,
+	valueLength: TRANSLATION_TEXT_LIMIT,
 	keyNameLength: 200,
 	namespaceLength: 120,
 };

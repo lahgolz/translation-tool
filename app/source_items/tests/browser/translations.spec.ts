@@ -197,6 +197,59 @@ test.group('Translations (browser)', () => {
 		assert.equal(new URL(page.url()).search, '?languages=en');
 	});
 
+	test('archives and trashes keys through the row menu while retaining language filters', async ({
+		assert,
+		visit,
+		route,
+		browserContext,
+	}) => {
+		const project = await ProjectFactory.create();
+
+		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
+
+		const user = await createEditor(project);
+		const item = await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Title' }, user);
+
+		await visit(route('home'));
+		await browserContext.loginAs(user);
+
+		const page = await visit(
+			route('projects.translations.index', { projectId: project.id }, { qs: { languages: 'fr' } }),
+		);
+		const actions = page.getByRole('button', { name: 'Actions for title' });
+
+		await actions.click();
+		await page.getByRole('menuitem', { name: 'Archive', exact: true }).click();
+
+		const archive = page.getByRole('button', { name: 'Archive key' });
+
+		assert.isTrue(await archive.isDisabled());
+
+		await page.getByLabel('Archive reason').fill('Replaced by new copy');
+		await archive.click();
+		await actions.waitFor({ state: 'detached' });
+
+		assert.equal(new URL(page.url()).search, '?languages=fr');
+
+		await item.refresh();
+		await item.load('keyMetadata');
+
+		assert.equal(item.lifecycleState, 'archived');
+		assert.equal(item.keyMetadata.archiveReason, 'Replaced by new copy');
+
+		await page.getByRole('button', { name: 'Archived', exact: true }).click();
+		await page.getByRole('button', { name: 'Restore', exact: true }).click();
+		await page.getByRole('button', { name: 'Restore', exact: true }).waitFor({ state: 'detached' });
+		await page.getByRole('button', { name: 'Active', exact: true }).click();
+		await actions.click();
+		await page.getByRole('menuitem', { name: 'Move to trash' }).click();
+		await page.getByRole('alertdialog').getByRole('button', { name: 'Move to trash' }).click();
+		await actions.waitFor({ state: 'detached' });
+		await item.refresh();
+
+		assert.equal(item.lifecycleState, 'trashed');
+	});
+
 	test('returns from a direct editor link and restores a key within the filtered Archived list', async ({
 		visit,
 		route,
@@ -469,6 +522,90 @@ test.group('Translations (browser)', () => {
 
 		await indexPage.assertTextContains('body', 'Log in');
 		await indexPage.assertNotVisible('.im-dialog');
+	});
+
+	test('preserves stored line endings when confirming an outdated translation', async ({
+		assert,
+		visit,
+		route,
+		browserContext,
+	}) => {
+		const project = await ProjectFactory.create();
+
+		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
+
+		const user = await createEditor(project);
+		const item = await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Title' }, user);
+		const text = 'Titre\r\nDeuxième ligne';
+
+		const translation = await createFRTranslation(item, { text, state: 'reviewed' });
+
+		await sourceItemService.updateSourceText(project, item, 'New title', user, { minorChange: false });
+
+		await visit(route('home'));
+		await browserContext.loginAs(user);
+
+		const page = await visit(route('projects.translations.index', { projectId: project.id }));
+		const link = page.getByRole('link', { name: 'Titre Deuxième ligne', exact: true });
+
+		await link.click();
+		await page.getByRole('button', { name: 'Confirm unchanged translation' }).click();
+		await page.getByRole('dialog').waitFor({ state: 'detached' });
+		await page.getByRole('cell').filter({ has: link }).getByLabel('Translated', { exact: true }).waitFor();
+
+		await translation.refresh();
+
+		assert.equal(translation.text, text);
+
+		const version = await translation
+			.related('versions')
+			.query()
+			.where('versionNumber', translation.versionNumber)
+			.firstOrFail();
+
+		assert.equal(version.reason, 'Unchanged translation confirmed');
+	});
+
+	test('preserves stored line endings and approval when saving unchanged text', async ({
+		assert,
+		visit,
+		route,
+		browserContext,
+	}) => {
+		const project = await ProjectFactory.create();
+
+		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
+
+		const user = await createEditor(project);
+		const item = await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Title' }, user);
+		const text = 'Titre\r\nDeuxième ligne';
+		const translation = await createFRTranslation(item, { text, state: 'approved' });
+
+		await visit(route('home'));
+		await browserContext.loginAs(user);
+
+		const page = await visit(route('projects.translations.index', { projectId: project.id }));
+		const link = page.getByRole('link', { name: 'Titre Deuxième ligne', exact: true });
+		const dialog = page.getByRole('dialog');
+		const save = dialog.getByRole('button', { name: 'Save translation' });
+
+		await link.click();
+		await save.click();
+		await dialog.waitFor({ state: 'detached' });
+		await link.click();
+
+		const field = dialog.getByLabel('Translation', { exact: true });
+
+		await field.fill('Temporary draft');
+		await field.fill('Titre\nDeuxième ligne');
+		await save.click();
+		await dialog.waitFor({ state: 'detached' });
+
+		await translation.refresh();
+
+		assert.equal(translation.text, text);
+		assert.equal(translation.state, 'approved');
+		assert.equal(translation.versionNumber, 1);
 	});
 
 	test('reviews and approves a translation from the editor modal', async ({ visit, route, browserContext }) => {

@@ -43,6 +43,14 @@ type PageProps = InertiaProps<{
 	editorVersion: EditorVersion;
 }>;
 
+function canConfirmTranslation(translation: PageProps['translation'], isSourceMode: boolean, isDirty: boolean) {
+	return !isSourceMode && !isDirty && translation?.state === 'outdated' && translation.text.length > 0;
+}
+
+function targetSaveLabel(canConfirmUnchanged: boolean) {
+	return canConfirmUnchanged ? 'Confirm unchanged translation' : 'Save translation';
+}
+
 export default function TranslationEdit({
 	project,
 	keyItem,
@@ -63,10 +71,12 @@ export default function TranslationEdit({
 	const [pending, setPending] = useState(false);
 	const [conflict, setConflict] = useState<string | null>(null);
 
-	const draftText = draft ?? text;
 	const version = loadedLatest ? editorVersion : openedVersion;
 	const isSourceMode = languageCode === version.expectedDefaultLanguage;
-	const isDirty = draft !== null && draft !== text;
+	const initialDraftText = isSourceMode ? text : text.replaceAll(/\r\n?/g, '\n');
+	const isDirty = draft !== null && draft !== initialDraftText;
+	const draftText = isDirty ? draft : text;
+	const canConfirmUnchanged = canConfirmTranslation(translation, isSourceMode, isDirty);
 	const routeParams = { projectId: project.id, id: keyItem.id, language: languageCode };
 	const hasNewValues =
 		version.expectedDefaultLanguage !== editorVersion.expectedDefaultLanguage ||
@@ -197,6 +207,7 @@ export default function TranslationEdit({
 										routeParams={routeParams}
 										qs={filters}
 										options={EDITOR_MUTATION_OPTIONS}
+										transform={(data) => (!isSourceMode && !isDirty ? { ...data, text } : data)}
 										onStart={() => setPending(true)}
 										onFinish={() => setPending(false)}
 										onSuccess={handleResult}
@@ -204,6 +215,8 @@ export default function TranslationEdit({
 										{({ errors, processing }: { errors: FormErrors; processing: boolean }) => (
 											<FieldGroup className="gap-6">
 												<EditorVersionFields version={version} />
+
+												<input type="hidden" name="confirmUnchanged" value={String(canConfirmUnchanged)} />
 
 												<Field data-invalid={errors.text ? true : undefined}>
 													<FieldLabel htmlFor="translation">{fieldLabel}</FieldLabel>
@@ -248,7 +261,7 @@ export default function TranslationEdit({
 														</DialogClose>
 
 														<Button type="submit" disabled={processing || pending || Boolean(conflictMessage)}>
-															{isSourceMode ? 'Save source text' : 'Save translation'}
+															{isSourceMode ? 'Save source text' : targetSaveLabel(canConfirmUnchanged)}
 														</Button>
 													</DialogFooter>
 												</div>

@@ -1,15 +1,15 @@
 import { inject } from '@adonisjs/core';
 import { Exception } from '@adonisjs/core/exceptions';
-import database from '@adonisjs/lucid/services/db';
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database';
 import { DateTime } from 'luxon';
 
-import Project from '#projects/models/project';
+import type Project from '#projects/models/project';
 import User from '#users/models/user';
 
 import { EditorRejection } from '../lib/editor_rejection.ts';
-import { assertEditorSource } from '../lib/editor_source.ts';
+import { type ProjectWriteClient, withProjectWrite } from '../lib/project_write.ts';
 import { canEditSourceItem, canRestoreSourceItem, shouldChangeKeyLifecycle } from '../lib/source_item_lifecycle.ts';
+import { assertSourceTextLength } from '../lib/source_text.ts';
 import { sourceChangeInvalidatesTranslation } from '../lib/translation_review.ts';
 import type { ImportAttribution } from '../lib/types.ts';
 import KeyMetadata from '../models/key_metadata.ts';
@@ -79,10 +79,10 @@ export class SourceItemService {
 		data: CreateKeyInput,
 		actor: User,
 		// oxlint-disable-next-line unicorn-js/prefer-options-parameter -- Preserve the positional transaction argument.
-		transaction?: TransactionClientContract,
+		client?: ProjectWriteClient,
 		attribution: ImportAttribution = {},
 	): Promise<SourceItem> {
-		const [item] = await this.createKeys(project, [data], actor, transaction, attribution);
+		const [item] = await this.createKeys(project, [data], actor, client, attribution);
 
 		return item;
 	}
@@ -92,97 +92,97 @@ export class SourceItemService {
 		inputs: CreateKeyInput[],
 		actor: User,
 		// oxlint-disable-next-line unicorn-js/prefer-options-parameter -- Preserve the positional transaction argument.
-		transaction?: TransactionClientContract,
+		client?: ProjectWriteClient,
 		attribution: ImportAttribution = {},
 	): Promise<SourceItem[]> {
 		if (inputs.length === 0) {
 			return [];
 		}
 
-		if (!transaction) {
-			return database.transaction(async (trx) => this.createKeys(project, inputs, actor, trx, attribution));
-		}
+		assertSourceTextLength(inputs.map(({ sourceText }) => sourceText));
 
-		const lockedProject = await this.lockProject(project.id, transaction);
+		return withProjectWrite(
+			project,
+			async ({ project: lockedProject, transaction }) => {
+				const created: SourceItem[] = [];
+				const createdAt = DateTime.now().toSQL({ includeOffset: false });
 
-		assertEditorSource(lockedProject.defaultLanguage, project.defaultLanguage);
+				for (let index = 0; index < inputs.length; index += BATCH_SIZE) {
+					const batch = inputs.slice(index, index + BATCH_SIZE);
+					const existing = await KeyMetadata.query({ client: transaction })
+						.where('projectId', project.id)
+						.whereIn(
+							'namespace',
+							batch.map((data) => data.namespace ?? ''),
+						)
+						.whereIn(
+							'keyName',
+							batch.map((data) => data.keyName),
+						);
+					const identities = new Set(existing.map((key) => JSON.stringify([key.namespace, key.keyName])));
+					const items: SourceItem[] = [];
 
-		const created: SourceItem[] = [];
-		const createdAt = DateTime.now().toSQL({ includeOffset: false });
+					for (const data of batch) {
+						const identity = JSON.stringify([data.namespace ?? '', data.keyName]);
 
-		for (let index = 0; index < inputs.length; index += BATCH_SIZE) {
-			const batch = inputs.slice(index, index + BATCH_SIZE);
-			const existing = await KeyMetadata.query({ client: transaction })
-				.where('projectId', project.id)
-				.whereIn(
-					'namespace',
-					batch.map((data) => data.namespace ?? ''),
-				)
-				.whereIn(
-					'keyName',
-					batch.map((data) => data.keyName),
-				);
-			const identities = new Set(existing.map((key) => JSON.stringify([key.namespace, key.keyName])));
-			const items: SourceItem[] = [];
+						if (identities.has(identity)) {
+							throw new KeyIdentityConflict(data.keyName, data.namespace ?? '');
+						}
 
-			for (const data of batch) {
-				const identity = JSON.stringify([data.namespace ?? '', data.keyName]);
+						identities.add(identity);
+						items.push(
+							await SourceItem.create(
+								{
+									projectId: project.id,
+									type: 'key',
+									lifecycleState: 'active',
+									context: data.context ?? null,
+									createdBy: actor.id,
+								},
+								{ client: transaction },
+							),
+						);
+					}
 
-				if (identities.has(identity)) {
-					throw new KeyIdentityConflict(data.keyName, data.namespace ?? '');
+					await transaction.table('key_metadata').multiInsert(
+						batch.map((data, offset) => ({
+							source_item_id: items[offset].id,
+							project_id: project.id,
+							key_name: data.keyName,
+							namespace: data.namespace ?? '',
+							description: data.description ?? null,
+							tags: JSON.stringify(this.parseTags(data.tags)),
+							character_limit: data.characterLimit ?? null,
+							created_at: createdAt,
+							updated_at: createdAt,
+						})),
+					);
+
+					await this.translationChanges.write(
+						batch.map((data, offset) => ({
+							sourceItemId: items[offset].id,
+							languageCode: lockedProject.defaultLanguage,
+							text: data.sourceText,
+							state: data.sourceText.length > 0 ? 'translated' : 'untranslated',
+							changeSource: attribution.importEventId ? 'import' : 'manual_edit',
+							reason: 'Key created',
+							event: {
+								eventType: 'source_item.created',
+								entityType: 'source_item',
+								entityId: items[offset].id,
+								summary: `Key "${data.keyName}" created`,
+								metadata: { keyName: data.keyName, namespace: data.namespace ?? '' },
+							},
+						})),
+						{ projectId: project.id, actorId: actor.id, transaction, ...attribution },
+					);
+					created.push(...items);
 				}
 
-				identities.add(identity);
-				items.push(
-					await SourceItem.create(
-						{
-							projectId: project.id,
-							type: 'key',
-							lifecycleState: 'active',
-							context: data.context ?? null,
-							createdBy: actor.id,
-						},
-						{ client: transaction },
-					),
-				);
-			}
-
-			await transaction.table('key_metadata').multiInsert(
-				batch.map((data, offset) => ({
-					source_item_id: items[offset].id,
-					project_id: project.id,
-					key_name: data.keyName,
-					namespace: data.namespace ?? '',
-					description: data.description ?? null,
-					tags: JSON.stringify(this.parseTags(data.tags)),
-					character_limit: data.characterLimit ?? null,
-					created_at: createdAt,
-					updated_at: createdAt,
-				})),
-			);
-
-			await this.translationChanges.write(
-				batch.map((data, offset) => ({
-					sourceItemId: items[offset].id,
-					languageCode: lockedProject.defaultLanguage,
-					text: data.sourceText,
-					state: data.sourceText.length > 0 ? 'translated' : 'untranslated',
-					changeSource: attribution.importEventId ? 'import' : 'manual_edit',
-					reason: 'Key created',
-					event: {
-						eventType: 'source_item.created',
-						entityType: 'source_item',
-						entityId: items[offset].id,
-						summary: `Key "${data.keyName}" created`,
-						metadata: { keyName: data.keyName, namespace: data.namespace ?? '' },
-					},
-				})),
-				{ projectId: project.id, actorId: actor.id, transaction, ...attribution },
-			);
-			created.push(...items);
-		}
-
-		return created;
+				return created;
+			},
+			client,
+		);
 	}
 
 	async updateKey(
@@ -191,48 +191,41 @@ export class SourceItemService {
 		data: UpdateKeyInput,
 		actor: User,
 		permissions: Pick<KeyPermissions, 'canRename' | 'canEditMetadata'>,
-		transaction?: TransactionClientContract,
+		client?: ProjectWriteClient,
 	): Promise<void> {
-		if (!transaction) {
-			return database.transaction(async (client) =>
-				this.updateKey(project, sourceItem, data, actor, permissions, client),
-			);
-		}
+		return withProjectWrite(
+			project,
+			async (scope) => {
+				await this.updateKeyMetadata(
+					sourceItem,
+					permissions.canRename ? data.keyName : undefined,
+					permissions.canEditMetadata ? this.metadataPatch(data) : {},
+					actor,
+					scope,
+				);
 
-		await this.updateKeyMetadata(
-			sourceItem,
-			permissions.canRename ? data.keyName : undefined,
-			permissions.canEditMetadata
-				? {
-						namespace: data.namespace ?? '',
-						description: data.description?.trim() ?? null,
-						tags: this.parseTags(data.tags),
-						characterLimit: data.characterLimit ?? null,
-					}
-				: {},
-			actor,
-			transaction,
+				if (permissions.canEditMetadata && data.sourceText !== undefined) {
+					await this.updateSourceText(
+						scope.project,
+						sourceItem,
+						data.sourceText,
+						actor,
+						{ minorChange: data.minorChange ?? false },
+						scope,
+					);
+				}
+			},
+			client,
 		);
-
-		if (permissions.canEditMetadata && data.sourceText !== undefined) {
-			await this.updateSourceText(
-				project,
-				sourceItem,
-				data.sourceText,
-				actor,
-				{ minorChange: data.minorChange ?? false },
-				transaction,
-			);
-		}
 	}
 
 	async renameKey(
 		sourceItem: SourceItem,
 		newKeyName: string,
 		actor: User,
-		transaction?: TransactionClientContract,
+		client?: ProjectWriteClient,
 	): Promise<KeyMetadata> {
-		return this.updateKeyMetadata(sourceItem, newKeyName, {}, actor, transaction);
+		return this.updateKeyMetadata(sourceItem, newKeyName, {}, actor, client);
 	}
 
 	async updateSourceText(
@@ -241,13 +234,13 @@ export class SourceItemService {
 		newText: string,
 		actor: User,
 		options: { minorChange: boolean } & ImportAttribution,
-		transaction?: TransactionClientContract,
+		client?: ProjectWriteClient,
 	): Promise<Translation> {
 		const [translation] = await this.updateSourceTexts(
 			project,
 			[{ sourceItemId: sourceItem.id, text: newText, minorChange: options.minorChange }],
 			actor,
-			transaction,
+			client,
 			options,
 		);
 
@@ -259,7 +252,7 @@ export class SourceItemService {
 		inputs: SourceTextInput[],
 		actor: User,
 		// oxlint-disable-next-line unicorn-js/prefer-options-parameter -- Preserve the positional transaction argument.
-		transaction?: TransactionClientContract,
+		client?: ProjectWriteClient,
 		attribution: ImportAttribution = {},
 	): Promise<Translation[]> {
 		if (inputs.length === 0) {
@@ -268,61 +261,70 @@ export class SourceItemService {
 
 		requireDistinctTranslations(inputs.map(({ sourceItemId }) => String(sourceItemId)));
 
-		if (!transaction) {
-			return database.transaction(async (trx) => this.updateSourceTexts(project, inputs, actor, trx, attribution));
-		}
+		assertSourceTextLength(inputs.map(({ text }) => text));
 
-		const lockedProject = await this.lockProject(project.id, transaction);
+		return withProjectWrite(
+			project,
+			async ({ project: lockedProject, transaction }) => {
+				const results: Translation[] = [];
 
-		assertEditorSource(lockedProject.defaultLanguage, project.defaultLanguage);
+				for (let index = 0; index < inputs.length; index += BATCH_SIZE) {
+					const batch = inputs.slice(index, index + BATCH_SIZE);
 
-		const results: Translation[] = [];
+					results.push(
+						...(await this.writeSourceTextBatch(lockedProject, batch, {
+							projectId: project.id,
+							actorId: actor.id,
+							transaction,
+							...attribution,
+						})),
+					);
+				}
 
-		for (let index = 0; index < inputs.length; index += BATCH_SIZE) {
-			const batch = inputs.slice(index, index + BATCH_SIZE);
-
-			results.push(
-				...(await this.writeSourceTextBatch(lockedProject, batch, {
-					projectId: project.id,
-					actorId: actor.id,
-					transaction,
-					...attribution,
-				})),
-			);
-		}
-
-		return results;
+				return results;
+			},
+			client,
+		);
 	}
 
 	async updateMetadata(
 		sourceItem: SourceItem,
 		data: UpdateKeyMetadataInput,
 		actor: User,
-		transaction?: TransactionClientContract,
+		client?: ProjectWriteClient,
 	): Promise<KeyMetadata> {
-		return this.updateKeyMetadata(sourceItem, undefined, data, actor, transaction);
+		return this.updateKeyMetadata(sourceItem, undefined, data, actor, client);
 	}
 
 	async archiveKey(
 		sourceItem: SourceItem,
 		reason: string,
 		actor: User,
-		transaction?: TransactionClientContract,
+		client?: ProjectWriteClient,
 	): Promise<SourceItem> {
-		return this.changeLifecycle(sourceItem, { state: 'archived', reason }, actor, transaction);
+		return this.changeLifecycle(sourceItem, { state: 'archived', reason }, actor, client);
 	}
 
-	async trashKey(sourceItem: SourceItem, actor: User, transaction?: TransactionClientContract): Promise<SourceItem> {
-		return this.changeLifecycle(sourceItem, { state: 'trashed' }, actor, transaction);
+	async trashKey(sourceItem: SourceItem, actor: User, client?: ProjectWriteClient): Promise<SourceItem> {
+		return this.changeLifecycle(sourceItem, { state: 'trashed' }, actor, client);
 	}
 
 	async restore(
 		sourceItem: SourceItem,
 		actor: User,
 		permissions: Pick<KeyPermissions, 'canArchive' | 'canTrash'>,
-		transaction?: TransactionClientContract,
+		client?: ProjectWriteClient,
 	): Promise<SourceItem> {
-		return this.changeLifecycle(sourceItem, { state: 'active', permissions }, actor, transaction);
+		return this.changeLifecycle(sourceItem, { state: 'active', permissions }, actor, client);
+	}
+
+	private metadataPatch(data: UpdateKeyInput): UpdateKeyMetadataInput {
+		return {
+			...(data.namespace !== undefined && { namespace: data.namespace ?? '' }),
+			...(data.description !== undefined && { description: data.description?.trim() || null }),
+			...(data.tags !== undefined && { tags: this.parseTags(data.tags) }),
+			...(data.characterLimit !== undefined && { characterLimit: data.characterLimit }),
+		};
 	}
 
 	private async updateKeyMetadata(
@@ -330,137 +332,143 @@ export class SourceItemService {
 		name: string | undefined,
 		data: UpdateKeyMetadataInput,
 		actor: User,
-		transaction?: TransactionClientContract,
+		client?: ProjectWriteClient,
 	): Promise<KeyMetadata> {
-		if (!transaction) {
-			return database.transaction(async (trx) => this.updateKeyMetadata(sourceItem, name, data, actor, trx));
-		}
+		return withProjectWrite(
+			sourceItem.projectId,
+			async ({ transaction }) => {
+				const item = await this.lockKey(sourceItem, transaction);
 
-		const item = await this.lockKey(sourceItem, transaction);
+				this.requireActiveKey(item);
 
-		this.requireActiveKey(item);
+				const metadata = await KeyMetadata.query({ client: transaction }).where('sourceItemId', item.id).firstOrFail();
+				const previousKeyName = metadata.keyName;
+				const keyName = name ?? previousKeyName;
+				const namespace = data.namespace ?? metadata.namespace;
 
-		const metadata = await KeyMetadata.query({ client: transaction }).where('sourceItemId', item.id).firstOrFail();
-		const previousKeyName = metadata.keyName;
-		const keyName = name ?? previousKeyName;
-		const namespace = data.namespace ?? metadata.namespace;
+				if (
+					(keyName !== previousKeyName || namespace !== metadata.namespace) &&
+					(await this.findKeyMetadata(item.projectId, namespace, keyName, transaction))
+				) {
+					throw new KeyIdentityConflict(keyName, namespace);
+				}
 
-		if (
-			(keyName !== previousKeyName || namespace !== metadata.namespace) &&
-			(await this.findKeyMetadata(item.projectId, namespace, keyName, transaction))
-		) {
-			throw new KeyIdentityConflict(keyName, namespace);
-		}
+				metadata.merge(data);
 
-		metadata.merge(data);
+				const metadataChanged = metadata.$isDirty;
 
-		const metadataChanged = metadata.$isDirty;
+				metadata.keyName = keyName;
 
-		metadata.keyName = keyName;
+				if (!metadata.$isDirty) {
+					return metadata;
+				}
 
-		if (!metadata.$isDirty) {
-			return metadata;
-		}
+				await metadata.save();
 
-		await metadata.save();
+				const events: RecordDomainEventInput[] = [];
+				const subject = { projectId: item.projectId, actorId: actor.id, entityType: 'source_item', entityId: item.id };
 
-		const events: RecordDomainEventInput[] = [];
-		const subject = { projectId: item.projectId, actorId: actor.id, entityType: 'source_item', entityId: item.id };
+				if (keyName !== previousKeyName) {
+					events.push({
+						...subject,
+						eventType: 'key.renamed',
+						summary: `Key renamed from "${previousKeyName}" to "${keyName}"`,
+						metadata: { previousKeyName, newKeyName: keyName },
+					});
+				}
 
-		if (keyName !== previousKeyName) {
-			events.push({
-				...subject,
-				eventType: 'key.renamed',
-				summary: `Key renamed from "${previousKeyName}" to "${keyName}"`,
-				metadata: { previousKeyName, newKeyName: keyName },
-			});
-		}
+				if (metadataChanged) {
+					events.push({
+						...subject,
+						eventType: 'source_item.updated',
+						summary: 'Key metadata updated',
+						metadata: { ...data },
+					});
+				}
 
-		if (metadataChanged) {
-			events.push({
-				...subject,
-				eventType: 'source_item.updated',
-				summary: 'Key metadata updated',
-				metadata: { ...data },
-			});
-		}
+				await this.domainEventService.recordMany(events, transaction);
 
-		await this.domainEventService.recordMany(events, transaction);
-
-		return metadata;
+				return metadata;
+			},
+			client,
+		);
 	}
 
 	private async changeLifecycle(
 		sourceItem: SourceItem,
 		change: KeyLifecycleChange,
 		actor: User,
-		transaction?: TransactionClientContract,
+		client?: ProjectWriteClient,
 	): Promise<SourceItem> {
-		if (!transaction) {
-			return database.transaction(async (trx) => this.changeLifecycle(sourceItem, change, actor, trx));
-		}
+		return withProjectWrite(
+			sourceItem.projectId,
+			async ({ transaction }) => {
+				const item = await this.lockKey(sourceItem, transaction);
+				const from = item.lifecycleState;
 
-		const item = await this.lockKey(sourceItem, transaction);
-		const from = item.lifecycleState;
-
-		if (!shouldChangeKeyLifecycle(from, change.state)) {
-			return item;
-		}
-
-		const subject = { projectId: item.projectId, actorId: actor.id, entityType: 'source_item', entityId: item.id };
-		let event: RecordDomainEventInput;
-
-		switch (change.state) {
-			case 'archived': {
-				const metadata = await KeyMetadata.query({ client: transaction }).where('sourceItemId', item.id).firstOrFail();
-
-				await metadata.merge({ archivedAt: DateTime.now(), archivedBy: actor.id, archiveReason: change.reason }).save();
-
-				event = {
-					...subject,
-					eventType: 'source_item.archived',
-					summary: `Key "${metadata.keyName}" archived`,
-					metadata: { reason: change.reason },
-				};
-
-				break;
-			}
-
-			case 'trashed': {
-				event = { ...subject, eventType: 'source_item.trashed', summary: 'Key moved to trash' };
-
-				break;
-			}
-
-			case 'active': {
-				if (!canRestoreSourceItem(from, change.permissions)) {
-					throw new Exception('You do not have permission to restore this key.', { status: HTTP_FORBIDDEN });
+				if (!shouldChangeKeyLifecycle(from, change.state)) {
+					return item;
 				}
 
-				event = {
-					...subject,
-					eventType: 'source_item.restored',
-					summary: `Key restored from ${from}`,
-					metadata: { restoredFrom: from },
-				};
+				const subject = { projectId: item.projectId, actorId: actor.id, entityType: 'source_item', entityId: item.id };
+				let event: RecordDomainEventInput;
 
-				break;
-			}
+				switch (change.state) {
+					case 'archived': {
+						const metadata = await KeyMetadata.query({ client: transaction })
+							.where('sourceItemId', item.id)
+							.firstOrFail();
 
-			default: {
-				throw new Error('Unknown key lifecycle change.');
-			}
-		}
+						await metadata
+							.merge({ archivedAt: DateTime.now(), archivedBy: actor.id, archiveReason: change.reason })
+							.save();
 
-		await item.merge({ lifecycleState: change.state }).save();
-		await this.domainEventService.record(event, transaction);
+						event = {
+							...subject,
+							eventType: 'source_item.archived',
+							summary: `Key "${metadata.keyName}" archived`,
+							metadata: { reason: change.reason },
+						};
 
-		return item;
+						break;
+					}
+
+					case 'trashed': {
+						event = { ...subject, eventType: 'source_item.trashed', summary: 'Key moved to trash' };
+
+						break;
+					}
+
+					case 'active': {
+						if (!canRestoreSourceItem(from, change.permissions)) {
+							throw new Exception('You do not have permission to restore this key.', { status: HTTP_FORBIDDEN });
+						}
+
+						event = {
+							...subject,
+							eventType: 'source_item.restored',
+							summary: `Key restored from ${from}`,
+							metadata: { restoredFrom: from },
+						};
+
+						break;
+					}
+
+					default: {
+						throw new Error('Unknown key lifecycle change.');
+					}
+				}
+
+				await item.merge({ lifecycleState: change.state }).save();
+				await this.domainEventService.record(event, transaction);
+
+				return item;
+			},
+			client,
+		);
 	}
 
 	private async lockKey(sourceItem: SourceItem, transaction: TransactionClientContract) {
-		await this.lockProject(sourceItem.projectId, transaction);
-
 		return SourceItem.query({ client: transaction })
 			.where('projectId', sourceItem.projectId)
 			.where('id', sourceItem.id)
@@ -567,7 +575,8 @@ export class SourceItemService {
 					entityType: 'source_item',
 					entityId: item.id,
 					summary: `Source text updated${input.minorChange ? ' (minor change)' : ''}`,
-					metadata: { previousText: source?.text ?? null, newText: input.text, minorChange: input.minorChange },
+					includeTextChange: true,
+					metadata: { minorChange: input.minorChange },
 				},
 			},
 		];
@@ -593,7 +602,8 @@ export class SourceItemService {
 					eventType: 'translation.outdated',
 					entityType: 'translation',
 					summary: `Translation for "${item.keyMetadata.keyName}" became outdated in ${translation.languageCode}`,
-					metadata: { languageCode: translation.languageCode, previousState: translation.state, newState: 'outdated' },
+					includeStateChange: true,
+					metadata: { languageCode: translation.languageCode },
 				},
 			});
 		}
@@ -612,10 +622,6 @@ export class SourceItemService {
 			.andWhere('namespace', namespace)
 			.andWhere('keyName', keyName)
 			.first();
-	}
-
-	private async lockProject(projectId: number, transaction: TransactionClientContract) {
-		return Project.query({ client: transaction }).where('id', projectId).forUpdate().firstOrFail();
 	}
 }
 

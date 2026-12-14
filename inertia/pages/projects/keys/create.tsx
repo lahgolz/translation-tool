@@ -5,6 +5,7 @@ import { useState } from 'react';
 import type { Data } from '#generated/data';
 import type { TranslationFilters } from '#source_items/validators/translations';
 
+import { KeyFormFields } from '~/components/source-items/key-form-fields';
 import { Button } from '~/components/ui/button';
 import {
 	Dialog,
@@ -15,8 +16,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from '~/components/ui/dialog';
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '~/components/ui/field';
-import { Input } from '~/components/ui/input';
+import { Field, FieldDescription, FieldError, FieldLabel } from '~/components/ui/field';
 import { Textarea } from '~/components/ui/textarea';
 import { formatLanguageLabel, languageChoice } from '~/lib/languages';
 import { closeEditorModal, EDITOR_MUTATION_OPTIONS, updateEditorWindow } from '~/lib/source-items/editor-navigation';
@@ -53,26 +53,7 @@ export default function KeysCreate({ project, filters }: PageProps) {
 										<DialogDescription>Add a translation key to {project.name}.</DialogDescription>
 									</DialogHeader>
 
-									<FieldGroup className="grid gap-x-4 gap-y-6 sm:grid-cols-2">
-										<Field data-invalid={errors.keyName ? true : undefined}>
-											<FieldLabel htmlFor="keyName">Key name</FieldLabel>
-											<Input id="keyName" name="keyName" aria-invalid={errors.keyName ? true : undefined} />
-
-											{errors.keyName && <FieldError>{errors.keyName}</FieldError>}
-										</Field>
-
-										<Field data-invalid={errors.namespace ? true : undefined}>
-											<FieldLabel htmlFor="namespace">Namespace</FieldLabel>
-											<Input
-												id="namespace"
-												name="namespace"
-												placeholder="Optional"
-												aria-invalid={errors.namespace ? true : undefined}
-											/>
-
-											{errors.namespace && <FieldError>{errors.namespace}</FieldError>}
-										</Field>
-
+									<KeyFormFields errors={errors}>
 										<Field className="sm:col-span-2" data-invalid={errors.sourceText ? true : undefined}>
 											<FieldLabel htmlFor="sourceText">Source text</FieldLabel>
 											<FieldDescription>{formatLanguageLabel(languageChoice(openedDefaultLanguage))}</FieldDescription>
@@ -80,45 +61,7 @@ export default function KeysCreate({ project, filters }: PageProps) {
 
 											{errors.sourceText && <FieldError>{errors.sourceText}</FieldError>}
 										</Field>
-
-										<Field className="sm:col-span-2" data-invalid={errors.description ? true : undefined}>
-											<FieldLabel htmlFor="description">Description</FieldLabel>
-											<Textarea
-												id="description"
-												name="description"
-												placeholder="Optional"
-												aria-invalid={errors.description ? true : undefined}
-											/>
-
-											{errors.description && <FieldError>{errors.description}</FieldError>}
-										</Field>
-
-										<Field data-invalid={errors.tags ? true : undefined}>
-											<FieldLabel htmlFor="tags">Tags</FieldLabel>
-											<Input
-												id="tags"
-												name="tags"
-												placeholder="Comma-separated, optional"
-												aria-invalid={errors.tags ? true : undefined}
-											/>
-
-											{errors.tags && <FieldError>{errors.tags}</FieldError>}
-										</Field>
-
-										<Field data-invalid={errors.characterLimit ? true : undefined}>
-											<FieldLabel htmlFor="characterLimit">Character limit</FieldLabel>
-											<Input
-												id="characterLimit"
-												name="characterLimit"
-												type="number"
-												min={1}
-												placeholder="Optional"
-												aria-invalid={errors.characterLimit ? true : undefined}
-											/>
-
-											{errors.characterLimit && <FieldError>{errors.characterLimit}</FieldError>}
-										</Field>
-									</FieldGroup>
+									</KeyFormFields>
 
 									{sourceNotice}
 

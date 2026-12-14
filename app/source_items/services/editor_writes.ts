@@ -1,14 +1,12 @@
 import { inject } from '@adonisjs/core';
-import database from '@adonisjs/lucid/services/db';
-import type { TransactionClientContract } from '@adonisjs/lucid/types/database';
 
-import { lockProject } from '#projects/lib/project_language_scope';
 import type Project from '#projects/models/project';
 import type User from '#users/models/user';
 
 import { EditorRejection } from '../lib/editor_rejection.ts';
 import { assertEditorSource } from '../lib/editor_source.ts';
 import { editorSourceVersion, editorValueVersion, type EditorVersion } from '../lib/editor_version.ts';
+import { type ProjectWrite, withProjectWrite } from '../lib/project_write.ts';
 import { canEditSourceItem } from '../lib/source_item_lifecycle.ts';
 import { canApplyReviewDecision, REVIEW_TRANSITIONS, type ReviewDecision } from '../lib/translation_review.ts';
 import type SourceItem from '../models/source_item.ts';
@@ -18,7 +16,7 @@ import { SourceItemService, type UpdateKeyInput } from './source_item_service.ts
 import { TranslationService } from './translation_service.ts';
 
 type EditorWrite =
-	| { kind: 'edit'; text: string; minorChange?: boolean }
+	| { kind: 'edit'; text: string; minorChange?: boolean; confirmUnchanged?: boolean }
 	| { kind: 'review'; decision: ReviewDecision; reason?: string }
 	| { kind: 'key'; data: UpdateKeyInput };
 
@@ -39,12 +37,9 @@ export class EditorWrites {
 		version: EditorVersion,
 		write: EditorWrite,
 	) {
-		return database.transaction(async (client) => {
-			const locked = await lockProject(project.id, client);
-
+		return withProjectWrite(project, async (scope) => {
+			const { project: locked, transaction: client } = scope;
 			assertEditorSource(locked.defaultLanguage, version.expectedDefaultLanguage);
-
-			await locked.load('languages');
 
 			if (locked.languages.every(({ languageCode }) => languageCode !== language)) {
 				throw new EditorRejection('The selected language is no longer enabled for this project.');
@@ -90,31 +85,32 @@ export class EditorWrites {
 				}
 			}
 
-			await this.apply(locked, item, language, actor, write, actions, client);
+			await this.apply(scope, item, language, actor, write, actions);
 
 			return { id: item.id, isSource };
 		});
 	}
 
 	private async apply(
-		project: Project,
+		scope: ProjectWrite,
 		item: SourceItem,
 		language: string,
 		actor: User,
 		write: EditorWrite,
 		actions: ReturnType<typeof editorActions>,
-		client: TransactionClientContract,
 	) {
+		const { project, transaction } = scope;
+
 		if (write.kind === 'review') {
 			if (!actions.reviewDecisions.includes(write.decision)) {
 				this.rejectReview(project, item, language, write.decision);
 			}
 
-			await this.translations.reviewDecision(project, item, language, write.decision, actor, write.reason, client);
+			await this.translations.reviewDecision(project, item, language, write.decision, actor, write.reason, scope);
 		} else if (write.kind === 'key') {
-			const permissions = await this.policy.permissions(actor, project, client);
+			const permissions = await this.policy.permissions(actor, project, transaction);
 
-			await this.sourceItems.updateKey(project, item, write.data, actor, permissions, client);
+			await this.sourceItems.updateKey(project, item, write.data, actor, permissions, scope);
 		} else if (language === project.defaultLanguage) {
 			await this.sourceItems.updateSourceText(
 				project,
@@ -122,10 +118,12 @@ export class EditorWrites {
 				write.text,
 				actor,
 				{ minorChange: write.minorChange ?? false },
-				client,
+				scope,
 			);
 		} else {
-			await this.translations.update(project, item, language, write.text, actor, client);
+			await this.translations.update(project, item, language, write.text, actor, scope, {
+				confirmUnchanged: write.confirmUnchanged,
+			});
 		}
 	}
 

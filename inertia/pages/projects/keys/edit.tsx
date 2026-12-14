@@ -6,7 +6,8 @@ import type { TranslationFilters } from '#source_items/validators/translations';
 
 import { KeyFormFields } from '~/components/source-items/key-form-fields';
 import { Badge } from '~/components/ui/badge';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '~/components/ui/dialog';
+import { Button } from '~/components/ui/button';
+import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '~/components/ui/dialog';
 import { closeEditorModal, EDITOR_MUTATION_OPTIONS, updateEditorWindow } from '~/lib/source-items/editor-navigation';
 import type { InertiaProps } from '~/types';
 
@@ -50,16 +51,26 @@ export default function KeysEdit({ project, keyItem, filters, readOnly, canRenam
 								onSuccess={updateEditorWindow}
 							>
 								{({ errors, processing }) => (
-									<KeyFormFields
-										keyItem={keyItem}
-										errors={errors}
-										processing={processing}
-										readOnly={readOnly}
-										canRename={canRename}
-										canEditMetadata={canEditMetadata}
-										canSave={canSave}
-										showSourceText={false}
-									/>
+									<>
+										<KeyFormFields
+											keyItem={keyItem}
+											errors={errors}
+											canRename={!readOnly && canRename}
+											canEditMetadata={!readOnly && canEditMetadata}
+										/>
+
+										<DialogFooter className="mt-6">
+											<DialogClose render={<Button type="button" variant="outline" disabled={processing} />}>
+												{canSave ? 'Cancel' : 'Close'}
+											</DialogClose>
+
+											{canSave && (
+												<Button type="submit" disabled={processing}>
+													Save changes
+												</Button>
+											)}
+										</DialogFooter>
+									</>
 								)}
 							</Form>
 						</div>

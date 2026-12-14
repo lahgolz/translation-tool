@@ -82,7 +82,8 @@ export default function TranslationsIndex({
 			reloadEditorWindow(project.id, filters);
 		}
 	}, [haveColumnsChanged, isModalOpen, project.id, filters]);
-	const showActions = data.some((key) => key.action);
+
+	const showActions = data.some((key) => key.actions.length > 0);
 
 	return (
 		<div className="mx-auto flex max-w-6xl flex-col gap-6 p-6">
@@ -277,7 +278,7 @@ export default function TranslationsIndex({
 
 										{showActions && (
 											<TableCell className="text-right align-top">
-												<KeyRowActions project={project} keyItem={key} action={key.action} filters={filters} />
+												<KeyRowActions project={project} keyItem={key} actions={key.actions} filters={filters} />
 											</TableCell>
 										)}
 									</TableRow>

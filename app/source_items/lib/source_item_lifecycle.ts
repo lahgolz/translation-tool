@@ -10,6 +10,29 @@ export function canRestoreSourceItem(state: string, permissions: { canArchive: b
 	return (state === 'archived' && permissions.canArchive) || (state === 'trashed' && permissions.canTrash);
 }
 
+export type KeyLifecycleAction = 'archive' | 'trash' | 'restore';
+
+export function keyLifecycleActions(
+	state: string,
+	permissions: { canArchive: boolean; canTrash: boolean },
+): KeyLifecycleAction[] {
+	if (!canEditSourceItem(state)) {
+		return canRestoreSourceItem(state, permissions) ? ['restore'] : [];
+	}
+
+	const actions: KeyLifecycleAction[] = [];
+
+	if (permissions.canArchive) {
+		actions.push('archive');
+	}
+
+	if (permissions.canTrash) {
+		actions.push('trash');
+	}
+
+	return actions;
+}
+
 export function shouldChangeKeyLifecycle(from: string, to: 'active' | 'archived' | 'trashed') {
 	if (from === to) {
 		return false;

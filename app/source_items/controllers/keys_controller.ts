@@ -108,9 +108,7 @@ export default class KeysController {
 		const item = await this.sourceItemQuery.findKey(project, params.id);
 		const location = await editorLocation(project, request);
 		const permissions = await this.keyPolicy.permissions(user, project);
-		const data = await request.validateUsing(updateKeyValidator, {
-			meta: { canRename: permissions.canRename },
-		});
+		const data = await request.validateUsing(updateKeyValidator);
 
 		try {
 			if (permissions.canEditMetadata && data.sourceText !== undefined) {

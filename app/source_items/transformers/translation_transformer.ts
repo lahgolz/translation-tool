@@ -11,6 +11,7 @@ export default class TranslationTransformer extends BaseTransformer<Translation>
 			'text',
 			'state',
 			'versionNumber',
+			'lastSourceLanguageSeen',
 			'lastSourceVersionSeen',
 			'updatedAt',
 		]);

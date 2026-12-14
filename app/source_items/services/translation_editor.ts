@@ -5,7 +5,7 @@ import type User from '#users/models/user';
 
 import type { EditorLocation } from '../lib/editor_location.ts';
 import { editorSourceVersion, editorValueVersion } from '../lib/editor_version.ts';
-import { canEditSourceItem, canRestoreSourceItem } from '../lib/source_item_lifecycle.ts';
+import { canEditSourceItem, keyLifecycleActions } from '../lib/source_item_lifecycle.ts';
 import type { ReviewDecision } from '../lib/translation_review.ts';
 import type SourceItem from '../models/source_item.ts';
 import type Translation from '../models/translation.ts';
@@ -24,7 +24,6 @@ export type EditorCell = {
 	reviewDecisions: ReviewDecision[];
 };
 
-export type EditorRowAction = 'trash' | 'restore' | null;
 type EditorPermissions = Awaited<ReturnType<KeyPolicy['editorPermissions']>>;
 
 function cell(
@@ -49,15 +48,8 @@ function row(item: SourceItem, project: Project, location: EditorLocation, permi
 			cell(item, translations.get(language) ?? null, language, language === project.defaultLanguage, permissions),
 		]),
 	);
-	let action: EditorRowAction = null;
 
-	if (canEditSourceItem(item.lifecycleState) && permissions.canTrash) {
-		action = 'trash';
-	} else if (canRestoreSourceItem(item.lifecycleState, permissions)) {
-		action = 'restore';
-	}
-
-	return { item, cells, action };
+	return { item, cells, actions: keyLifecycleActions(item.lifecycleState, permissions) };
 }
 
 @inject()

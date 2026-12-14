@@ -1,6 +1,6 @@
 import { useRouter } from '@adonisjs/inertia/react';
-import { Trash2Icon } from 'lucide-react';
-import { useState } from 'react';
+import { EllipsisIcon } from 'lucide-react';
+import { useId, useState } from 'react';
 
 import type { Data } from '#generated/data';
 import type { TranslationFilters } from '#source_items/validators/translations';
@@ -14,98 +14,147 @@ import {
 	AlertDialogFooter,
 	AlertDialogHeader,
 	AlertDialogTitle,
-	AlertDialogTrigger,
 } from '~/components/ui/alert-dialog';
 import { Button } from '~/components/ui/button';
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuTrigger,
+} from '~/components/ui/dropdown-menu';
+import { Field, FieldError, FieldLabel } from '~/components/ui/field';
+import { Textarea } from '~/components/ui/textarea';
 import { EDITOR_MUTATION_OPTIONS, updateEditorWindow } from '~/lib/source-items/editor-navigation';
 
-export function KeyRowActions({
-	project,
-	keyItem,
-	action,
-	filters,
-}: {
-	project: Data.Projects.Project;
-	keyItem: Pick<Data.SourceItems.Key, 'id' | 'keyName'>;
-	action: Data.SourceItems.KeyTranslations['action'];
-	filters: TranslationFilters;
-}) {
-	const router = useRouter();
+type Action = Data.SourceItems.KeyTranslations['actions'][number];
 
-	const [open, setOpen] = useState(false);
+const MIN_ARCHIVE_REASON_LENGTH = 3;
+
+const ROUTES = {
+	archive: 'projects.keys.archive',
+	trash: 'projects.keys.trash',
+	restore: 'projects.keys.restore',
+} as const;
+
+type KeyRowActionsProps = {
+	project: Data.Projects.Project;
+	keyItem: Pick<Data.SourceItems.KeyTranslations, 'id' | 'keyName' | 'namespace'>;
+	actions: Action[];
+	filters: TranslationFilters;
+};
+
+export function KeyRowActions({ project, keyItem, actions, filters }: KeyRowActionsProps) {
+	const router = useRouter();
+	const reasonId = useId();
+
+	const [selected, setSelected] = useState<'archive' | 'trash' | null>(null);
+	const [reason, setReason] = useState('');
+	const [error, setError] = useState<string>();
 	const [pending, setPending] = useState(false);
 
-	switch (action) {
-		case 'trash': {
-			const handleTrash = () => {
-				setPending(true);
+	const open = (action: 'archive' | 'trash') => {
+		setReason('');
+		setError(undefined);
+		setSelected(action);
+	};
 
-				router.visit(
-					{ route: 'projects.keys.trash', routeParams: { projectId: project.id, id: keyItem.id }, qs: filters },
-					{
-						method: 'delete',
-						...EDITOR_MUTATION_OPTIONS,
-						onSuccess: (page) => {
-							if (!page.flash.success) {
-								return;
-							}
+	const submit = (action: Action) => {
+		setPending(true);
+		setError(undefined);
 
-							updateEditorWindow(page);
-							setOpen(false);
-						},
-						onFinish: () => setPending(false),
-					},
-				);
-			};
+		router.visit(
+			{ route: ROUTES[action], routeParams: { projectId: project.id, id: keyItem.id }, qs: filters },
+			{
+				method: action === 'trash' ? 'delete' : 'post',
+				...(action === 'archive' && { data: { reason } }),
+				...EDITOR_MUTATION_OPTIONS,
+				onSuccess: (page) => {
+					if (page.flash.error) {
+						setError(page.flash.error);
 
-			return (
-				<AlertDialog open={open} onOpenChange={setOpen}>
-					<AlertDialogTrigger render={<Button variant="ghost" size="icon-sm" />}>
-						<Trash2Icon className="pointer-events-none" />
-						<span className="sr-only">Move {keyItem.keyName} to trash</span>
-					</AlertDialogTrigger>
+						return;
+					}
 
-					<AlertDialogContent>
-						<AlertDialogHeader>
-							<AlertDialogTitle>Move &quot;{keyItem.keyName}&quot; to trash?</AlertDialogTitle>
-							<AlertDialogDescription>You can restore it later from the Trashed tab.</AlertDialogDescription>
-						</AlertDialogHeader>
+					updateEditorWindow(page);
+					setSelected(null);
+				},
+				onError: (errors) => setError(Object.values(errors)[0] || 'Could not change the key. Try again.'),
+				onFinish: () => setPending(false),
+			},
+		);
+	};
 
-						<AlertDialogFooter>
-							<AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
-							<AlertDialogAction variant="destructive" disabled={pending} onClick={handleTrash}>
-								Move to trash
-							</AlertDialogAction>
-						</AlertDialogFooter>
-					</AlertDialogContent>
-				</AlertDialog>
-			);
-		}
-
-		case 'restore': {
-			const handleRestore = () => {
-				setPending(true);
-
-				router.visit(
-					{ route: 'projects.keys.restore', routeParams: { projectId: project.id, id: keyItem.id }, qs: filters },
-					{
-						method: 'post',
-						...EDITOR_MUTATION_OPTIONS,
-						onSuccess: updateEditorWindow,
-						onFinish: () => setPending(false),
-					},
-				);
-			};
-
-			return (
-				<Button variant="outline" size="sm" onClick={handleRestore} disabled={pending}>
-					Restore
-				</Button>
-			);
-		}
-
-		default: {
-			return null;
-		}
+	if (actions.includes('restore')) {
+		return (
+			<Button variant="outline" size="sm" onClick={() => submit('restore')} disabled={pending}>
+				Restore
+			</Button>
+		);
 	}
+
+	if (actions.length === 0) {
+		return null;
+	}
+
+	const keyLabel = [keyItem.namespace, keyItem.keyName].filter(Boolean).join(' / ');
+	const isArchiving = selected === 'archive';
+
+	return (
+		<>
+			<DropdownMenu>
+				<DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`Actions for ${keyLabel}`} />}>
+					<EllipsisIcon aria-hidden="true" />
+				</DropdownMenuTrigger>
+				<DropdownMenuContent align="end">
+					{actions.includes('archive') && <DropdownMenuItem onClick={() => open('archive')}>Archive</DropdownMenuItem>}
+					{actions.includes('trash') && (
+						<DropdownMenuItem variant="destructive" onClick={() => open('trash')}>
+							Move to trash
+						</DropdownMenuItem>
+					)}
+				</DropdownMenuContent>
+			</DropdownMenu>
+
+			<AlertDialog open={selected !== null} onOpenChange={(isOpen) => !isOpen && !pending && setSelected(null)}>
+				<AlertDialogContent>
+					<AlertDialogHeader>
+						<AlertDialogTitle>
+							{isArchiving ? `Archive “${keyLabel}”?` : `Move “${keyLabel}” to trash?`}
+						</AlertDialogTitle>
+						<AlertDialogDescription>
+							{isArchiving
+								? 'Archived keys are excluded from exports. You can restore this key from the Archived tab.'
+								: 'You can restore this key from the Trashed tab.'}
+						</AlertDialogDescription>
+					</AlertDialogHeader>
+
+					{isArchiving && (
+						<Field data-invalid={!!error}>
+							<FieldLabel htmlFor={reasonId}>Archive reason</FieldLabel>
+							<Textarea
+								id={reasonId}
+								value={reason}
+								onChange={(event) => setReason(event.currentTarget.value)}
+								maxLength={500}
+								disabled={pending}
+							/>
+						</Field>
+					)}
+
+					{error && <FieldError>{error}</FieldError>}
+
+					<AlertDialogFooter>
+						<AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
+						<AlertDialogAction
+							variant={isArchiving ? 'default' : 'destructive'}
+							disabled={pending || (isArchiving && reason.trim().length < MIN_ARCHIVE_REASON_LENGTH)}
+							onClick={() => selected && submit(selected)}
+						>
+							{isArchiving ? 'Archive key' : 'Move to trash'}
+						</AlertDialogAction>
+					</AlertDialogFooter>
+				</AlertDialogContent>
+			</AlertDialog>
+		</>
+	);
 }

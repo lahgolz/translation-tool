@@ -362,7 +362,7 @@ export class TranslationVersionSchema extends BaseModel {
 }
 
 export class TranslationSchema extends BaseModel {
-  static $columns = ['approvedAt', 'approvedBy', 'createdAt', 'id', 'languageCode', 'lastSourceVersionSeen', 'reviewedAt', 'reviewedBy', 'sourceItemId', 'state', 'text', 'updatedAt', 'updatedBy', 'versionNumber'] as const
+  static $columns = ['approvedAt', 'approvedBy', 'createdAt', 'id', 'languageCode', 'lastSourceLanguageSeen', 'lastSourceVersionSeen', 'reviewedAt', 'reviewedBy', 'sourceItemId', 'state', 'text', 'updatedAt', 'updatedBy', 'versionNumber'] as const
   $columns = TranslationSchema.$columns
   @column.dateTime()
   declare approvedAt: DateTime | null
@@ -374,6 +374,8 @@ export class TranslationSchema extends BaseModel {
   declare id: number
   @column()
   declare languageCode: string
+  @column()
+  declare lastSourceLanguageSeen: string | null
   @column()
   declare lastSourceVersionSeen: number
   @column.dateTime()

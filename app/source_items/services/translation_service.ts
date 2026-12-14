@@ -1,14 +1,13 @@
 import { inject } from '@adonisjs/core';
-import database from '@adonisjs/lucid/services/db';
-import type { TransactionClientContract } from '@adonisjs/lucid/types/database';
 import { DateTime } from 'luxon';
 
-import Project from '#projects/models/project';
+import type Project from '#projects/models/project';
 import User from '#users/models/user';
 
 import { EditorRejection } from '../lib/editor_rejection.ts';
-import { assertEditorSource } from '../lib/editor_source.ts';
+import { type ProjectWriteClient, withProjectWrite } from '../lib/project_write.ts';
 import { canEditSourceItem } from '../lib/source_item_lifecycle.ts';
+import { sourceTextRevision, sourceTextRevisions } from '../lib/source_text_revision.ts';
 import { canApplyReviewDecision, REVIEW_TRANSITIONS, type ReviewDecision } from '../lib/translation_review.ts';
 import type { ImportAttribution } from '../lib/types.ts';
 import KeyMetadata from '../models/key_metadata.ts';
@@ -35,15 +34,15 @@ export class TranslationService {
 		text: string,
 		actor: User,
 		// oxlint-disable-next-line unicorn-js/prefer-options-parameter -- Preserve the positional transaction argument.
-		transaction?: TransactionClientContract,
-		attribution: ImportAttribution = {},
+		client?: ProjectWriteClient,
+		options: ImportAttribution & { confirmUnchanged?: boolean } = {},
 	): Promise<Translation> {
 		const [translation] = await this.updateMany(
 			project,
-			[{ sourceItemId: sourceItem.id, languageCode, text }],
+			[{ sourceItemId: sourceItem.id, languageCode, text, confirmUnchanged: options.confirmUnchanged }],
 			actor,
-			transaction,
-			attribution,
+			client,
+			options,
 		);
 
 		return translation;
@@ -51,10 +50,10 @@ export class TranslationService {
 
 	async updateMany(
 		project: Project,
-		inputs: { sourceItemId: number; languageCode: string; text: string }[],
+		inputs: { sourceItemId: number; languageCode: string; text: string; confirmUnchanged?: boolean }[],
 		actor: User,
 		// oxlint-disable-next-line unicorn-js/prefer-options-parameter -- Preserve the positional transaction argument.
-		transaction?: TransactionClientContract,
+		client?: ProjectWriteClient,
 		attribution: ImportAttribution = {},
 	): Promise<Translation[]> {
 		if (inputs.length === 0) {
@@ -65,119 +64,118 @@ export class TranslationService {
 			inputs.map(({ sourceItemId, languageCode }) => translationIdentity(sourceItemId, languageCode)),
 		);
 
-		if (!transaction) {
-			return database.transaction(async (trx) => this.updateMany(project, inputs, actor, trx, attribution));
-		}
+		return withProjectWrite(
+			project,
+			async ({ project: lockedProject, transaction }) => {
+				const results: Translation[] = [];
+				const updateReason = attribution.importEventId ? 'Translation imported' : 'Translation updated';
 
-		const lockedProject = await Project.query({ client: transaction })
-			.where('id', project.id)
-			.preload('languages')
-			.forUpdate()
-			.firstOrFail();
+				for (let index = 0; index < inputs.length; index += BATCH_SIZE) {
+					const batch = inputs.slice(index, index + BATCH_SIZE);
+					const items = await SourceItem.query({ client: transaction })
+						.where('projectId', project.id)
+						.where('type', 'key')
+						.whereIn(
+							'id',
+							batch.map((input) => input.sourceItemId),
+						)
+						.orderBy('id')
+						.forUpdate()
+						.preload('keyMetadata', (query) => query.forUpdate())
+						.preload('translations', (query) => query.orderBy('id').forUpdate());
+					const byId = new Map(items.map((item) => [item.id, item]));
+					const translations = new Map(
+						items.flatMap((item) =>
+							item.translations.map(
+								(translation) => [translationIdentity(item.id, translation.languageCode), translation] as const,
+							),
+						),
+					);
+					const translationFor = (sourceItemId: number, language: string) => {
+						const translation = translations.get(translationIdentity(sourceItemId, language));
 
-		assertEditorSource(lockedProject.defaultLanguage, project.defaultLanguage);
+						if (!translation) {
+							throw new Error('The written translation was not found.');
+						}
 
-		const results: Translation[] = [];
+						return translation;
+					};
 
-		for (let index = 0; index < inputs.length; index += BATCH_SIZE) {
-			const batch = inputs.slice(index, index + BATCH_SIZE);
-			const items = await SourceItem.query({ client: transaction })
-				.where('projectId', project.id)
-				.where('type', 'key')
-				.whereIn(
-					'id',
-					batch.map((input) => input.sourceItemId),
-				)
-				.orderBy('id')
-				.forUpdate()
-				.preload('keyMetadata', (query) => query.forUpdate())
-				.preload('translations', (query) => query.orderBy('id').forUpdate());
-			const byId = new Map(items.map((item) => [item.id, item]));
-			const translations = new Map(
-				items.flatMap((item) =>
-					item.translations.map(
-						(translation) => [translationIdentity(item.id, translation.languageCode), translation] as const,
-					),
-				),
-			);
-			const translationFor = (sourceItemId: number, language: string) => {
-				const translation = translations.get(translationIdentity(sourceItemId, language));
+					const sources = translations
+						.values()
+						.filter(({ languageCode }) => languageCode === lockedProject.defaultLanguage)
+						.toArray();
+					const sourceRevisions = await sourceTextRevisions(sources, transaction);
 
-				if (!translation) {
-					throw new Error('The written translation was not found.');
-				}
+					const changes = batch.flatMap<TranslationChange>((input) => {
+						const item = byId.get(input.sourceItemId);
 
-				return translation;
-			};
+						if (!item || !canEditSourceItem(item.lifecycleState)) {
+							throw new EditorRejection('Only active keys can be translated.');
+						}
 
-			const changes = batch.flatMap<TranslationChange>((input) => {
-				const item = byId.get(input.sourceItemId);
+						if (lockedProject.languages.every((language) => language.languageCode !== input.languageCode)) {
+							throw new EditorRejection('The selected language is not active for this project.');
+						}
 
-				if (!item || !canEditSourceItem(item.lifecycleState)) {
-					throw new EditorRejection('Only active keys can be translated.');
-				}
+						if (input.languageCode === lockedProject.defaultLanguage) {
+							throw new EditorRejection('The default language is managed as source text.');
+						}
 
-				if (lockedProject.languages.every((language) => language.languageCode !== input.languageCode)) {
-					throw new EditorRejection('The selected language is not active for this project.');
-				}
+						const current = translations.get(translationIdentity(item.id, input.languageCode));
+						const source = translations.get(translationIdentity(item.id, lockedProject.defaultLanguage));
+						const hasSameText = current?.text === input.text;
+						const confirmsOutdated =
+							input.confirmUnchanged && hasSameText && current.state === 'outdated' && input.text.length > 0;
 
-				if (input.languageCode === lockedProject.defaultLanguage) {
-					throw new EditorRejection('The default language is managed as source text.');
-				}
+						if (hasSameText && !confirmsOutdated) {
+							return [];
+						}
 
-				const current = translations.get(translationIdentity(item.id, input.languageCode));
-				const sourceVersion =
-					translations.get(translationIdentity(item.id, lockedProject.defaultLanguage))?.versionNumber ?? 1;
-				const state = input.text.length > 0 ? 'translated' : 'untranslated';
+						const state = input.text.length > 0 ? 'translated' : 'untranslated';
 
-				if (
-					current &&
-					current.text === input.text &&
-					current.state === state &&
-					current.lastSourceVersionSeen === sourceVersion
-				) {
-					return [];
-				}
-
-				return {
-					sourceItemId: item.id,
-					languageCode: input.languageCode,
-					current,
-					text: input.text,
-					state,
-					details: { ...CLEARED_REVIEW, lastSourceVersionSeen: sourceVersion },
-					changeSource: attribution.importEventId ? 'import' : 'manual_edit',
-					reason: attribution.importEventId ? 'Translation imported' : 'Translation updated',
-					event: {
-						eventType: 'translation.updated',
-						entityType: 'translation',
-						summary: `Translation for "${item.keyMetadata.keyName}" updated in ${input.languageCode}`,
-						metadata: {
+						return {
+							sourceItemId: item.id,
 							languageCode: input.languageCode,
-							previousText: current?.text ?? null,
-							newText: input.text,
-							previousState: current?.state ?? null,
-							newState: state,
-						},
-					},
-				};
-			});
+							current,
+							text: input.text,
+							state,
+							details: {
+								...CLEARED_REVIEW,
+								lastSourceLanguageSeen: lockedProject.defaultLanguage,
+								lastSourceVersionSeen: source ? (sourceRevisions.get(source.id) ?? 1) : 0,
+							},
+							changeSource: attribution.importEventId ? 'import' : 'manual_edit',
+							reason: confirmsOutdated ? 'Unchanged translation confirmed' : updateReason,
+							event: {
+								eventType: 'translation.updated',
+								entityType: 'translation',
+								summary: `Translation for "${item.keyMetadata.keyName}" updated in ${input.languageCode}`,
+								includeTextChange: true,
+								includeStateChange: true,
+								metadata: { languageCode: input.languageCode },
+							},
+						};
+					});
 
-			const updated = await this.translationChanges.write(changes, {
-				projectId: project.id,
-				actorId: actor.id,
-				transaction,
-				...attribution,
-			});
+					const updated = await this.translationChanges.write(changes, {
+						projectId: project.id,
+						actorId: actor.id,
+						transaction,
+						...attribution,
+					});
 
-			for (const translation of updated) {
-				translations.set(translationIdentity(translation.sourceItemId, translation.languageCode), translation);
-			}
+					for (const translation of updated) {
+						translations.set(translationIdentity(translation.sourceItemId, translation.languageCode), translation);
+					}
 
-			results.push(...batch.map((input) => translationFor(input.sourceItemId, input.languageCode)));
-		}
+					results.push(...batch.map((input) => translationFor(input.sourceItemId, input.languageCode)));
+				}
 
-		return results;
+				return results;
+			},
+			client,
+		);
 	}
 
 	async reviewDecision(
@@ -187,9 +185,9 @@ export class TranslationService {
 		decision: ReviewDecision,
 		actor: User,
 		reason?: string,
-		transaction?: TransactionClientContract,
+		client?: ProjectWriteClient,
 	) {
-		return this.transition(project, sourceItem, languageCode, decision, actor, reason, transaction);
+		return this.transition(project, sourceItem, languageCode, decision, actor, reason, client);
 	}
 
 	async review(
@@ -197,9 +195,9 @@ export class TranslationService {
 		sourceItem: SourceItem,
 		languageCode: string,
 		actor: User,
-		transaction?: TransactionClientContract,
+		client?: ProjectWriteClient,
 	) {
-		return this.transition(project, sourceItem, languageCode, 'review', actor, undefined, transaction);
+		return this.transition(project, sourceItem, languageCode, 'review', actor, undefined, client);
 	}
 
 	async approve(
@@ -207,9 +205,9 @@ export class TranslationService {
 		sourceItem: SourceItem,
 		languageCode: string,
 		actor: User,
-		transaction?: TransactionClientContract,
+		client?: ProjectWriteClient,
 	) {
-		return this.transition(project, sourceItem, languageCode, 'approve', actor, undefined, transaction);
+		return this.transition(project, sourceItem, languageCode, 'approve', actor, undefined, client);
 	}
 
 	async requestChanges(
@@ -218,9 +216,9 @@ export class TranslationService {
 		languageCode: string,
 		actor: User,
 		reason?: string,
-		transaction?: TransactionClientContract,
+		client?: ProjectWriteClient,
 	) {
-		return this.transition(project, sourceItem, languageCode, 'request_changes', actor, reason, transaction);
+		return this.transition(project, sourceItem, languageCode, 'request_changes', actor, reason, client);
 	}
 
 	private async transition(
@@ -230,97 +228,93 @@ export class TranslationService {
 		transition: ReviewDecision,
 		actor: User,
 		reason: string | undefined,
-		transaction?: TransactionClientContract,
+		client?: ProjectWriteClient,
 	): Promise<Translation> {
-		if (!transaction) {
-			return database.transaction(async (databaseTransaction) =>
-				this.transition(project, sourceItem, languageCode, transition, actor, reason, databaseTransaction),
-			);
-		}
+		return withProjectWrite(
+			project,
+			async ({ project: lockedProject, transaction }) => {
+				const lockedSourceItem = await SourceItem.query({ client: transaction })
+					.where('id', sourceItem.id)
+					.andWhere('projectId', lockedProject.id)
+					.andWhere('type', 'key')
+					.forUpdate()
+					.firstOrFail();
 
-		const lockedProject = await Project.query({ client: transaction })
-			.where('id', project.id)
-			.preload('languages')
-			.forUpdate()
-			.firstOrFail();
+				if (!canEditSourceItem(lockedSourceItem.lifecycleState)) {
+					throw new EditorRejection('Only active keys can be reviewed.');
+				}
 
-		assertEditorSource(lockedProject.defaultLanguage, project.defaultLanguage);
+				if (lockedProject.languages.every((language) => language.languageCode !== languageCode)) {
+					throw new EditorRejection('The selected language is not active for this project.');
+				}
 
-		const lockedSourceItem = await SourceItem.query({ client: transaction })
-			.where('id', sourceItem.id)
-			.andWhere('projectId', lockedProject.id)
-			.andWhere('type', 'key')
-			.forUpdate()
-			.firstOrFail();
+				const isSource = languageCode === lockedProject.defaultLanguage;
+				const subject = isSource ? 'source text' : 'translation';
+				const keyMetadata = await KeyMetadata.query({ client: transaction })
+					.where('sourceItemId', lockedSourceItem.id)
+					.firstOrFail();
+				const translations = await Translation.query({ client: transaction })
+					.where('sourceItemId', lockedSourceItem.id)
+					.whereIn('languageCode', [lockedProject.defaultLanguage, languageCode])
+					.orderBy('id')
+					.forUpdate();
+				const translation = translations.find((item) => item.languageCode === languageCode);
 
-		if (!canEditSourceItem(lockedSourceItem.lifecycleState)) {
-			throw new EditorRejection('Only active keys can be reviewed.');
-		}
+				if (!translation?.text) {
+					throw new EditorRejection('Only translations with text can be reviewed.');
+				}
 
-		if (lockedProject.languages.every((language) => language.languageCode !== languageCode)) {
-			throw new EditorRejection('The selected language is not active for this project.');
-		}
+				const currentState = translation.state;
+				const { to: nextState, label, reason: defaultReason, eventType } = REVIEW_TRANSITIONS[transition];
 
-		const isSource = languageCode === lockedProject.defaultLanguage;
-		const subject = isSource ? 'source text' : 'translation';
-		const keyMetadata = await KeyMetadata.query({ client: transaction })
-			.where('sourceItemId', lockedSourceItem.id)
-			.firstOrFail();
-		const translations = await Translation.query({ client: transaction })
-			.where('sourceItemId', lockedSourceItem.id)
-			.whereIn('languageCode', [lockedProject.defaultLanguage, languageCode])
-			.orderBy('id')
-			.forUpdate();
-		const translation = translations.find((item) => item.languageCode === languageCode);
+				if (!canApplyReviewDecision(translation, transition)) {
+					throw new EditorRejection(`Cannot ${label} a ${subject} in the ${currentState} state.`);
+				}
 
-		if (!translation?.text) {
-			throw new EditorRejection('Only translations with text can be reviewed.');
-		}
+				const sourceTranslation = translations.find((item) => item.languageCode === lockedProject.defaultLanguage);
+				const now = DateTime.now();
+				const reviewDetails = {
+					review: { ...CLEARED_REVIEW, reviewedBy: actor.id, reviewedAt: now },
+					approve: { approvedBy: actor.id, approvedAt: now },
+					request_changes: CLEARED_REVIEW,
+				}[transition];
+				const details = {
+					...reviewDetails,
+					...(!isSource && {
+						lastSourceLanguageSeen: lockedProject.defaultLanguage,
+						lastSourceVersionSeen: await sourceTextRevision(sourceTranslation, transaction),
+					}),
+				};
 
-		const currentState = translation.state;
-		const { to: nextState, label, reason: defaultReason, eventType } = REVIEW_TRANSITIONS[transition];
+				const [updated] = await this.translationChanges.write(
+					[
+						{
+							sourceItemId: lockedSourceItem.id,
+							languageCode,
+							current: translation,
+							text: translation.text,
+							state: nextState,
+							details,
+							changeSource: 'review',
+							reason: reason ?? defaultReason,
+							event: {
+								eventType,
+								entityType: 'translation',
+								summary: isSource
+									? `Source text for "${keyMetadata.keyName}" ${label}`
+									: `Translation for "${keyMetadata.keyName}" ${label} in ${languageCode}`,
+								includeStateChange: true,
+								metadata: { languageCode, reason: reason ?? null },
+							},
+						},
+					],
+					{ projectId: lockedProject.id, actorId: actor.id, transaction },
+				);
 
-		if (!canApplyReviewDecision(translation, transition)) {
-			throw new EditorRejection(`Cannot ${label} a ${subject} in the ${currentState} state.`);
-		}
-
-		const sourceTranslation = translations.find((item) => item.languageCode === lockedProject.defaultLanguage);
-		const now = DateTime.now();
-		const reviewDetails = {
-			review: { ...CLEARED_REVIEW, reviewedBy: actor.id, reviewedAt: now },
-			approve: { approvedBy: actor.id, approvedAt: now },
-			request_changes: CLEARED_REVIEW,
-		}[transition];
-		const details = {
-			...reviewDetails,
-			...(!isSource && { lastSourceVersionSeen: sourceTranslation?.versionNumber ?? 1 }),
-		};
-
-		const [updated] = await this.translationChanges.write(
-			[
-				{
-					sourceItemId: lockedSourceItem.id,
-					languageCode,
-					current: translation,
-					text: translation.text,
-					state: nextState,
-					details,
-					changeSource: 'review',
-					reason: reason ?? defaultReason,
-					event: {
-						eventType,
-						entityType: 'translation',
-						summary: isSource
-							? `Source text for "${keyMetadata.keyName}" ${label}`
-							: `Translation for "${keyMetadata.keyName}" ${label} in ${languageCode}`,
-						metadata: { languageCode, previousState: currentState, newState: nextState, reason: reason ?? null },
-					},
-				},
-			],
-			{ projectId: lockedProject.id, actorId: actor.id, transaction },
+				return updated;
+			},
+			client,
 		);
-
-		return updated;
 	}
 }
 

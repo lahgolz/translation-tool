@@ -21,11 +21,18 @@ export interface TranslationChange {
 	text: string;
 	state: TranslationState;
 	details?: Partial<
-		Pick<Translation, 'lastSourceVersionSeen' | 'reviewedBy' | 'reviewedAt' | 'approvedBy' | 'approvedAt'>
+		Pick<
+			Translation,
+			'lastSourceLanguageSeen' | 'lastSourceVersionSeen' | 'reviewedBy' | 'reviewedAt' | 'approvedBy' | 'approvedAt'
+		>
 	>;
 	changeSource: ChangeSource;
 	reason: string;
-	event: Omit<RecordDomainEventInput, 'projectId' | 'actorId' | 'entityId'> & { entityId?: number };
+	event: Omit<RecordDomainEventInput, 'projectId' | 'actorId' | 'entityId'> & {
+		entityId?: number;
+		includeTextChange?: true;
+		includeStateChange?: true;
+	};
 }
 
 export function translationIdentity(sourceItemId: number, language: string) {
@@ -71,6 +78,7 @@ export class TranslationChanges {
 					text: change.text,
 					state: change.state,
 					version_number: versionNumber,
+					last_source_language_seen: change.details?.lastSourceLanguageSeen ?? null,
 					last_source_version_seen: change.details?.lastSourceVersionSeen ?? 1,
 					reviewed_by: change.details?.reviewedBy ?? null,
 					reviewed_at: change.details?.reviewedAt?.toSQL() ?? null,
@@ -133,12 +141,20 @@ export class TranslationChanges {
 			transaction,
 		);
 		await this.domainEvents.recordMany(
-			changes.map(({ event }, index) => ({
-				...event,
-				projectId,
-				actorId,
-				entityId: event.entityId ?? translations[index].id,
-			})),
+			pending.map(({ change, textBefore, stateBefore }, index) => {
+				const { entityId, includeTextChange, includeStateChange, metadata, ...event } = change.event;
+
+				return Object.assign(event, {
+					projectId,
+					actorId,
+					entityId: entityId ?? translations[index].id,
+					metadata: {
+						...metadata,
+						...(includeTextChange && { previousText: textBefore, newText: change.text }),
+						...(includeStateChange && { previousState: stateBefore, newState: change.state }),
+					},
+				});
+			}),
 			transaction,
 		);
 

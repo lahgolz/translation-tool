@@ -123,17 +123,95 @@ test.group('TranslationService', () => {
 		assert.equal(version.stateAfter, 'translated');
 	});
 
-	test('updates source-version tracking even when the translation text is unchanged', async ({ assert }) => {
+	test('preserves approved translations and history on an unchanged save', async ({ assert }) => {
 		const { actor, project, sourceItem } = await createSourceItem();
-		const translation = await createFRTranslation(sourceItem, { updatedBy: actor.id });
+		const approvedAt = DateTime.utc().startOf('second');
+		const translation = await createFRTranslation(sourceItem, {
+			state: 'approved',
+			reviewedBy: actor.id,
+			approvedBy: actor.id,
+			approvedAt,
+		});
 
-		await sourceItemService.updateSourceText(project, sourceItem, 'Log in', actor, { minorChange: false });
+		await sourceItemService.updateSourceText(project, sourceItem, 'Sign in.', actor, { minorChange: true });
 		await translationService.update(project, sourceItem, 'fr', 'Se connecter', actor);
 		await translation.refresh();
 
+		assert.equal(translation.state, 'approved');
+		assert.equal(translation.approvedBy, actor.id);
+		assert.equal(translation.approvedAt?.toMillis(), approvedAt.toMillis());
+		assert.isNull(translation.lastSourceLanguageSeen);
+		assert.equal(translation.versionNumber, 1);
+		assert.lengthOf(await TranslationVersion.query().where('translationId', translation.id), 0);
+	});
+
+	test('records a deliberate confirmation of unchanged outdated text against the source text revision', async ({
+		assert,
+	}) => {
+		const { actor, project, sourceItem } = await createSourceItem();
+		const translation = await createFRTranslation(sourceItem, { state: 'reviewed', reviewedBy: actor.id });
+
+		await sourceItemService.updateSourceText(project, sourceItem, 'Log in', actor, { minorChange: false });
+		await translationService.review(project, sourceItem, 'en', actor);
+		await translationService.update(project, sourceItem, 'fr', 'Se connecter', actor);
+		await translation.refresh();
+
+		assert.equal(translation.state, 'outdated');
 		assert.equal(translation.versionNumber, 2);
+
+		await translationService.update(project, sourceItem, 'fr', 'Se connecter', actor, undefined, {
+			confirmUnchanged: true,
+		});
+		await translation.refresh();
+
+		assert.equal(translation.versionNumber, 3);
+		assert.equal(translation.lastSourceLanguageSeen, 'en');
 		assert.equal(translation.lastSourceVersionSeen, 2);
-		assert.equal(translation.text, 'Se connecter');
+		assert.equal(translation.state, 'translated');
+		assert.isNull(translation.reviewedBy);
+
+		const version = await TranslationVersion.query()
+			.where('translationId', translation.id)
+			.where('versionNumber', 3)
+			.firstOrFail();
+		const event = await DomainEvent.query()
+			.where('entityId', translation.id)
+			.where('eventType', 'translation.updated')
+			.firstOrFail();
+
+		assert.equal(version.reason, 'Unchanged translation confirmed');
+		assert.deepInclude(event.metadata, {
+			previousText: version.textBefore,
+			newText: version.textAfter,
+			previousState: version.stateBefore,
+			newState: version.stateAfter,
+		});
+	});
+
+	test('distinguishes source languages with the same text revision after a default change', async ({ assert }) => {
+		const { actor, project, sourceItem } = await createSourceItem();
+
+		await project.related('languages').create({ languageCode: 'de' });
+		await translationService.update(project, sourceItem, 'de', 'Anmelden', actor);
+
+		const french = await translationService.update(project, sourceItem, 'fr', 'Se connecter', actor);
+
+		assert.equal(french.lastSourceLanguageSeen, 'en');
+		assert.equal(french.lastSourceVersionSeen, 1);
+
+		project.defaultLanguage = 'de';
+
+		await project.save();
+		await french.refresh();
+
+		assert.equal(french.lastSourceLanguageSeen, 'en');
+		assert.equal(french.versionNumber, 1);
+
+		await translationService.review(project, sourceItem, 'fr', actor);
+		await french.refresh();
+
+		assert.equal(french.lastSourceLanguageSeen, 'de');
+		assert.equal(french.lastSourceVersionSeen, 1);
 	});
 
 	test('rejects updates to the default language', async ({ assert }) => {

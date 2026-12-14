@@ -1,14 +1,14 @@
 import { inject } from '@adonisjs/core';
 import encryption from '@adonisjs/core/services/encryption';
-import database from '@adonisjs/lucid/services/db';
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database';
 import { createHash } from 'node:crypto';
 
 import { PermissionResolver } from '#memberships/services/permission_resolver';
 import { PERMISSION } from '#permissions/lib/catalogue';
-import Project from '#projects/models/project';
+import type Project from '#projects/models/project';
 import type User from '#users/models/user';
 
+import { type ProjectWrite, withProjectWrite } from '../lib/project_write.ts';
 import type { ImportDecision, ImportMode, ImportPreview, ImportPreviewFile, ImportSummary } from '../lib/types.ts';
 import { compareText } from '../lib/utils.ts';
 import KeyMetadata from '../models/key_metadata.ts';
@@ -194,12 +194,8 @@ export class ImportService {
 
 		const parsed = parseImportUploads(request.uploads);
 
-		return database.transaction(async (transaction) => {
-			const lockedProject = await Project.query({ client: transaction })
-				.where('id', project.id)
-				.preload('languages')
-				.forUpdate()
-				.firstOrFail();
+		return withProjectWrite(project.id, async (scope) => {
+			const { project: lockedProject, transaction } = scope;
 			const state = await this.build(lockedProject, actor, request, parsed, { transaction, claims });
 
 			await this.authorizeApply(lockedProject, actor, transaction);
@@ -218,7 +214,7 @@ export class ImportService {
 				);
 			}
 
-			return this.write(lockedProject, actor, state, transaction);
+			return this.write(scope, actor, state);
 		});
 	}
 
@@ -231,11 +227,11 @@ export class ImportService {
 	}
 
 	private async write(
-		project: Project,
+		scope: ProjectWrite,
 		actor: User,
 		{ preview, plan }: { preview: ImportPreview; plan: ImportPlan },
-		transaction: TransactionClientContract,
 	): Promise<ImportSummary> {
+		const { project, transaction } = scope;
 		const event = await this.domainEventService.record(
 			{
 				projectId: project.id,
@@ -254,7 +250,7 @@ export class ImportService {
 			project,
 			plan.newKeys.values().toArray(),
 			actor,
-			transaction,
+			scope,
 			attribution,
 		);
 
@@ -262,7 +258,7 @@ export class ImportService {
 			createdIds.set(key, created[index].id);
 		}
 
-		await this.sourceItemService.updateSourceTexts(project, plan.sourceChanges, actor, transaction, attribution);
+		await this.sourceItemService.updateSourceTexts(project, plan.sourceChanges, actor, scope, attribution);
 
 		const enrichedTargets = plan.targets.map(({ key, sourceItemId: existingId, ...target }) => {
 			const sourceItemId = existingId ?? createdIds.get(key);
@@ -274,7 +270,7 @@ export class ImportService {
 			return { ...target, sourceItemId };
 		});
 
-		await this.translationService.updateMany(project, enrichedTargets, actor, transaction, attribution);
+		await this.translationService.updateMany(project, enrichedTargets, actor, scope, attribution);
 
 		const { counts } = preview;
 
