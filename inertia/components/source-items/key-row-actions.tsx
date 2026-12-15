@@ -25,6 +25,7 @@ import {
 import { Field, FieldError, FieldLabel } from '~/components/ui/field';
 import { Textarea } from '~/components/ui/textarea';
 import { EDITOR_MUTATION_OPTIONS, updateEditorWindow } from '~/lib/source-items/editor-navigation';
+import { qualifiedKeyName } from '~/lib/source-items/key-identity';
 
 type Action = Data.SourceItems.KeyTranslations['actions'][number];
 
@@ -96,7 +97,7 @@ export function KeyRowActions({ project, keyItem, actions, filters }: KeyRowActi
 		return null;
 	}
 
-	const keyLabel = [keyItem.namespace, keyItem.keyName].filter(Boolean).join(' / ');
+	const keyLabel = qualifiedKeyName(keyItem);
 	const isArchiving = selected === 'archive';
 
 	return (

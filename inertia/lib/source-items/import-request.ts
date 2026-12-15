@@ -1,4 +1,4 @@
-import type { ImportDecision, ImportMode, ImportPreview, ImportSummary } from '#source_items/lib/types';
+import type { Registry } from '#generated/registry/schema';
 
 import { urlFor } from '~/client';
 
@@ -14,7 +14,13 @@ const COUNT_FIELDS = [
 	'skipped',
 	'conflicts',
 	'invalidations',
-] as const satisfies readonly (keyof ImportSummary['counts'])[];
+] as const satisfies readonly (keyof ImportPreview['counts'])[];
+
+export type ImportPreview = Registry['projects.import.preview']['types']['response'];
+export type ImportMode = ImportPreview['mode'];
+export type ImportCounts = ImportPreview['counts'];
+export type ImportPreviewRow = ImportPreview['rows'][number];
+export type ImportDecision = NonNullable<ImportPreviewRow['decision']>;
 
 export interface ImportSettings {
 	mode: ImportMode;

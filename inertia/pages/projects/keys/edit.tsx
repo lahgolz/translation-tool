@@ -5,6 +5,7 @@ import type { Data } from '#generated/data';
 import type { TranslationFilters } from '#source_items/validators/translations';
 
 import { KeyFormFields } from '~/components/source-items/key-form-fields';
+import { KeyNamespace } from '~/components/source-items/key-namespace';
 import { Badge } from '~/components/ui/badge';
 import { Button } from '~/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '~/components/ui/dialog';
@@ -30,10 +31,16 @@ export default function KeysEdit({ project, keyItem, filters, readOnly, canRenam
 					<DialogContent className="sm:max-w-2xl">
 						<div className="flex flex-col gap-6">
 							<DialogHeader className="flex-row flex-wrap items-center gap-2">
-								<DialogTitle>{keyItem.keyName}</DialogTitle>
+								<DialogTitle className="wrap-anywhere">{keyItem.keyName}</DialogTitle>
 								<Badge variant={keyItem.lifecycleState === 'active' ? 'default' : 'outline'}>
 									{keyItem.lifecycleState}
 								</Badge>
+
+								{keyItem.namespace && (
+									<div className="w-full">
+										<KeyNamespace namespace={keyItem.namespace} />
+									</div>
+								)}
 							</DialogHeader>
 
 							{readOnly && (

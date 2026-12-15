@@ -1,11 +1,10 @@
 import { useState } from 'react';
 
-import type { ImportDecision, ImportPreview } from '#source_items/lib/types';
-
 import { ImportCounts } from '~/components/source-items/import-counts';
 import { ImportRowsTable } from '~/components/source-items/import-rows-table';
 import { ImportStepHeading } from '~/components/source-items/import-step-heading';
 import { Button } from '~/components/ui/button';
+import type { ImportDecision, ImportPreview } from '~/lib/source-items/import-request';
 
 type Props = {
 	preview: ImportPreview;

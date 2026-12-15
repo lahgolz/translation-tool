@@ -3,7 +3,7 @@ import { Acl } from '@holoyan/adonisjs-permissions';
 import { ApiRequest } from '@japa/api-client';
 import { test } from '@japa/runner';
 import { strFromU8, unzipSync } from 'fflate';
-import { parse } from 'yaml';
+import { parse, parseDocument } from 'yaml';
 
 import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
@@ -379,10 +379,10 @@ test.group('Translation export', (group) => {
 		const expected = {
 			auth: 'auth',
 			'auth.test': 'auth.test',
-			test: { test1: 'test.test1', test2: 'test.test2' },
+			test: { '10': 'test.10', '2': 'test.2', test1: 'test.test1', test2: 'test.test2' },
 		};
 
-		for (const keyName of ['auth', 'auth.test', 'test.test1', 'test.test2']) {
+		for (const keyName of ['auth', 'auth.test', 'test.test2', 'test.test1', 'test.2', 'test.10']) {
 			const key = await sourceItemService.createKey(project, { keyName, sourceText: 'Source' }, actor);
 
 			await createFRTranslation(key, { text: keyName, state: 'approved' });
@@ -401,6 +401,10 @@ test.group('Translation export', (group) => {
 			const data = format.endsWith('json') ? response.body() : parse(response.text());
 
 			assert.deepEqual(data, expected);
+
+			const ordered = parseDocument(response.text()).toJS({ mapAsMap: true }) as Map<string, Map<string, string>>;
+
+			assert.deepEqual(ordered.get('test')?.keys().toArray(), ['10', '2', 'test1', 'test2']);
 		}
 	});
 

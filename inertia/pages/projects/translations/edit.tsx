@@ -6,10 +6,10 @@ import { useState } from 'react';
 
 import type { Data } from '#generated/data';
 import type { EditorVersion } from '#source_items/lib/editor_version';
-import type { ReviewDecision } from '#source_items/lib/translation_review';
 import type { TranslationFilters } from '#source_items/validators/translations';
 
 import { EditorVersionFields } from '~/components/source-items/editor-version-fields';
+import { KeyNamespace } from '~/components/source-items/key-namespace';
 import { TranslationReviewActions } from '~/components/source-items/translation-review-actions';
 import { Button } from '~/components/ui/button';
 import { Checkbox } from '~/components/ui/checkbox';
@@ -26,7 +26,12 @@ import { Field, FieldError, FieldGroup, FieldLabel } from '~/components/ui/field
 import { Textarea } from '~/components/ui/textarea';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import { findLanguage, formatLanguageLabel } from '~/lib/languages';
-import { closeEditorModal, EDITOR_MUTATION_OPTIONS, updateEditorWindow } from '~/lib/source-items/editor-navigation';
+import {
+	closeEditorModal,
+	EDITOR_MUTATION_OPTIONS,
+	updateEditorWindow,
+	type ReviewDecision,
+} from '~/lib/source-items/editor-navigation';
 import { translationStateLabel } from '~/lib/source-items/translation-state';
 import type { FormErrors, InertiaProps } from '~/types';
 
@@ -136,6 +141,7 @@ export default function TranslationEdit({
 							<div className={cn('grid min-w-0 gap-6', !isSourceMode && 'lg:grid-cols-2')}>
 								<DialogHeader className={cn(!isSourceMode && 'lg:col-span-2')}>
 									<DialogTitle>{isSourceMode ? 'Edit source text' : `Translate ${keyItem.keyName}`}</DialogTitle>
+									<KeyNamespace namespace={keyItem.namespace} />
 									<DialogDescription>{languageLabel}</DialogDescription>
 								</DialogHeader>
 

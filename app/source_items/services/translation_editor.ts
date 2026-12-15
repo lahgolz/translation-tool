@@ -5,6 +5,7 @@ import type User from '#users/models/user';
 
 import type { EditorLocation } from '../lib/editor_location.ts';
 import { editorSourceVersion, editorValueVersion } from '../lib/editor_version.ts';
+import type { EditorKeyPosition } from '../lib/key_order.ts';
 import { canEditSourceItem, keyLifecycleActions } from '../lib/source_item_lifecycle.ts';
 import type { ReviewDecision } from '../lib/translation_review.ts';
 import type SourceItem from '../models/source_item.ts';
@@ -59,21 +60,24 @@ export class TranslationEditor {
 		private policy: KeyPolicy,
 	) {}
 
-	async window(project: Project, user: User, location: EditorLocation, before?: number) {
+	async window(project: Project, user: User, location: EditorLocation, before?: EditorKeyPosition) {
 		const [items, permissions] = await Promise.all([
-			this.query
-				.editorKeys(project, location.state, location.languageCodes)
-				.if(before !== undefined, (query) => query.where('id', '<', before ?? 0))
-				.orderBy('id', 'desc')
-				.limit(PAGE_SIZE + 1),
+			this.query.editorPage(project, location.state, location.languageCodes, PAGE_SIZE + 1, before),
 			this.policy.editorPermissions(user, project),
 		]);
 		const visible = items.slice(0, PAGE_SIZE);
+		const last = visible.at(-1);
 
 		return {
 			context: location.windowContext,
 			data: visible.map((item) => new KeyTranslationsTransformer(row(item, project, location, permissions)).toObject()),
-			nextCursor: items.length > PAGE_SIZE ? (visible.at(-1)?.id ?? null) : null,
+			nextPosition:
+				last && items.length > PAGE_SIZE
+					? {
+							namespace: String(last.$extras.editor_namespace),
+							keyName: String(last.$extras.editor_key_name),
+						}
+					: null,
 		};
 	}
 

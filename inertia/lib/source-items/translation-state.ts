@@ -1,12 +1,12 @@
-import type { TranslationState } from '#source_items/lib/types';
-
-const TRANSLATION_STATE_LABELS: Record<TranslationState, string> = {
+const TRANSLATION_STATE_LABELS = {
 	untranslated: 'Untranslated',
 	translated: 'Translated',
 	reviewed: 'Reviewed',
 	approved: 'Approved',
 	outdated: 'Outdated',
 };
+
+type TranslationState = keyof typeof TRANSLATION_STATE_LABELS;
 
 const TRANSLATION_STATE_COLORS: Record<TranslationState, string> = {
 	untranslated: 'bg-gray-300',

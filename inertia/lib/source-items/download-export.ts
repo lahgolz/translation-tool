@@ -1,6 +1,4 @@
-import type { InferInput } from '@vinejs/vine/types';
-
-import type { exportTranslationsValidator } from '#source_items/validators/export';
+import type { Registry } from '#generated/registry/schema';
 
 import { urlFor } from '~/client';
 
@@ -9,7 +7,7 @@ import { fieldErrors, postFileRequest, readJsonResponse } from './file-request';
 const OBJECT_URL_REVOKE_DELAY_MS = 1000;
 const DOWNLOAD_TYPES = new Set(['application/json', 'application/yaml', 'application/zip']);
 
-export type ExportSelection = InferInput<typeof exportTranslationsValidator>;
+export type ExportSelection = Registry['projects.export.store']['types']['body'];
 
 export async function downloadExport(projectId: number, selection: ExportSelection) {
 	const response = await postFileRequest(urlFor('projects.export.store', { projectId }), JSON.stringify(selection));

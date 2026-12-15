@@ -2,12 +2,11 @@ import { Form } from '@adonisjs/inertia/react';
 import type { Page } from '@inertiajs/core';
 
 import type { EditorVersion } from '#source_items/lib/editor_version';
-import type { ReviewDecision } from '#source_items/lib/translation_review';
 import type { TranslationFilters } from '#source_items/validators/translations';
 
 import { EditorVersionFields } from '~/components/source-items/editor-version-fields';
 import { Button } from '~/components/ui/button';
-import { EDITOR_MUTATION_OPTIONS } from '~/lib/source-items/editor-navigation';
+import { EDITOR_MUTATION_OPTIONS, type ReviewDecision } from '~/lib/source-items/editor-navigation';
 
 const ACTIONS = {
 	review: { route: 'projects.keys.translations.review', label: 'Mark as reviewed', variant: 'secondary' },

@@ -1,8 +1,16 @@
+import { compareKeyText } from './key_order.ts';
+
 const HEX_RADIX = 16;
 const HEX_BYTE_LENGTH = 2;
 
 type Dictionary = { [key: string]: string | Dictionary | undefined };
 type DictionaryPath = { segments: string[]; text: string };
+
+function orderedDictionary(): Dictionary {
+	return new Proxy<Dictionary>(Object.create(null), {
+		ownKeys: (dictionary) => Object.keys(dictionary).toSorted(compareKeyText),
+	});
+}
 
 export function namespaceFolder(namespace: string) {
 	return Array.from(Buffer.from(namespace), (byte) => {
@@ -62,7 +70,7 @@ function findFlatPrefixes(paths: Map<string, DictionaryPath>, namespace: string,
 }
 
 export function dictionaryFor(entries: [string, string][], isStructured: boolean, namespace: string, language: string) {
-	const dictionary: Dictionary = Object.create(null);
+	const dictionary = orderedDictionary();
 
 	if (!isStructured) {
 		for (const [name, text] of entries) {
@@ -91,7 +99,7 @@ export function dictionaryFor(entries: [string, string][], isStructured: boolean
 
 		for (const segment of parents) {
 			const existing = node[segment];
-			const child: Dictionary = typeof existing === 'object' ? existing : Object.create(null);
+			const child = typeof existing === 'object' ? existing : orderedDictionary();
 
 			node[segment] = child;
 			node = child;

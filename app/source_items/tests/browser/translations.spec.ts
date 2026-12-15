@@ -99,7 +99,10 @@ test.group('Translations (browser)', () => {
 
 		await sourceItemService.createKeys(
 			project,
-			Array.from({ length: 105 }, (_, index) => ({ keyName: `key.${index + 1}`, sourceText: 'Source' })),
+			Array.from({ length: 105 }, (_, index) => ({
+				keyName: `key.${String(105 - index).padStart(3, '0')}`,
+				sourceText: 'Source',
+			})),
 			user,
 		);
 		await visit(route('home'));
@@ -110,9 +113,9 @@ test.group('Translations (browser)', () => {
 		const page = await visit(indexUrl);
 
 		const rows = page.getByRole('row');
-		const target = page.getByRole('link', { name: 'Edit key.1 in French' });
-		const firstPageEnd = page.getByRole('link', { name: 'key.56', exact: true });
-		const secondPageEnd = page.getByRole('link', { name: 'key.6', exact: true });
+		const target = page.getByRole('link', { name: 'Edit key.105 in French' });
+		const firstPageEnd = page.getByRole('link', { name: 'key.050', exact: true });
+		const secondPageEnd = page.getByRole('link', { name: 'key.100', exact: true });
 
 		await firstPageEnd.waitFor();
 
@@ -443,6 +446,254 @@ test.group('Translations (browser)', () => {
 		await page.getByRole('button', { name: 'Save changes' }).click();
 		await page.getByRole('columnheader', { name: 'French' }).waitFor({ state: 'detached' });
 		await page.getByRole('link', { name: 'title.updated', exact: true }).waitFor();
+	});
+
+	test('pauses stale pagination and retries with the current language columns', async ({
+		assert,
+		visit,
+		route,
+		browserContext,
+	}) => {
+		const project = await ProjectFactory.create();
+
+		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
+
+		const user = await createEditor(project);
+
+		await sourceItemService.createKeys(
+			project,
+			Array.from({ length: 55 }, (_, index) => ({
+				keyName: `key.${String(index + 1).padStart(3, '0')}`,
+				sourceText: 'Source',
+			})),
+			user,
+		);
+
+		await visit(route('home'));
+		await browserContext.loginAs(user);
+
+		const path = route('projects.translations.index', { projectId: project.id });
+		const page = await visit(
+			route('projects.translations.index', { projectId: project.id }, { qs: { languages: 'en,fr' } }),
+		);
+		const firstPageEnd = page.getByRole('link', { name: 'key.050', exact: true });
+
+		await firstPageEnd.waitFor();
+
+		const projects = await app.container.make(ProjectService);
+
+		await projects.removeLanguage(project, 'fr');
+
+		let resetAttempts = 0;
+		let paginationAttempts = 0;
+
+		await page.route(
+			(url) => url.pathname === path,
+			async (intercept) => {
+				const request = intercept.request();
+
+				if (new URL(request.url()).searchParams.has('before')) {
+					paginationAttempts += 1;
+				}
+
+				if (request.headers()['x-inertia-reset']?.includes('keys')) {
+					resetAttempts += 1;
+
+					if (resetAttempts === 1) {
+						await intercept.abort();
+
+						return;
+					}
+				}
+
+				await intercept.continue();
+			},
+		);
+
+		await firstPageEnd.scrollIntoViewIfNeeded();
+
+		const retry = page.getByRole('button', { name: 'Retry refresh' });
+
+		await retry.waitFor();
+
+		assert.equal(paginationAttempts, 1);
+		assert.equal(await page.getByRole('row').count(), 51);
+
+		await page.getByRole('columnheader', { name: 'French' }).waitFor();
+		await retry.click();
+		await page.getByRole('columnheader', { name: 'French' }).waitFor({ state: 'detached' });
+
+		assert.equal(resetAttempts, 2);
+		assert.equal(new URL(page.url()).searchParams.get('languages'), 'en,fr');
+
+		await firstPageEnd.scrollIntoViewIfNeeded();
+		await page.getByRole('link', { name: 'key.055', exact: true }).waitFor();
+
+		assert.equal(await page.getByRole('row').count(), 56);
+	});
+
+	test('distinguishes namespaced keys in the existing key column and in their dialogs', async ({
+		assert,
+		visit,
+		route,
+		browserContext,
+	}) => {
+		const project = await ProjectFactory.create();
+
+		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
+
+		const user = await createEditor(project);
+
+		await sourceItemService.createKeys(
+			project,
+			[
+				{ keyName: 'title', namespace: 'cart', sourceText: 'Cart title' },
+				{ keyName: 'title', namespace: 'account', sourceText: 'Account title' },
+				{ keyName: 'title', sourceText: 'Default title' },
+			],
+			user,
+		);
+
+		await visit(route('home'));
+		await browserContext.loginAs(user);
+
+		const page = await visit(route('projects.translations.index', { projectId: project.id }));
+
+		assert.equal(await page.getByRole('columnheader').count(), 4);
+
+		await page.getByRole('link', { name: 'title', exact: true }).waitFor();
+		await page.getByRole('link', { name: /title Namespace account/ }).waitFor();
+		await page.getByRole('link', { name: /title Namespace cart/ }).click();
+
+		const dialog = page.getByRole('dialog');
+
+		await dialog.getByLabel('Namespace', { exact: true }).waitFor();
+
+		assert.equal(await dialog.getByLabel('Namespace', { exact: true }).inputValue(), 'cart');
+
+		await dialog.getByRole('button', { name: 'Cancel' }).click();
+		await page.getByRole('link', { name: 'Edit cart / title in French', exact: true }).click();
+		await dialog.getByText('Namespace cart').waitFor();
+		await dialog.getByRole('heading', { name: 'Translate title' }).waitFor();
+	});
+
+	test('keeps collapsible namespace headings sticky across loaded pages', async ({
+		assert,
+		visit,
+		route,
+		browserContext,
+	}) => {
+		const project = await ProjectFactory.create();
+
+		await project
+			.related('languages')
+			.createMany(['en', 'fr', 'es', 'de', 'it', 'ja', 'nl'].map((languageCode) => ({ languageCode })));
+
+		const user = await createEditor(project);
+		const items = await sourceItemService.createKeys(
+			project,
+			Array.from({ length: 115 }, (_, index) => ({
+				keyName: `key.${String(index + 1).padStart(3, '0')}`,
+				namespace: index % 2 === 0 ? 'account' : 'cart',
+				sourceText: 'Source',
+			})),
+			user,
+		);
+
+		await visit(route('home'));
+		await browserContext.loginAs(user);
+
+		const page = await visit(route('projects.translations.index', { projectId: project.id }));
+		const cart = page.getByRole('button', { name: 'cart', exact: true });
+		const account = page.getByRole('button', { name: 'account', exact: true });
+
+		await account.waitFor();
+
+		assert.equal(await account.getAttribute('aria-expanded'), 'true');
+		assert.equal(await page.getByRole('region', { name: 'Current namespace' }).count(), 0);
+
+		const movedKey = page.getByRole('link', { name: 'key.001 Namespace account', exact: true });
+		await movedKey.click();
+		const dialog = page.getByRole('dialog');
+		await dialog.getByLabel('Namespace', { exact: true }).fill('cart');
+		await dialog.getByRole('button', { name: 'Save changes' }).click();
+		await movedKey.waitFor({ state: 'detached' });
+		assert.equal(await cart.count(), 0);
+
+		await page.getByRole('link', { name: 'key.099 Namespace account', exact: true }).scrollIntoViewIfNeeded();
+		await page.getByRole('link', { name: 'key.082 Namespace cart', exact: true }).scrollIntoViewIfNeeded();
+		await page.getByRole('link', { name: 'key.114 Namespace cart', exact: true }).waitFor();
+		assert.equal(await page.locator('[data-editor-row]').count(), 115);
+		assert.equal(
+			await page.locator('[data-editor-row][data-namespace="cart"]').first().getAttribute('id'),
+			`editor-row-${items[0].id}`,
+		);
+
+		const headings = page.locator('[data-editor-namespace-heading]');
+
+		assert.equal(await headings.count(), 2);
+		assert.equal(await headings.nth(0).getAttribute('data-editor-namespace-heading'), 'account');
+		assert.equal(await headings.nth(1).getAttribute('data-editor-namespace-heading'), 'cart');
+
+		const cartHeading = headings.filter({ hasText: 'cart' });
+
+		await page.evaluate(`(() => {
+			window.scrollTo(0, 0);
+			window.scrollTo(0, document.querySelector('[data-editor-namespace-heading="cart"]').getBoundingClientRect().top - 180);
+		})()`);
+
+		const headingPosition = await cartHeading.boundingBox();
+
+		assert.closeTo(headingPosition?.y ?? -100, 180, 1);
+		assert.equal(await cart.getAttribute('aria-expanded'), 'true');
+
+		const scrollTargets = [65, 61, 94, 90, 61, 94].map((number) => `editor-row-${items[number - 1].id}`);
+		const stickyPositions = await page.evaluate(
+			`${JSON.stringify(scrollTargets)}.map((id) => {
+				const row = document.getElementById(id);
+				window.scrollTo(0, window.scrollY + row.getBoundingClientRect().top - 100);
+				const heading = document.elementFromPoint(row.getBoundingClientRect().left + 10, 4)
+					?.closest('[data-editor-namespace-heading]');
+				return { namespace: heading?.dataset.editorNamespaceHeading, top: heading?.getBoundingClientRect().top };
+			})`,
+		);
+
+		assert.deepEqual(
+			stickyPositions,
+			['account', 'account', 'cart', 'cart', 'account', 'cart'].map((namespace) => ({ namespace, top: 0 })),
+		);
+
+		const target = page.getByRole('link', { name: 'key.094 Namespace cart', exact: true });
+
+		await cart.click();
+		await target.waitFor({ state: 'hidden' });
+
+		assert.equal(await cart.getAttribute('aria-expanded'), 'false');
+
+		await cart.press('Enter');
+		await target.waitFor();
+
+		assert.equal(await cart.getAttribute('aria-expanded'), 'true');
+		assert.equal(await headings.filter({ hasText: 'cart' }).count(), 1);
+
+		await page.setViewportSize({ width: 375, height: 480 });
+
+		const narrowTarget = `editor-row-${items[93].id}`;
+		const narrowPosition = await page.evaluate(`(() => {
+			const row = document.getElementById(${JSON.stringify(narrowTarget)});
+
+			window.scrollTo(document.documentElement.scrollWidth, window.scrollY + row.getBoundingClientRect().top - 100);
+
+			const heading = document.querySelector('[data-editor-namespace-heading="cart"]');
+
+			return {
+				scrolledHorizontally: window.scrollX > 0,
+				top: heading?.getBoundingClientRect().top,
+				labelLeft: heading?.querySelector('button > span')?.getBoundingClientRect().left,
+			};
+		})()`);
+
+		assert.deepEqual(narrowPosition, { scrolledHorizontally: true, top: 0, labelLeft: 8 });
 	});
 
 	test('retains the draft when the open language is removed before its first save', async ({

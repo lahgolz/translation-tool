@@ -29,8 +29,7 @@ function buildExportFiles(
 	languages: string[],
 	isJson: boolean,
 ) {
-	const sorted = entries.toSorted((a, b) => compareText(a.keyName, b.keyName));
-	const groups = Map.groupBy(sorted, (entry) => JSON.stringify([entry.namespace, entry.languageCode]));
+	const groups = Map.groupBy(entries, (entry) => JSON.stringify([entry.namespace, entry.languageCode]));
 	const isStructured = selection.format.startsWith('structured');
 	const files: Record<string, Uint8Array> = Object.create(null);
 

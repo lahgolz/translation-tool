@@ -2,12 +2,12 @@ import { cn } from 'cn';
 import { CheckIcon, XIcon } from 'lucide-react';
 import { useState } from 'react';
 
-import type { ImportDecision, ImportPreviewRow } from '#source_items/lib/types';
-
 import { ImportTextDiff } from '~/components/source-items/import-text-diff';
 import { Badge } from '~/components/ui/badge';
 import { Button } from '~/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '~/components/ui/table';
+import type { ImportDecision, ImportPreviewRow } from '~/lib/source-items/import-request';
+import { qualifiedKeyName } from '~/lib/source-items/key-identity';
 import { translationStateLabel } from '~/lib/source-items/translation-state';
 
 const CONFLICT_LABELS: Record<string, string> = {
@@ -64,7 +64,7 @@ export function ImportRowsTable({ rows, decisions, onDecide, disabled }: Props) 
 
 				<TableBody>
 					{rows.slice(start, start + PAGE_SIZE).map((row) => {
-						const label = row.namespace ? `${row.namespace} / ${row.keyName}` : row.keyName;
+						const label = qualifiedKeyName(row);
 						const decision = decisions?.[row.id];
 
 						return (

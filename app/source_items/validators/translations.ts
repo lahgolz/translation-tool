@@ -3,6 +3,7 @@ import type { Infer } from '@vinejs/vine/types';
 
 import { languageCodePattern } from '#projects/validators/language_code';
 
+import { decodeEditorKeyPosition } from '../lib/key_order.ts';
 import { TRANSLATION_TEXT_LIMIT } from '../lib/source_text.ts';
 
 export const indexTranslationsValidator = vine.create({
@@ -13,7 +14,11 @@ export const indexTranslationsValidator = vine.create({
 export type TranslationFilters = Infer<typeof indexTranslationsValidator>;
 
 export const editorCursorValidator = vine.create({
-	before: vine.number().positive().withoutDecimals().optional(),
+	before: vine
+		.object({ namespace: vine.string().maxLength(255), keyName: vine.string().minLength(1).maxLength(255) })
+		.parse((value) => (typeof value === 'string' ? (decodeEditorKeyPosition(value) ?? value) : value))
+		.optional(),
+	editorContext: vine.string().optional(),
 });
 
 export const editorSourceValidator = vine.create({

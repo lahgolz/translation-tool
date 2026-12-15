@@ -140,15 +140,13 @@ test.group('Translation import (browser)', () => {
 		);
 
 		await page.getByRole('button', { name: 'Apply import' }).click();
-
 		await page.waitForURL(route('projects.translations.index', { projectId: project.id }));
 
 		const french = await Translation.query().where('sourceItemId', key.id).where('languageCode', 'fr').firstOrFail();
 
 		assert.equal(french.text, 'Titre modifié');
-
 		assert.equal(new URL(page.url()).search, '');
-		await page.assertVisible(page.getByRole('cell', { name: 'pay', exact: true }));
+		await page.assertVisible(page.getByRole('cell', { name: 'pay Namespace checkout', exact: true }));
 		await page.assertVisible(page.getByText('Frisch'));
 		await page.assertVisible(page.getByText('Titre modifié'));
 	});

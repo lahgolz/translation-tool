@@ -1,13 +1,14 @@
 import { Link } from '@adonisjs/inertia/react';
 import { InfiniteScroll, usePage } from '@inertiajs/react';
 import { cn } from 'cn';
-import { Fragment, useEffect } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 
 import type { Data } from '#generated/data';
 import type { TranslationFilters } from '#source_items/validators/translations';
 
 import { urlFor } from '~/client';
 import { FlagIcon } from '~/components/shared/flag-icon';
+import { EditorNamespaceSection } from '~/components/source-items/editor-namespace-heading';
 import { KeyRowActions } from '~/components/source-items/key-row-actions';
 import { TranslationStateIndicator } from '~/components/source-items/translation-state-indicator';
 import { Badge } from '~/components/ui/badge';
@@ -25,6 +26,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '~
 import { TooltipProvider } from '~/components/ui/tooltip';
 import { findLanguage } from '~/lib/languages';
 import { reloadEditorWindow, type EditorWindow, type EditorChange } from '~/lib/source-items/editor-navigation';
+import { qualifiedKeyName } from '~/lib/source-items/key-identity';
 import type { InertiaProps } from '~/types';
 
 type KeyState = 'active' | 'archived' | 'trashed';
@@ -67,6 +69,7 @@ export default function TranslationsIndex({
 	languages,
 	editorContext,
 	keys,
+	editorChange,
 	state,
 	breadcrumbs,
 	canCreate,
@@ -74,16 +77,22 @@ export default function TranslationsIndex({
 }: PageProps) {
 	const isModalOpen = !!usePage().props.modal;
 
+	const [failedContext, setFailedContext] = useState<string | null>(null);
+
 	const { data } = keys;
-	const haveColumnsChanged = keys.context !== editorContext;
+	const incomingContext = editorChange?.context ?? keys.context;
+	const hasStaleColumns = incomingContext !== editorContext;
+	const hasRefreshFailed = hasStaleColumns && failedContext === incomingContext;
+	const refreshFilters = editorChange?.filters ?? filters;
 
 	useEffect(() => {
-		if (haveColumnsChanged && !isModalOpen) {
-			reloadEditorWindow(project.id, filters);
+		if (hasStaleColumns && !isModalOpen && !hasRefreshFailed) {
+			reloadEditorWindow(project.id, refreshFilters, () => setFailedContext(incomingContext));
 		}
-	}, [haveColumnsChanged, isModalOpen, project.id, filters]);
+	}, [hasStaleColumns, hasRefreshFailed, isModalOpen, project.id, refreshFilters, incomingContext]);
 
 	const showActions = data.some((key) => key.actions.length > 0);
+	const columnCount = languages.length + 1 + Number(showActions);
 
 	return (
 		<div className="mx-auto flex max-w-6xl flex-col gap-6 p-6">
@@ -150,6 +159,20 @@ export default function TranslationsIndex({
 				))}
 			</div>
 
+			{hasRefreshFailed && (
+				<div className="bg-muted flex flex-wrap items-center justify-between gap-3 rounded-md p-3 text-sm">
+					<p role="alert">Could not refresh the language columns. Loading more keys is paused.</p>
+
+					<Button type="button" variant="outline" size="sm" onClick={() => setFailedContext(null)}>
+						Retry refresh
+					</Button>
+				</div>
+			)}
+
+			{hasStaleColumns && !hasRefreshFailed && (
+				<output className="text-muted-foreground text-sm">Refreshing language columns…</output>
+			)}
+
 			{data.length === 0 ? (
 				<Empty>
 					<EmptyHeader>
@@ -164,11 +187,12 @@ export default function TranslationsIndex({
 						buffer={160}
 						preserveUrl
 						onlyNext
-						manual={isModalOpen || haveColumnsChanged}
-						key={JSON.stringify([project.id, state, languages])}
+						manual={isModalOpen || hasStaleColumns}
+						params={{ data: { editorContext } }}
+						key={editorContext}
 						loading={<output className="text-muted-foreground block py-2 text-sm">Loading more keys…</output>}
 					>
-						<Table>
+						<Table containerClassName="overflow-visible">
 							<TableHeader>
 								<TableRow>
 									<TableHead className="w-56">Key</TableHead>
@@ -190,9 +214,9 @@ export default function TranslationsIndex({
 								</TableRow>
 							</TableHeader>
 
-							<TableBody>
-								{data.map((key) => (
-									<TableRow key={key.id} id={`editor-row-${key.id}`} data-editor-row>
+							{[...Map.groupBy(data, (key) => key.namespace)].map(([namespace, namespaceKeys]) => {
+								const rows = namespaceKeys.map((key) => (
+									<TableRow key={key.id} id={`editor-row-${key.id}`} data-editor-row data-namespace={key.namespace}>
 										<TableCell className="p-0 align-top whitespace-normal">
 											<Link
 												only={['modal']}
@@ -201,10 +225,10 @@ export default function TranslationsIndex({
 												href={urlFor('projects.keys.edit', { projectId: project.id, id: key.id }, { qs: filters })}
 												className="hover:bg-muted/50 flex h-full flex-col gap-1 p-2"
 											>
-												<span className="font-medium">{key.keyName}</span>
+												<span className="font-medium wrap-anywhere">{key.keyName}</span>
 
+												{key.namespace && <span className="sr-only">Namespace: {key.namespace}</span>}
 												{key.description && <span className="text-muted-foreground text-xs">{key.description}</span>}
-
 												{key.tags.length > 0 && (
 													<div className="flex flex-wrap gap-1">
 														{key.tags.map((tag) => (
@@ -227,6 +251,7 @@ export default function TranslationsIndex({
 											const canOpen = translation.canEdit || translation.reviewDecisions.length > 0;
 											const translationState = translation.state;
 											const content = <span>{translation.text}</span>;
+											const editLabel = `Edit ${qualifiedKeyName(key)} in ${findLanguage(code)?.name ?? code}`;
 
 											return (
 												<TableCell
@@ -252,11 +277,8 @@ export default function TranslationsIndex({
 																	},
 																	{ qs: filters },
 																)}
-																aria-label={
-																	translation.text
-																		? undefined
-																		: `Edit ${key.keyName} in ${findLanguage(code)?.name ?? code}`
-																}
+																aria-label={translation.text ? undefined : editLabel}
+																aria-description={translation.text ? editLabel : undefined}
 																className={cn('hover:bg-muted/50 absolute inset-0 p-2', translationState && 'pl-5')}
 															>
 																{content}
@@ -282,8 +304,18 @@ export default function TranslationsIndex({
 											</TableCell>
 										)}
 									</TableRow>
-								))}
-							</TableBody>
+								));
+
+								if (!namespace) {
+									return <TableBody key={namespace}>{rows}</TableBody>;
+								}
+
+								return (
+									<EditorNamespaceSection key={namespace} namespace={namespace} columns={columnCount}>
+										{rows}
+									</EditorNamespaceSection>
+								);
+							})}
 						</Table>
 					</InfiniteScroll>
 				</TooltipProvider>

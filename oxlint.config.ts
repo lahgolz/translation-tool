@@ -221,7 +221,9 @@ export default defineConfig({
 	overrides: [
 		{
 			files: ['inertia/**/*.{ts,tsx}'],
-			rules: { 'unicorn-js/filename-case': ['error', { case: 'kebabCase' }] },
+			rules: {
+				'unicorn-js/filename-case': ['error', { case: 'kebabCase' }],
+			},
 		},
 		{
 			files: [

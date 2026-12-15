@@ -2,8 +2,6 @@ import { Link } from '@adonisjs/inertia/react';
 import { cn } from 'cn';
 import { useState } from 'react';
 
-import type { ImportMode, ImportPreview } from '#source_items/lib/types';
-
 import { ImportNamespaceCombobox } from '~/components/source-items/import-namespace-combobox';
 import { ImportStepHeading } from '~/components/source-items/import-step-heading';
 import { Button, buttonVariants } from '~/components/ui/button';
@@ -11,6 +9,7 @@ import { Field, FieldDescription, FieldError, FieldLabel } from '~/components/ui
 import { Input } from '~/components/ui/input';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '~/components/ui/table';
+import type { ImportMode, ImportPreview } from '~/lib/source-items/import-request';
 import type { ImportMapping } from '~/lib/source-items/use-import-session';
 
 const BYTES_PER_KIB = 1024;

@@ -8,6 +8,7 @@ import ProjectTransformer from '#projects/transformers/project_transformer';
 import { EDITOR_CHANGED_KEY, editorLocation, editorSaved, TRANSLATION_EDITOR_ROUTE } from '../lib/editor_location.ts';
 import { EditorRejection } from '../lib/editor_rejection.ts';
 import { requireEditorVersion } from '../lib/editor_source.ts';
+import { encodeEditorKeyPosition } from '../lib/key_order.ts';
 import { KeyPolicy } from '../policies/key_policy.ts';
 import { EditorWrites } from '../services/editor_writes.ts';
 import { TranslationEditor } from '../services/translation_editor.ts';
@@ -32,7 +33,7 @@ export default class TranslationsController {
 		const project = await projectForRequest(context);
 		const location = await editorLocation(project, request);
 		const indexPath = urlFor(TRANSLATION_EDITOR_ROUTE, location.backdrop.params);
-		const { before } = inertia.requestInfo().onlyProps?.includes('keys')
+		const { before, editorContext } = inertia.requestInfo().onlyProps?.includes('keys')
 			? await editorCursorValidator.validate(request.qs())
 			: {};
 
@@ -46,11 +47,14 @@ export default class TranslationsController {
 			filters: location.filters,
 			keys: inertia
 				.scroll(
-					async () => this.editor.window(project, user, location, before),
+					async () =>
+						before !== undefined && editorContext !== undefined && editorContext !== location.windowContext
+							? { context: location.windowContext, data: [], nextPosition: null }
+							: this.editor.window(project, user, location, before),
 					(window) => ({
 						pageName: 'before',
-						currentPage: before ?? 'initial',
-						nextPage: window.nextCursor,
+						currentPage: before ? encodeEditorKeyPosition(before) : 'initial',
+						nextPage: window.nextPosition ? encodeEditorKeyPosition(window.nextPosition) : null,
 						previousPage: null,
 					}),
 				)
