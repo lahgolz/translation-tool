@@ -1,6 +1,7 @@
 import { inject } from '@adonisjs/core';
 import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database';
 
+import { scopeEligiblePermissions } from '#permissions/queries/permission_query';
 import { lockAssignedRole, RoleUnavailable } from '#permissions/services/role_writes';
 import { InactiveProjectLanguages, lockLanguageScope } from '#projects/lib/project_language_scope';
 import type Project from '#projects/models/project';
@@ -18,7 +19,7 @@ export class MembershipService {
 		const query = Membership.query()
 			.preload('user')
 			.preload('role')
-			.preload('permissions')
+			.preload('permissions', scopeEligiblePermissions)
 			.preload('languages')
 			.orderBy('createdAt', 'desc');
 

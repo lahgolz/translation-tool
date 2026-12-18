@@ -59,6 +59,7 @@ test.group('Roles admin', () => {
 					title: 'Custom role',
 					description: 'A custom role',
 					isSystem: false,
+					canDelete: true,
 					permissions: [{ slug: 'project.view', title: 'View projects' }],
 				},
 			],
@@ -115,17 +116,37 @@ test.group('Roles admin', () => {
 		);
 	});
 
-	test('only assigns permissions that exist', async ({ client, assert }) => {
+	test('only assigns eligible permissions that exist', async ({ client, assert }) => {
 		const user = await createMembersManager();
 
 		await createPermission('project.view', 'View projects');
+
+		const blocked = await createPermission('key.rename', 'Rename keys');
+
+		await Permission.create({
+			slug: blocked.slug,
+			allowed: false,
+			scope: 'default',
+			entityType: '*',
+			entityId: null,
+		});
+		await Permission.create({
+			slug: 'project.manage',
+			allowed: true,
+			scope: 'other',
+			entityType: '*',
+			entityId: null,
+		});
 
 		await client
 			.post('/admin/roles')
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken()
-			.form({ name: 'Ghost role', 'permissions[]': ['project.view', 'not.a.real.permission'] });
+			.form({
+				name: 'Ghost role',
+				'permissions[]': ['project.view', 'not.a.real.permission', 'key.rename', 'project.manage'],
+			});
 
 		const role = await Role.findByOrFail('slug', 'ghost-role');
 		const permissions = await Acl.role(role).permissions();
@@ -377,6 +398,18 @@ test.group('Roles admin', () => {
 		const stillExists = await Role.findBy('slug', 'system-role');
 
 		assert.isNotNull(stillExists);
+	});
+
+	test('protects the reserved admin role even without the system flag', async ({ client, assert }) => {
+		const user = await createMembersManager();
+		const role = await Acl.role().create({ slug: 'admin', title: 'Admin' });
+
+		await Role.query().where('id', role.id).update({ isSystem: false });
+
+		const response = await client.delete('/admin/roles/admin').loginAs(user).redirects(0).withCsrfToken();
+
+		response.assertStatus(403);
+		assert.isNotNull(await Role.findBy('slug', 'admin'));
 	});
 
 	test('rejects deleting a role for a user without the members.manage permission', async ({ client }) => {

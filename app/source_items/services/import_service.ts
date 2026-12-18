@@ -279,9 +279,9 @@ export class ImportService {
 	}
 
 	private async authorizeApply(project: Project, actor: User, transaction?: TransactionClientContract) {
-		const slugs = await this.permissionResolver.permissionSlugs(actor, project, transaction);
+		const access = await this.permissionResolver.forScope(actor, project, transaction);
 
-		if (slugs !== 'all' && (!slugs.has(PERMISSION.ViewProject) || !slugs.has(PERMISSION.ImportTranslations))) {
+		if (!access.canAll([PERMISSION.ViewProject, PERMISSION.ImportTranslations])) {
 			throw new ImportForbiddenError("You don't have permission to import translations.");
 		}
 	}

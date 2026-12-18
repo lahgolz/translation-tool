@@ -57,7 +57,7 @@ export function RoleCard({ role }: { role: Data.Permissions.Role }) {
 				{role.description && <CardDescription>{role.description}</CardDescription>}
 
 				<CardAction className="flex items-center gap-2">
-					{!role.isSystem && (
+					{role.canDelete && (
 						<AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
 							<AlertDialogTrigger render={<Button variant="ghost" size="icon-sm" />}>
 								<Trash2Icon />

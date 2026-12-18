@@ -11,7 +11,7 @@ import { recognizedProject, rememberProjectScope } from './project_scope.ts';
 
 const HTTP_FORBIDDEN = 403;
 
-export type AclScope = 'global' | 'project' | 'any';
+export type AclScope = 'global' | 'project';
 export type AclOptions = string | { permission: string | string[]; scope: AclScope; redirectTo?: string };
 
 @inject()
@@ -54,10 +54,6 @@ export default class AclMiddleware {
 		permission: string | string[];
 		scope: AclScope;
 	}) {
-		if (scope === 'any') {
-			return this.permissionResolver.canInAnyScope(user, permission);
-		}
-
 		if (scope === 'project') {
 			const project =
 				recognizedProject(context) ?? (await this.projectQuery.findOptionalById(context.params.projectId));

@@ -1,14 +1,14 @@
 import string from '@adonisjs/core/helpers/string';
 import database from '@adonisjs/lucid/services/db';
-import { ModelRole, Permission } from '@holoyan/adonisjs-permissions';
+import { ModelRole } from '@holoyan/adonisjs-permissions';
 import type { PermissionInterface } from '@holoyan/adonisjs-permissions/types';
 import { ValidationError } from '@vinejs/vine';
 
 import { roleAssignmentBlocker } from '#memberships/queries/assignment_query';
 
-import { ADMIN_ROLE, SYSTEM_ROLE_SLUGS } from '../lib/catalogue.ts';
+import { ADMIN_ROLE, isProtectedRole, SYSTEM_ROLE_SLUGS } from '../lib/catalogue.ts';
 import Role from '../models/role.ts';
-import { rolePermissionsById } from '../queries/role_query.ts';
+import { permissionOptions, rolePermissionsById } from '../queries/permission_query.ts';
 import { DEFAULT_SCOPE, lockRoleCatalogue, syncRolePermissions } from './role_writes.ts';
 
 export interface RoleWithPermissions {
@@ -43,13 +43,7 @@ export class RoleService {
 		return database.transaction(async (transaction) => {
 			await lockRoleCatalogue(transaction);
 
-			const permissions = await Permission.query({ client: transaction })
-				.where('scope', DEFAULT_SCOPE)
-				.where('entityType', '*')
-				.whereNull('entityId')
-				.where('allowed', true)
-				.whereIn('slug', data.permissions)
-				.select('id');
+			const permissions = await permissionOptions(data.permissions, transaction);
 
 			if (permissions.length === 0) {
 				throw new ValidationError([
@@ -94,7 +88,7 @@ export class RoleService {
 				return 'missing';
 			}
 
-			if (locked.isSystem || locked.slug === ADMIN_ROLE.slug) {
+			if (isProtectedRole(locked)) {
 				return 'system';
 			}
 

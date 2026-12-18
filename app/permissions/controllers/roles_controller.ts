@@ -1,7 +1,7 @@
 import { inject } from '@adonisjs/core';
 import type { HttpContext } from '@adonisjs/core/http';
 
-import { RolePolicy } from '../policies/role_policy.ts';
+import { permissionOptions } from '../queries/permission_query.ts';
 import { RoleQuery } from '../queries/role_query.ts';
 import { RoleService } from '../services/role_service.ts';
 import PermissionTransformer from '../transformers/permission_transformer.ts';
@@ -14,13 +14,12 @@ const SYSTEM_ROLE_MESSAGE = 'Default roles cannot be deleted';
 @inject()
 export default class RolesController {
 	constructor(
-		private rolePolicy: RolePolicy,
 		private roleQuery: RoleQuery,
 		private roleService: RoleService,
 	) {}
 
 	async create({ inertia }: HttpContext) {
-		const permissions = await this.roleQuery.listPermissions();
+		const permissions = await permissionOptions();
 
 		return inertia.modal(
 			'admin/roles/create',
@@ -45,10 +44,6 @@ export default class RolesController {
 
 	async destroy({ params, response, session }: HttpContext) {
 		const role = await this.roleQuery.findBySlug(params.slug);
-
-		if (!this.rolePolicy.canDelete(role)) {
-			return response.abort({ message: SYSTEM_ROLE_MESSAGE }, HTTP_FORBIDDEN);
-		}
 
 		const result = await this.roleService.deleteRole(role);
 

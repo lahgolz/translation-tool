@@ -1,9 +1,10 @@
 import app from '@adonisjs/core/services/app';
-import { Acl } from '@holoyan/adonisjs-permissions';
+import { Acl, Permission } from '@holoyan/adonisjs-permissions';
 import { test } from '@japa/runner';
 
 import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
+import { permissionOptions } from '#permissions/queries/permission_query';
 import { createUserWithGrants, grantMembership } from '#test-helpers/grants';
 
 import { GrantService } from '../../services/grant_service.ts';
@@ -123,5 +124,63 @@ test.group('GrantService', () => {
 
 		assert.deepEqual(result, { success: false, error: 'You cannot grant permissions you do not have' });
 		assert.exists(manageable);
+	});
+
+	test('rejects denied and unsupported permission records even for administrators', async ({ assert }) => {
+		const actor = await UserFactory.create();
+		const admin = await createRoleWithPermissions('admin');
+
+		await actor.assignRole(admin.slug);
+
+		const allowed = await Acl.permission().create({ slug: 'project.view', title: 'View projects' });
+		const blocked = await Acl.permission().create({ slug: 'key.rename', title: 'Rename keys' });
+
+		await Permission.create({
+			slug: blocked.slug,
+			allowed: false,
+			scope: 'default',
+			entityType: '*',
+			entityId: null,
+		});
+		await Permission.create({
+			slug: 'project.manage',
+			allowed: true,
+			scope: 'other',
+			entityType: '*',
+			entityId: null,
+		});
+		await Permission.create({
+			slug: allowed.slug,
+			allowed: true,
+			scope: 'other',
+			entityType: '*',
+			entityId: null,
+		});
+
+		const options = await permissionOptions();
+
+		assert.deepEqual(
+			options.map(({ id }) => Number(id)),
+			[Number(allowed.id)],
+		);
+
+		const invalid = await grantService.resolve({
+			project: null,
+			input: { mode: 'permissions', permissions: [blocked.slug, 'project.manage'] },
+			actor,
+		});
+
+		assert.deepEqual(invalid, { success: false, error: 'Select at least one permission' });
+
+		const valid = await grantService.resolve({
+			project: null,
+			input: { mode: 'permissions', permissions: [allowed.slug, blocked.slug, 'project.manage'] },
+			actor,
+		});
+
+		assert.deepEqual(valid, {
+			success: true,
+			grant: { roleId: null, permissionIds: [Number(allowed.id)], languages: [] },
+		});
 	});
 });

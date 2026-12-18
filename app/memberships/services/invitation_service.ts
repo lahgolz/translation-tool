@@ -6,6 +6,7 @@ import mail from '@adonisjs/mail/services/main';
 import { DateTime } from 'luxon';
 import { randomBytes } from 'node:crypto';
 
+import { scopeEligiblePermissions } from '#permissions/queries/permission_query';
 import { lockAssignedRole, RoleUnavailable } from '#permissions/services/role_writes';
 import { InactiveProjectLanguages, lockLanguageScope } from '#projects/lib/project_language_scope';
 import type Project from '#projects/models/project';
@@ -65,7 +66,7 @@ export class InvitationService {
 		const query = Invitation.query()
 			.whereNull('acceptedAt')
 			.preload('role')
-			.preload('permissions')
+			.preload('permissions', scopeEligiblePermissions)
 			.preload('languages')
 			.preload('invitedBy')
 			.orderBy('createdAt', 'desc');
@@ -169,7 +170,7 @@ export class InvitationService {
 			.where('token', token)
 			.preload('project')
 			.preload('role')
-			.preload('permissions')
+			.preload('permissions', scopeEligiblePermissions)
 			.preload('languages')
 			.first();
 	}

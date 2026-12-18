@@ -1,11 +1,7 @@
 import { inject } from '@adonisjs/core';
 import type { QueryClientContract } from '@adonisjs/lucid/types/database';
 
-import {
-	languagesForPermission,
-	PermissionResolver,
-	permissionSlugsOf,
-} from '#memberships/services/permission_resolver';
+import { PermissionResolver } from '#memberships/services/permission_resolver';
 import { PERMISSION } from '#permissions/lib/catalogue';
 import type Project from '#projects/models/project';
 import type User from '#users/models/user';
@@ -60,30 +56,26 @@ export class KeyPolicy {
 	constructor(private permissionResolver: PermissionResolver) {}
 
 	async editorPermissions(user: User, project: Project, client?: QueryClientContract) {
-		const grants = await this.permissionResolver.grantsFor(user, project, client);
-		const slugs = grants === 'all' ? grants : permissionSlugsOf(grants);
-		const can = (permission: string) => slugs === 'all' || slugs.has(permission);
-		const languages = (permission: string) => (grants === 'all' ? null : languagesForPermission(grants, permission));
+		const access = await this.permissionResolver.forScope(user, project, client);
 
 		return {
-			canArchive: can(PERMISSION.ArchiveSourceItem),
-			canTrash: can(PERMISSION.DeleteSourceItem),
-			canEditSource: can(PERMISSION.UpdateSourceItem),
-			editableLanguageCodes: languages(PERMISSION.UpdateTranslation),
-			reviewableLanguageCodes: languages(PERMISSION.ReviewTranslation),
-			approvableLanguageCodes: languages(PERMISSION.ApproveTranslation),
+			canArchive: access.can(PERMISSION.ArchiveSourceItem),
+			canTrash: access.can(PERMISSION.DeleteSourceItem),
+			canEditSource: access.can(PERMISSION.UpdateSourceItem),
+			editableLanguageCodes: access.languagesFor(PERMISSION.UpdateTranslation),
+			reviewableLanguageCodes: access.languagesFor(PERMISSION.ReviewTranslation),
+			approvableLanguageCodes: access.languagesFor(PERMISSION.ApproveTranslation),
 		};
 	}
 
 	async permissions(user: User, project: Project, client?: QueryClientContract): Promise<KeyPermissions> {
-		const slugs = await this.permissionResolver.permissionSlugs(user, project, client);
-		const can = (permission: string) => slugs === 'all' || slugs.has(permission);
+		const access = await this.permissionResolver.forScope(user, project, client);
 
 		return {
-			canRename: can(PERMISSION.RenameKey),
-			canEditMetadata: can(PERMISSION.UpdateSourceItem),
-			canArchive: can(PERMISSION.ArchiveSourceItem),
-			canTrash: can(PERMISSION.DeleteSourceItem),
+			canRename: access.can(PERMISSION.RenameKey),
+			canEditMetadata: access.can(PERMISSION.UpdateSourceItem),
+			canArchive: access.can(PERMISSION.ArchiveSourceItem),
+			canTrash: access.can(PERMISSION.DeleteSourceItem),
 		};
 	}
 

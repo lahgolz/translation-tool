@@ -18,10 +18,10 @@ export class ProjectPolicy {
 	}
 
 	async access(user: User, project: Project) {
-		const permissions = await this.permissionResolver.permissionSlugs(user, project);
-		const canView = permissions === 'all' || permissions.has(PERMISSION.ViewProject);
-		const canManageProject = permissions === 'all' || permissions.has(PERMISSION.ManageProject);
-		const canManageMembers = permissions === 'all' || permissions.has(PERMISSION.ManageMembers);
+		const permissions = await this.permissionResolver.forScope(user, project);
+		const canView = permissions.can(PERMISSION.ViewProject);
+		const canManageProject = permissions.can(PERMISSION.ManageProject);
+		const canManageMembers = permissions.can(PERMISSION.ManageMembers);
 
 		const canOpenSettings = canManageProject || canManageMembers;
 		let destination: ProjectDestination | null = null;

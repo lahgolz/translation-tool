@@ -37,9 +37,14 @@ test.group('Projects (browser)', () => {
 
 		const list = await visit(route('projects.index'));
 
-		await list.assertVisible(list.locator('[title="English | English (en)"]'));
-		await list.assertVisible(list.locator('[title="English (United Kingdom) | English (United Kingdom) (en-GB)"]'));
-		await list.assertVisible(list.locator('[title="es-419"]'));
+		await list.assertVisible(list.getByRole('link', { name: 'Localized project: English | English', exact: true }));
+		await list.assertVisible(
+			list.getByRole('link', {
+				name: 'Localized project: English (United Kingdom) | English (United Kingdom)',
+				exact: true,
+			}),
+		);
+		await list.assertVisible(list.getByText('es-419', { exact: true }));
 
 		const overview = await visit(route('projects.show', { projectId: project.id }));
 
@@ -88,7 +93,7 @@ test.group('Projects (browser)', () => {
 		await page.assertTextContains('body', 'Marketing site');
 
 		await page.goto(route('projects.index'));
-		await page.getByRole('link', { name: 'Marketing site' }).click();
+		await page.getByRole('link', { name: 'Marketing site', exact: true }).click();
 
 		await page.assertPath(`/projects/${project.id}`);
 	});

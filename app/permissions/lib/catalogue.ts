@@ -108,3 +108,7 @@ export function permissionGroup(slug: string) {
 
 	return (definition && 'group' in definition ? definition.group : undefined) ?? slug.split('.', 1)[0];
 }
+
+export function isProtectedRole(role: { isSystem: boolean; slug: string }) {
+	return role.isSystem || role.slug === ADMIN_ROLE.slug;
+}
