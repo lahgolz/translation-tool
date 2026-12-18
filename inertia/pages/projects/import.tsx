@@ -17,7 +17,7 @@ import {
 	BreadcrumbSeparator,
 } from '~/components/ui/breadcrumb';
 import { FieldError } from '~/components/ui/field';
-import { findLanguage, formatLanguageLabel, sortProjectLanguages } from '~/lib/languages';
+import { languageChoice, formatLanguageLabel, sortProjectLanguages } from '~/lib/languages';
 import { useImportSession } from '~/lib/source-items/use-import-session';
 import type { InertiaProps } from '~/types';
 
@@ -42,9 +42,9 @@ export default function ImportsCreate({ project, breadcrumbs, namespaces, limits
 	const { step, draft, detected, preview, error, isProcessing } = session;
 
 	const languageChoices = sortProjectLanguages(project.languages, project.defaultLanguage).map((code) => {
-		const language = findLanguage(code);
+		const language = languageChoice(code);
 
-		return { value: code, label: language ? formatLanguageLabel(language) : code };
+		return { value: code, label: formatLanguageLabel(language) };
 	});
 	const namespaceChoices = namespaces.flatMap((namespace) => (namespace.value ? [namespace.value] : []));
 

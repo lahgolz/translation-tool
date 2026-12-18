@@ -1,4 +1,4 @@
-import { belongsTo, hasMany, manyToMany } from '@adonisjs/lucid/orm';
+import { belongsTo, hasMany, manyToMany, scope } from '@adonisjs/lucid/orm';
 import type { BelongsTo, HasMany, ManyToMany } from '@adonisjs/lucid/types/relations';
 import { Permission } from '@holoyan/adonisjs-permissions';
 import { DateTime } from 'luxon';
@@ -11,6 +11,10 @@ import User from '#users/models/user';
 import InvitationLanguage from './invitation_language.ts';
 
 export default class Invitation extends InvitationSchema {
+	static readonly pending = scope((query) => {
+		query.whereNull('acceptedAt').where('expiresAt', '>=', DateTime.now().toSQL());
+	});
+
 	@belongsTo(() => Project)
 	declare project: BelongsTo<typeof Project> | null;
 

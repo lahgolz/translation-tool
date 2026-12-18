@@ -3,10 +3,8 @@ import database from '@adonisjs/lucid/services/db';
 import { ModelRole, Permission } from '@holoyan/adonisjs-permissions';
 import type { PermissionInterface } from '@holoyan/adonisjs-permissions/types';
 import { ValidationError } from '@vinejs/vine';
-import { DateTime } from 'luxon';
 
-import Invitation from '#memberships/models/invitation';
-import Membership from '#memberships/models/membership';
+import { roleAssignmentBlocker } from '#memberships/queries/assignment_query';
 
 import { ADMIN_ROLE, SYSTEM_ROLE_SLUGS } from '../lib/catalogue.ts';
 import Role from '../models/role.ts';
@@ -100,28 +98,19 @@ export class RoleService {
 				return 'system';
 			}
 
-			const membership = await Membership.query({ client: transaction })
-				.select('id')
-				.where('roleId', locked.id)
-				.first();
 			const directAssignment = await ModelRole.query({ client: transaction })
 				.select('id')
 				.where('roleId', locked.id)
 				.first();
 
-			if (membership || directAssignment) {
+			if (directAssignment) {
 				return 'memberships';
 			}
 
-			const pending = await Invitation.query({ client: transaction })
-				.select('id')
-				.where('roleId', locked.id)
-				.whereNull('acceptedAt')
-				.where('expiresAt', '>=', DateTime.now().toSQL())
-				.first();
+			const blocker = await roleAssignmentBlocker(Number(locked.id), transaction);
 
-			if (pending) {
-				return 'invitations';
+			if (blocker) {
+				return blocker;
 			}
 
 			await syncRolePermissions(locked, [], transaction);

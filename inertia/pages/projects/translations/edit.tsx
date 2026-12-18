@@ -25,7 +25,7 @@ import {
 import { Field, FieldError, FieldGroup, FieldLabel } from '~/components/ui/field';
 import { Textarea } from '~/components/ui/textarea';
 import { TooltipProvider } from '~/components/ui/tooltip';
-import { findLanguage, formatLanguageLabel } from '~/lib/languages';
+import { languageChoice, formatLanguageLabel } from '~/lib/languages';
 import {
 	closeEditorModal,
 	EDITOR_MUTATION_OPTIONS,
@@ -120,8 +120,8 @@ export default function TranslationEdit({
 		setPending(false);
 	};
 
-	const language = findLanguage(languageCode);
-	const languageLabel = language ? formatLanguageLabel(language) : languageCode;
+	const language = languageChoice(languageCode);
+	const languageLabel = formatLanguageLabel(language);
 	const disabled = readOnly || !canEdit;
 	const fieldLabel = isSourceMode ? 'Source text' : 'Translation';
 	const canReviewActions = reviewDecisions.length > 0;

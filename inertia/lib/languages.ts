@@ -699,6 +699,10 @@ export function languageChoice(code: string): LanguageChoice {
 	return findLanguage(code) ?? { code, name: code };
 }
 
+export function formatCompactLanguageLabel(language: LanguageChoice): string {
+	return language.nativeName === undefined ? language.code : `${language.name} (${language.code})`;
+}
+
 export function sortProjectLanguages(codes: string[], defaultLanguage: string): string[] {
 	return codes.toSorted((a, b) => {
 		if (a === defaultLanguage) {
@@ -709,10 +713,10 @@ export function sortProjectLanguages(codes: string[], defaultLanguage: string): 
 			return 1;
 		}
 
-		const nameA = findLanguage(a)?.name ?? a;
-		const nameB = findLanguage(b)?.name ?? b;
+		const nameA = languageChoice(a).name;
+		const nameB = languageChoice(b).name;
 
-		return nameA.localeCompare(nameB);
+		return nameA.localeCompare(nameB) || a.localeCompare(b);
 	});
 }
 

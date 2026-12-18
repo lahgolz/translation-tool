@@ -1,11 +1,13 @@
 // oxlint-disable unbound-method
 
+import app from '@adonisjs/core/services/app';
 import drive from '@adonisjs/drive/services/main';
 import { test } from '@japa/runner';
 
 import { ProjectFactory } from '#database/factories/project_factory';
 import Membership from '#memberships/models/membership';
 import Project from '#projects/models/project';
+import { SourceItemService } from '#source_items/services/source_item_service';
 import { PNG_BUFFER } from '#test-helpers/files';
 import { createUserWithGrants } from '#test-helpers/grants';
 
@@ -14,6 +16,52 @@ async function createProjectManager() {
 }
 
 test.group('Projects (browser)', () => {
+	test('distinguishes stored language codes on project cards, in the editor and export choices', async ({
+		visit,
+		route,
+		browserContext,
+	}) => {
+		const project = await ProjectFactory.merge({ name: 'Localized project', defaultLanguage: 'en' }).create();
+
+		await project
+			.related('languages')
+			.createMany([{ languageCode: 'en' }, { languageCode: 'en-GB' }, { languageCode: 'es-419' }]);
+
+		const user = await createUserWithGrants(['project.view', 'translation.export'], project);
+		const sourceItems = await app.container.make(SourceItemService);
+
+		await sourceItems.createKey({ project, data: { keyName: 'title', sourceText: 'Title' }, actor: user });
+
+		await visit(route('home'));
+		await browserContext.loginAs(user);
+
+		const list = await visit(route('projects.index'));
+
+		await list.assertVisible(list.locator('[title="English | English (en)"]'));
+		await list.assertVisible(list.locator('[title="English (United Kingdom) | English (United Kingdom) (en-GB)"]'));
+		await list.assertVisible(list.locator('[title="es-419"]'));
+
+		const overview = await visit(route('projects.show', { projectId: project.id }));
+
+		await overview.getByRole('link', { name: 'es-419', exact: true }).waitFor();
+		await overview.getByRole('button', { name: 'Export', exact: true }).click();
+		await overview.getByRole('combobox', { name: 'Languages', exact: true }).click();
+
+		for (const name of [
+			'English | English (en)',
+			'English (United Kingdom) | English (United Kingdom) (en-GB)',
+			'es-419',
+		]) {
+			await overview.getByRole('option', { name, exact: true }).waitFor();
+		}
+
+		const editor = await visit(route('projects.translations.index', { projectId: project.id }));
+
+		for (const name of ['English (en)', 'English (en-GB)', 'es-419']) {
+			await editor.getByRole('columnheader', { name, exact: true }).waitFor();
+		}
+	});
+
 	test('creates a project and switches to it from the list', async ({ visit, route, browserContext }) => {
 		await visit(route('home'));
 

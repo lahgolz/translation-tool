@@ -6,6 +6,7 @@ import { projectForRequest } from '#permissions/middleware/project_scope';
 import { ProjectPolicy } from '../policies/project_policy.ts';
 import { ProjectPageService } from '../services/project_page_service.ts';
 import { ProjectService } from '../services/project_service.ts';
+import ProjectCardTransformer from '../transformers/project_card_transformer.ts';
 import ProjectTransformer from '../transformers/project_transformer.ts';
 import { createProjectValidator, updateProjectValidator } from '../validators/projects.ts';
 
@@ -19,11 +20,10 @@ export default class ProjectsController {
 
 	async index({ auth, inertia }: HttpContext) {
 		const user = auth.getUserOrFail();
-		const { projects, projectNavigation, canCreate } = await this.projectPageService.index(user);
+		const { projects, canCreate } = await this.projectPageService.index(user);
 
 		return inertia.render('projects/index', {
-			projects: ProjectTransformer.transform(projects),
-			projectNavigation,
+			projects: ProjectCardTransformer.transform(projects),
 			canCreate,
 		});
 	}

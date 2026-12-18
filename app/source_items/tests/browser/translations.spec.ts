@@ -113,7 +113,7 @@ test.group('Translations (browser)', () => {
 		const page = await visit(indexUrl);
 
 		const rows = page.getByRole('row');
-		const target = page.getByRole('link', { name: 'Edit key.105 in French' });
+		const target = page.getByRole('link', { name: 'Edit key.105 in French (fr)' });
 		const firstPageEnd = page.getByRole('link', { name: 'key.050', exact: true });
 		const secondPageEnd = page.getByRole('link', { name: 'key.100', exact: true });
 
@@ -312,7 +312,7 @@ test.group('Translations (browser)', () => {
 			route('projects.translations.index', { projectId: project.id }, { qs: { languages: 'en,fr' } }),
 		);
 
-		await indexPage.getByRole('link', { name: 'Edit auth.title in French' }).click();
+		await indexPage.getByRole('link', { name: 'Edit auth.title in French (fr)' }).click();
 		await indexPage.getByLabel('Translation').fill('Se connecter');
 
 		await indexPage.assertTextContains('body', 'characters over the limit');
@@ -447,7 +447,7 @@ test.group('Translations (browser)', () => {
 
 		const page = await visit(route('projects.translations.index', { projectId: project.id }));
 
-		await page.getByRole('columnheader', { name: 'French' }).waitFor();
+		await page.getByRole('columnheader', { name: 'French (fr)', exact: true }).waitFor();
 		await page.getByRole('link', { name: 'title', exact: true }).click();
 		await page.getByLabel('Key name').fill('title.updated');
 
@@ -456,7 +456,7 @@ test.group('Translations (browser)', () => {
 		await projects.removeLanguage(project, 'fr');
 
 		await page.getByRole('button', { name: 'Save changes' }).click();
-		await page.getByRole('columnheader', { name: 'French' }).waitFor({ state: 'detached' });
+		await page.getByRole('columnheader', { name: 'French (fr)', exact: true }).waitFor({ state: 'detached' });
 		await page.getByRole('link', { name: 'title.updated', exact: true }).waitFor();
 	});
 
@@ -531,9 +531,9 @@ test.group('Translations (browser)', () => {
 		assert.equal(paginationAttempts, 1);
 		assert.equal(await page.getByRole('row').count(), 51);
 
-		await page.getByRole('columnheader', { name: 'French' }).waitFor();
+		await page.getByRole('columnheader', { name: 'French (fr)', exact: true }).waitFor();
 		await retry.click();
-		await page.getByRole('columnheader', { name: 'French' }).waitFor({ state: 'detached' });
+		await page.getByRole('columnheader', { name: 'French (fr)', exact: true }).waitFor({ state: 'detached' });
 
 		assert.equal(resetAttempts, 2);
 		assert.equal(new URL(page.url()).searchParams.get('languages'), 'en,fr');
@@ -584,7 +584,7 @@ test.group('Translations (browser)', () => {
 		assert.equal(await dialog.getByLabel('Namespace', { exact: true }).inputValue(), 'cart');
 
 		await dialog.getByRole('button', { name: 'Cancel' }).click();
-		await page.getByRole('link', { name: 'Edit cart / title in French', exact: true }).click();
+		await page.getByRole('link', { name: 'Edit cart / title in French (fr)', exact: true }).click();
 		await dialog.getByText('Namespace: cart').waitFor();
 		await dialog.getByRole('heading', { name: 'Translate title' }).waitFor();
 	});
@@ -731,7 +731,7 @@ test.group('Translations (browser)', () => {
 
 		const page = await visit(route('projects.translations.index', { projectId: project.id }));
 
-		await page.getByRole('link', { name: 'Edit title in French' }).click();
+		await page.getByRole('link', { name: 'Edit title in French (fr)' }).click();
 
 		const draft = page.getByRole('textbox', { name: 'Translation', exact: true });
 

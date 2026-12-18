@@ -137,7 +137,10 @@ export function ProjectPictureDialog({ project }: { project: Data.Projects.Proje
 							handleOpenChange(false);
 						}
 					},
-					onError: () => setError('Could not upload the picture. Please try again.'),
+					onError: (errors) =>
+						setError(
+							typeof errors.picture === 'string' ? errors.picture : 'Could not upload the picture. Please try again.',
+						),
 					onFinish: () => setProcessing(false),
 				},
 			);
@@ -160,7 +163,10 @@ export function ProjectPictureDialog({ project }: { project: Data.Projects.Proje
 						handleOpenChange(false);
 					}
 				},
-				onError: () => setError('Could not remove the picture. Please try again.'),
+				onError: (errors) =>
+					setError(
+						typeof errors.picture === 'string' ? errors.picture : 'Could not remove the picture. Please try again.',
+					),
 				onFinish: () => setProcessing(false),
 			},
 		);

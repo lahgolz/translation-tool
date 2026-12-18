@@ -236,6 +236,25 @@ test.group('Roles admin', () => {
 
 		await invitation.save();
 
+		const accepted = await Invitation.create({
+			roleId: Number(role.id),
+			email: 'accepted@example.com',
+			token: 'b'.repeat(64),
+			acceptedAt: DateTime.now(),
+			expiresAt: DateTime.now().plus({ days: 1 }),
+		});
+		const revoked = await Invitation.create({
+			roleId: Number(role.id),
+			email: 'revoked@example.com',
+			token: 'c'.repeat(64),
+			expiresAt: DateTime.now().plus({ days: 1 }),
+		});
+		const stillPending = await remove();
+
+		stillPending.assertFlashMessage('error', 'Revoke pending invitations using this role before deleting it.');
+
+		await revoked.delete();
+
 		const deleted = await remove();
 
 		deleted.assertFlashMessage('success', 'Role deleted');
@@ -245,6 +264,11 @@ test.group('Roles admin', () => {
 
 		assert.isNull(invitation.roleId);
 		assert.isTrue(invitation.isExpired);
+
+		await accepted.refresh();
+
+		assert.isNull(accepted.roleId);
+		assert.isTrue(accepted.isAccepted);
 	});
 
 	test('reconciles all built-in grants in place and preserves custom rows on rerun', async ({ assert }) => {

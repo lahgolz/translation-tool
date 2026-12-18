@@ -17,7 +17,7 @@ import {
 } from '~/components/ui/dialog';
 import { Field, FieldError, FieldGroup, FieldLabel, FieldSet } from '~/components/ui/field';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select';
-import { findLanguage, formatLanguageLabel, sortProjectLanguages } from '~/lib/languages';
+import { languageChoice, formatLanguageLabel, sortProjectLanguages } from '~/lib/languages';
 import { downloadExport, type ExportSelection } from '~/lib/source-items/download-export';
 import { translationStateLabel } from '~/lib/source-items/translation-state';
 import type { InertiaProps } from '~/types';
@@ -87,9 +87,9 @@ export default function ExportsCreate({
 	};
 
 	const languageChoices = sortProjectLanguages(project.languages, project.defaultLanguage).map((code) => {
-		const language = findLanguage(code);
+		const language = languageChoice(code);
 
-		return { value: code, label: language ? formatLanguageLabel(language) : code };
+		return { value: code, label: formatLanguageLabel(language) };
 	});
 	const stateChoices = stateOptions.map((state) => ({ value: state, label: translationStateLabel(state) }));
 	const namespaceChoices = namespaces.map((namespace) => ({

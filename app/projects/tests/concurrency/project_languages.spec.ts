@@ -2,6 +2,8 @@ import app from '@adonisjs/core/services/app';
 import { test } from '@japa/runner';
 
 import { ProjectFactory } from '#database/factories/project_factory';
+import { UserFactory } from '#database/factories/user_factory';
+import { MembershipService } from '#memberships/services/membership_service';
 import Project from '#projects/models/project';
 import { ProjectService } from '#projects/services/project_service';
 
@@ -38,5 +40,30 @@ test.group('Concurrent project language changes', () => {
 			current.languages.map((language) => language.languageCode),
 			current.defaultLanguage,
 		);
+	});
+
+	test('serializes the first language assignment against language removal', async ({ assert }) => {
+		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+
+		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
+
+		const user = await UserFactory.create();
+		const membershipService = await app.container.make(MembershipService);
+		const [assignment, removal] = await Promise.allSettled([
+			membershipService.create({ user, project, grant: { roleId: null, permissionIds: [], languages: ['fr'] } }),
+			projectService.removeLanguage(project, 'fr'),
+		]);
+		const language = await project.related('languages').query().where('languageCode', 'fr').first();
+
+		assert.equal(removal.status, 'fulfilled');
+
+		if (assignment.status === 'fulfilled') {
+			assert.deepEqual(removal, { status: 'fulfilled', value: 'memberships' });
+			assert.isNotNull(language);
+		} else {
+			assert.match(String(assignment.reason), /active languages/);
+			assert.deepEqual(removal, { status: 'fulfilled', value: 'removed' });
+			assert.isNull(language);
+		}
 	});
 });

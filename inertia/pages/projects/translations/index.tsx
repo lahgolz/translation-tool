@@ -24,7 +24,7 @@ import { Button } from '~/components/ui/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '~/components/ui/empty';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '~/components/ui/table';
 import { TooltipProvider } from '~/components/ui/tooltip';
-import { findLanguage } from '~/lib/languages';
+import { formatCompactLanguageLabel, languageChoice } from '~/lib/languages';
 import { reloadEditorWindow, type EditorWindow, type EditorChange } from '~/lib/source-items/editor-navigation';
 import { qualifiedKeyName } from '~/lib/source-items/key-identity';
 import type { InertiaProps } from '~/types';
@@ -198,13 +198,15 @@ export default function TranslationsIndex({
 									<TableHead className="w-56">Key</TableHead>
 
 									{languages.map((code) => {
-										const language = findLanguage(code);
+										const language = languageChoice(code);
 
 										return (
 											<TableHead key={code}>
 												<span className="flex items-center gap-1.5">
-													{language && <FlagIcon countryCode={language.countryCode} variant="rectangle" />}
-													{language ? language.name : code}
+													{'countryCode' in language && (
+														<FlagIcon countryCode={language.countryCode} variant="rectangle" />
+													)}
+													{formatCompactLanguageLabel(language)}
 												</span>
 											</TableHead>
 										);
@@ -251,7 +253,7 @@ export default function TranslationsIndex({
 											const canOpen = translation.canEdit || translation.reviewDecisions.length > 0;
 											const translationState = translation.state;
 											const content = <span>{translation.text}</span>;
-											const editLabel = `Edit ${qualifiedKeyName(key)} in ${findLanguage(code)?.name ?? code}`;
+											const editLabel = `Edit ${qualifiedKeyName(key)} in ${formatCompactLanguageLabel(languageChoice(code))}`;
 
 											return (
 												<TableCell

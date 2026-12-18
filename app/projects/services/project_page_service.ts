@@ -26,21 +26,18 @@ export class ProjectPageService {
 		]);
 		const candidates = await this.projectQuery.listForIds(accessibleProjectIds);
 		const entries = await Promise.all(
-			candidates.map(async (project) => ({
-				project,
-				access: await this.projectPolicy.access(user, project),
-			})),
+			candidates.map(async (project) => {
+				const access = await this.projectPolicy.access(user, project);
+
+				return access.destination
+					? { project, destination: access.destination, showSettingsAction: access.canView && access.canOpenSettings }
+					: null;
+			}),
 		);
-		const visible = entries.filter(({ access }) => access.canView || access.canOpenSettings);
+		const visible = entries.filter((entry) => entry !== null);
 
 		return {
-			projects: visible.map(({ project }) => project),
-			projectNavigation: Object.fromEntries(
-				visible.map(({ project, access }) => [
-					project.id,
-					{ canView: access.canView, canOpenSettings: access.canOpenSettings },
-				]),
-			),
+			projects: visible,
 			canCreate,
 		};
 	}

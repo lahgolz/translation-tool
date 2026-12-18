@@ -1,9 +1,11 @@
+import { MultipartFile } from '@adonisjs/core/bodyparser';
 import app from '@adonisjs/core/services/app';
 import drive from '@adonisjs/drive/services/main';
 import database from '@adonisjs/lucid/services/db';
 import { Acl } from '@holoyan/adonisjs-permissions';
 import { test } from '@japa/runner';
 import { DateTime } from 'luxon';
+import { mock } from 'node:test';
 
 import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
@@ -56,8 +58,7 @@ test.group('Projects', () => {
 		const list = await client.get('/projects').loginAs(user).withInertia();
 
 		list.assertInertiaPropsContains({
-			projects: [{ id: project.id }],
-			projectNavigation: { [project.id]: { canView: false, canOpenSettings: true } },
+			projects: [{ id: project.id, destination: 'projects.settings', showSettingsAction: false }],
 			canCreate: false,
 		});
 
@@ -72,6 +73,33 @@ test.group('Projects', () => {
 		const create = await client.get('/projects/create').loginAs(user);
 
 		create.assertStatus(403);
+	});
+
+	test('selects one policy destination for each visible project card', async ({ client, assert }) => {
+		const user = await UserFactory.create();
+		const [view, settings, both, hidden] = await ProjectFactory.createMany(4);
+
+		await grantMembership(user, ['project.view'], view);
+		await grantMembership(user, ['members.manage'], settings);
+		await grantMembership(user, ['project.view', 'project.manage'], both);
+
+		const page = await client.get('/projects').loginAs(user).withInertia();
+		const cards = page.inertiaProps.projects as { id: number; destination: string; showSettingsAction: boolean }[];
+
+		assert.lengthOf(cards, 3);
+		assert.isFalse(cards.some((card) => card.id === hidden.id));
+		assert.deepInclude(
+			cards.find((card) => card.id === view.id),
+			{ destination: 'projects.show', showSettingsAction: false },
+		);
+		assert.deepInclude(
+			cards.find((card) => card.id === settings.id),
+			{ destination: 'projects.settings', showSettingsAction: false },
+		);
+		assert.deepInclude(
+			cards.find((card) => card.id === both.id),
+			{ destination: 'projects.show', showSettingsAction: true },
+		);
 	});
 
 	test('shares grant reads across project cards and reuses the project resolved by ACL', async ({
@@ -317,6 +345,39 @@ test.group('Projects', () => {
 		});
 	});
 
+	test('rejects duplicate initial language codes before picture staging', async ({ client, assert }) => {
+		using disk = drive.fake('s3');
+		const user = await createProjectManager();
+		const response = await client
+			.post('/projects')
+			.loginAs(user)
+			.withInertia()
+			.withCsrfToken()
+			.header('referer', '/projects/create')
+			.json({ name: 'Duplicate languages', languages: ['en', 'en'], defaultLanguage: 'en' });
+
+		response.assertInertiaPropsContains({ errors: { languages: 'Each language can only be selected once.' } });
+
+		let wasUploaded = false;
+
+		await assert.rejects(async () =>
+			projectService.createProject({
+				name: 'Duplicate languages',
+				languages: ['en', 'en'],
+				defaultLanguage: 'en',
+				picture: {
+					extname: 'png',
+					async moveToDisk(key: string) {
+						wasUploaded = true;
+						await disk.put(key, 'picture');
+					},
+				},
+			}),
+		);
+		assert.isFalse(wasUploaded);
+		assert.isNull(await Project.findBy('name', 'Duplicate languages'));
+	});
+
 	test('shows a project by ID', async ({ client, assert }) => {
 		const user = await createProjectManager();
 		const project = await Project.create({
@@ -528,7 +589,7 @@ test.group('Projects', () => {
 			},
 		};
 
-		await assert.rejects(async () => projectService.updatePicture(project, picture), /Storage interrupted/);
+		await assert.rejects(async () => projectService.updatePicture(project, picture), /Validation failure/);
 
 		await project.refresh();
 
@@ -538,7 +599,65 @@ test.group('Projects', () => {
 		disk.assertMissing(staged);
 	});
 
-	test('cleans up an uploaded image when project creation rolls back', async ({ assert }) => {
+	test('returns the same picture validation error for creation and replacement storage failures', async ({
+		client,
+		assert,
+		cleanup,
+	}) => {
+		using disk = drive.fake('s3');
+		const user = await createProjectManager();
+		const project = await ProjectFactory.merge({ picture: 'projects/current.png' }).create();
+
+		await disk.put('projects/current.png', 'current-image');
+
+		const staged: string[] = [];
+		const failure = mock.method(MultipartFile.prototype, 'moveToDisk', async (key: string) => {
+			staged.push(key);
+
+			await disk.put(key, 'partial-image');
+
+			throw new Error('Storage interrupted');
+		});
+
+		cleanup(() => failure.mock.restore());
+
+		const errors = { picture: 'Could not upload the picture. Please try again.' };
+		const create = await client
+			.post('/projects')
+			.loginAs(user)
+			.withInertia()
+			.withCsrfToken()
+			.header('referer', '/projects/create')
+			.field('name', 'Failed project picture')
+			.field('languages[]', 'en')
+			.field('defaultLanguage', 'en')
+			.file('picture', PNG_BUFFER, { filename: 'picture.png', contentType: 'image/png' });
+
+		create.assertInertiaPropsContains({ errors });
+
+		const replace = await client
+			.post(`/projects/${project.id}/picture`)
+			.loginAs(user)
+			.withInertia()
+			.withCsrfToken()
+			.header('referer', `/projects/${project.id}/settings`)
+			.file('picture', PNG_BUFFER, { filename: 'picture.png', contentType: 'image/png' });
+
+		replace.assertInertiaPropsContains({ errors });
+
+		await project.refresh();
+
+		assert.equal(project.picture, 'projects/current.png');
+		assert.isNull(await Project.findBy('name', 'Failed project picture'));
+		assert.lengthOf(staged, 2);
+		disk.assertExists('projects/current.png');
+
+		for (const key of staged) {
+			disk.assertMissing(key);
+		}
+	});
+
+	test('cleans up an uploaded image when project creation rolls back', async ({ assert, cleanup }) => {
 		using disk = drive.fake('s3');
 		let staged = '';
 		const picture = {
@@ -550,16 +669,57 @@ test.group('Projects', () => {
 			},
 		};
 
-		await assert.rejects(async () =>
-			projectService.createProject({
-				name: 'Rollback project',
-				languages: ['en', 'en'],
-				defaultLanguage: 'en',
-				picture,
-			}),
+		const failure = mock.method(Project, 'create', async () => {
+			throw new Error('Persistence interrupted');
+		});
+
+		cleanup(() => failure.mock.restore());
+
+		await assert.rejects(
+			async () =>
+				projectService.createProject({
+					name: 'Rollback project',
+					languages: ['en'],
+					defaultLanguage: 'en',
+					picture,
+				}),
+			/Persistence interrupted/,
 		);
 
 		assert.isNull(await Project.findBy('name', 'Rollback project'));
+		assert.isNotEmpty(staged);
+		disk.assertMissing(staged);
+	});
+
+	test('keeps the existing image and releases the staged file on a persistence failure', async ({
+		assert,
+		cleanup,
+	}) => {
+		using disk = drive.fake('s3');
+		const project = await ProjectFactory.merge({ picture: 'projects/current.png' }).create();
+
+		await disk.put('projects/current.png', 'current-image');
+
+		let staged = '';
+		const picture = {
+			extname: 'png',
+			async moveToDisk(key: string) {
+				staged = key;
+
+				await disk.put(key, 'replacement');
+			},
+		};
+		const failure = mock.method(Project.prototype, 'save', async () => {
+			throw new Error('Persistence interrupted');
+		});
+
+		cleanup(() => failure.mock.restore());
+
+		await assert.rejects(async () => projectService.updatePicture(project, picture), /Persistence interrupted/);
+		await project.refresh();
+
+		assert.equal(project.picture, 'projects/current.png');
+		disk.assertExists('projects/current.png');
 		assert.isNotEmpty(staged);
 		disk.assertMissing(staged);
 	});
@@ -776,6 +936,28 @@ test.group('Projects', () => {
 
 		await invitation.save();
 
+		const accepted = await invitationService.create({
+			email: 'accepted@example.test',
+			project,
+			grant: { roleId: null, permissionIds: [], languages: ['fr'] },
+			invitedBy: manager,
+		});
+		accepted.acceptedAt = DateTime.now();
+
+		await accepted.save();
+
+		const revoked = await invitationService.create({
+			email: 'revoked@example.test',
+			project,
+			grant: { roleId: null, permissionIds: [], languages: ['fr'] },
+			invitedBy: manager,
+		});
+		const pendingAgain = await remove();
+
+		pendingAgain.assertFlashMessage('error', 'Revoke pending invitations for this language before removing it');
+
+		await revoked.delete();
+
 		const removed = await remove();
 
 		removed.assertFlashMessage('success', 'Language removed');
@@ -786,6 +968,7 @@ test.group('Projects', () => {
 
 		assert.isNull(await project.related('languages').query().where('languageCode', 'fr').first());
 		assert.isNotNull(await invitation.related('languages').query().where('languageCode', 'fr').first());
+		assert.isNotNull(await accepted.related('languages').query().where('languageCode', 'fr').first());
 	});
 
 	test('rejects assignments and legacy invitation acceptance for removed languages', async ({ assert }) => {

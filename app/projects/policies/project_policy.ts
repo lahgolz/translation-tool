@@ -7,6 +7,7 @@ import type User from '#users/models/user';
 import type Project from '../models/project.ts';
 
 export const PROJECT_SETTINGS = [PERMISSION.ManageProject, PERMISSION.ManageMembers];
+export type ProjectDestination = 'projects.show' | 'projects.settings';
 
 @inject()
 export class ProjectPolicy {
@@ -22,17 +23,22 @@ export class ProjectPolicy {
 		const canManageProject = permissions === 'all' || permissions.has(PERMISSION.ManageProject);
 		const canManageMembers = permissions === 'all' || permissions.has(PERMISSION.ManageMembers);
 
-		return { canView, canManageProject, canManageMembers, canOpenSettings: canManageProject || canManageMembers };
+		const canOpenSettings = canManageProject || canManageMembers;
+		let destination: ProjectDestination | null = null;
+
+		if (canView) {
+			destination = 'projects.show';
+		} else if (canOpenSettings) {
+			destination = 'projects.settings';
+		}
+
+		return { canView, canManageProject, canManageMembers, canOpenSettings, destination };
 	}
 
 	async destination(user: User, project: Project) {
-		const { canView, canOpenSettings } = await this.access(user, project);
+		const access = await this.access(user, project);
 
-		if (canView) {
-			return 'projects.show';
-		}
-
-		return canOpenSettings ? 'projects.settings' : null;
+		return access.destination;
 	}
 
 	async canExport(user: User, project: Project) {

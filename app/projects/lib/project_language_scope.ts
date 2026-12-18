@@ -1,4 +1,5 @@
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database';
+import { ValidationError } from '@vinejs/vine';
 
 import Project from '../models/project.ts';
 import ProjectLanguage from '../models/project_language.ts';
@@ -6,6 +7,28 @@ import ProjectLanguage from '../models/project_language.ts';
 export class InactiveProjectLanguages extends Error {
 	constructor() {
 		super('Languages must be active languages of this project');
+	}
+}
+
+export function assertInitialProjectLanguages(languages: string[], defaultLanguage: string) {
+	if (languages.length === 0) {
+		throw new ValidationError([{ field: 'languages', message: 'Select at least one language.', rule: 'languages' }]);
+	}
+
+	if (new Set(languages).size !== languages.length) {
+		throw new ValidationError([
+			{
+				field: 'languages',
+				message: 'Each language can only be selected once.',
+				rule: 'languages',
+			},
+		]);
+	}
+
+	if (!languages.includes(defaultLanguage)) {
+		throw new ValidationError([
+			{ field: 'defaultLanguage', message: 'The selected defaultLanguage is invalid', rule: 'defaultLanguage' },
+		]);
 	}
 }
 

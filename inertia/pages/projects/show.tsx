@@ -16,7 +16,7 @@ import {
 	BreadcrumbSeparator,
 } from '~/components/ui/breadcrumb';
 import { Button, buttonVariants } from '~/components/ui/button';
-import { findLanguage, formatLanguageLabel, sortProjectLanguages } from '~/lib/languages';
+import { languageChoice, formatLanguageLabel, sortProjectLanguages } from '~/lib/languages';
 import type { InertiaProps } from '~/types';
 
 type PageProps = InertiaProps<{
@@ -90,14 +90,14 @@ export default function ProjectsShow({ project, breadcrumbs, canOpenSettings, ca
 
 			<div className="flex flex-col gap-3">
 				{sortProjectLanguages(project.languages, project.defaultLanguage).map((code) => {
-					const language = findLanguage(code);
+					const language = languageChoice(code);
 
 					return (
 						<div key={code} className="relative">
 							<div className="absolute inset-0 [&>a]:block [&>a]:size-full">
 								<Link
 									href={urlFor('projects.translations.index', { projectId: project.id }, { qs: { languages: code } })}
-									aria-label={language ? formatLanguageLabel(language) : code}
+									aria-label={formatLanguageLabel(language)}
 								/>
 							</div>
 							<LanguageCard code={code} />

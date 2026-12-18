@@ -18,7 +18,7 @@ import {
 } from '~/components/ui/alert-dialog';
 import { Button } from '~/components/ui/button';
 import { Card, CardAction, CardHeader, CardTitle } from '~/components/ui/card';
-import { findLanguage, formatLanguageLabel } from '~/lib/languages';
+import { languageChoice, formatLanguageLabel } from '~/lib/languages';
 
 export function LanguageListItem({ project, code }: { project: Data.Projects.Project; code: string }) {
 	const router = useRouter();
@@ -29,8 +29,8 @@ export function LanguageListItem({ project, code }: { project: Data.Projects.Pro
 	const [settingDefault, setSettingDefault] = useState(false);
 
 	const isDefault = code === project.defaultLanguage;
-	const language = findLanguage(code);
-	const label = language ? formatLanguageLabel(language) : code;
+	const language = languageChoice(code);
+	const label = formatLanguageLabel(language);
 
 	const handleDelete = () => {
 		setDeleting(true);
@@ -74,7 +74,7 @@ export function LanguageListItem({ project, code }: { project: Data.Projects.Pro
 		<Card size="sm">
 			<CardHeader>
 				<div className="flex items-center gap-3">
-					{language ? (
+					{'countryCode' in language ? (
 						<FlagIcon countryCode={language.countryCode} className="h-8 w-11 rounded-md" />
 					) : (
 						<div className="bg-muted h-8 w-11 rounded-md" />
