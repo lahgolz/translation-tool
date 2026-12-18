@@ -67,12 +67,17 @@ export class GrantService {
 		private permissionResolver: PermissionResolver,
 	) {}
 
-	async resolve(
-		project: Project | null,
-		input: GrantInput,
-		actor: User,
-		options?: { currentPermissions: PermissionInterface[]; client: QueryClientContract },
-	): Promise<GrantResult> {
+	async resolve({
+		project,
+		input,
+		actor,
+		options,
+	}: {
+		project: Project | null;
+		input: GrantInput;
+		actor: User;
+		options?: { currentPermissions: PermissionInterface[]; client: QueryClientContract };
+	}): Promise<GrantResult> {
 		const ceiling = await this.ceiling(actor, project, options?.client);
 
 		if (input.mode === 'role') {

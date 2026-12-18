@@ -78,7 +78,7 @@ export class InvitationService {
 		data: InviteMemberInput,
 		actor: User,
 	): Promise<{ success: true; delivery: InvitationDelivery } | { success: false; error: string }> {
-		const result = await this.grantService.resolve(project, data, actor);
+		const result = await this.grantService.resolve({ project, input: data, actor });
 
 		if (!result.success) {
 			return result;
@@ -244,7 +244,7 @@ export class InvitationService {
 							{ email: invitation.email, name: recipient.name, password: recipient.password },
 							{ client: transaction },
 						);
-			const membership = await this.membershipService.create(account, project, grant, transaction);
+			const membership = await this.membershipService.create({ user: account, project, grant, transaction });
 
 			return { success: true, invitation, membership, user: account };
 		});

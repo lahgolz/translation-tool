@@ -11,16 +11,33 @@ export class SourceItemQuery {
 		return SourceItem.query().where('projectId', project.id).where('type', 'key').where('id', id).firstOrFail();
 	}
 
-	async findEditorKey(project: Project, id: string | number, languages: string[], client?: QueryClientContract) {
-		return this.editorKeys(project, undefined, languages, client).where('id', id).firstOrFail();
+	async findEditorKey({
+		project,
+		id,
+		languages,
+		client,
+	}: {
+		project: Project;
+		id: string | number;
+		languages: string[];
+		client?: QueryClientContract;
+	}) {
+		return this.editorKeys({ project, state: undefined, languageCodes: languages, client })
+			.where('id', id)
+			.firstOrFail();
 	}
 
-	editorKeys(
-		project: Project,
-		state: SourceItemLifecycleState | undefined,
-		languageCodes: string[],
-		client?: QueryClientContract,
-	) {
+	editorKeys({
+		project,
+		state,
+		languageCodes,
+		client,
+	}: {
+		project: Project;
+		state: SourceItemLifecycleState | undefined;
+		languageCodes: string[];
+		client?: QueryClientContract;
+	}) {
 		const languages = [...new Set([project.defaultLanguage, ...languageCodes])];
 
 		return SourceItem.query({ client })
@@ -31,14 +48,20 @@ export class SourceItemQuery {
 			.preload('translations', (query) => query.whereIn('languageCode', languages));
 	}
 
-	editorPage(
-		project: Project,
-		state: SourceItemLifecycleState,
-		languages: string[],
-		limit: number,
-		before?: EditorKeyPosition,
-	) {
-		const query = this.editorKeys(project, state, languages);
+	editorPage({
+		project,
+		state,
+		languages,
+		limit,
+		before,
+	}: {
+		project: Project;
+		state: SourceItemLifecycleState;
+		languages: string[];
+		limit: number;
+		before?: EditorKeyPosition;
+	}) {
+		const query = this.editorKeys({ project, state, languageCodes: languages });
 		const collation = query.client.dialect.name === 'postgres' ? '"C"' : 'BINARY';
 		const namespace = `key_metadata.namespace COLLATE ${collation}`;
 		const keyName = `key_metadata.key_name COLLATE ${collation}`;

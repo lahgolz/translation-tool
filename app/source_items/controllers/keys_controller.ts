@@ -19,6 +19,7 @@ import { editorSourceValidator, editorVersionValidator } from '../validators/tra
 
 @inject()
 export default class KeysController {
+	// oxlint-disable-next-line max-params
 	constructor(
 		private sourceItemService: SourceItemService,
 		private keyPolicy: KeyPolicy,
@@ -53,10 +54,10 @@ export default class KeysController {
 
 			assertEditorSource(project.defaultLanguage, expectedDefaultLanguage);
 
-			const item = await this.sourceItemService.createKey(project, data, user);
+			const item = await this.sourceItemService.createKey({ project, data, actor: user });
 			const message = location.state === 'active' ? 'Key created' : 'Key created in Active';
 
-			return editorSaved({ response, session }, location, item.id, message);
+			return editorSaved({ response, session, location, id: item.id, message });
 		} catch (error) {
 			if (error instanceof KeyIdentityConflict) {
 				throw new ValidationError([
@@ -117,9 +118,16 @@ export default class KeysController {
 					await request.validateUsing(editorVersionValidator),
 				);
 
-				await this.writes.submit(project, item.id, project.defaultLanguage, user, version, { kind: 'key', data });
+				await this.writes.submit({
+					project,
+					itemId: item.id,
+					language: project.defaultLanguage,
+					actor: user,
+					version,
+					write: { kind: 'key', data },
+				});
 			} else {
-				await this.sourceItemService.updateKey(project, item, data, user, permissions);
+				await this.sourceItemService.updateKey({ project, sourceItem: item, data, actor: user, permissions });
 			}
 		} catch (error) {
 			if (error instanceof KeyIdentityConflict) {
@@ -137,7 +145,7 @@ export default class KeysController {
 			return response.redirect().back();
 		}
 
-		return editorSaved({ response, session }, location, item.id, 'Key updated');
+		return editorSaved({ response, session, location, id: item.id, message: 'Key updated' });
 	}
 
 	async archive(context: HttpContext) {
@@ -148,9 +156,9 @@ export default class KeysController {
 		const location = await editorLocation(project, request);
 		const { reason } = await request.validateUsing(archiveKeyValidator);
 
-		await this.sourceItemService.archiveKey(item, reason, user);
+		await this.sourceItemService.archiveKey({ sourceItem: item, reason, actor: user });
 
-		return editorSaved({ response, session }, location, item.id, 'Key archived');
+		return editorSaved({ response, session, location, id: item.id, message: 'Key archived' });
 	}
 
 	async trash(context: HttpContext) {
@@ -162,7 +170,7 @@ export default class KeysController {
 
 		await this.sourceItemService.trashKey(item, user);
 
-		return editorSaved({ response, session }, location, item.id, 'Key moved to trash');
+		return editorSaved({ response, session, location, id: item.id, message: 'Key moved to trash' });
 	}
 
 	async restore(context: HttpContext) {
@@ -174,8 +182,8 @@ export default class KeysController {
 
 		const permissions = await this.keyPolicy.permissions(user, project);
 
-		await this.sourceItemService.restore(item, user, permissions);
+		await this.sourceItemService.restore({ sourceItem: item, actor: user, permissions });
 
-		return editorSaved({ response, session }, location, item.id, 'Key restored');
+		return editorSaved({ response, session, location, id: item.id, message: 'Key restored' });
 	}
 }

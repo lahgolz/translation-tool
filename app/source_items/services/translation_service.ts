@@ -27,35 +27,47 @@ const BATCH_SIZE = 200;
 export class TranslationService {
 	constructor(private translationChanges: TranslationChanges) {}
 
-	async update(
-		project: Project,
-		sourceItem: SourceItem,
-		languageCode: string,
-		text: string,
-		actor: User,
-		// oxlint-disable-next-line unicorn-js/prefer-options-parameter -- Preserve the positional transaction argument.
-		client?: ProjectWriteClient,
-		options: ImportAttribution & { confirmUnchanged?: boolean } = {},
-	): Promise<Translation> {
-		const [translation] = await this.updateMany(
+	async update({
+		project,
+		sourceItem,
+		languageCode,
+		text,
+		actor,
+		client,
+		options = {},
+	}: {
+		project: Project;
+		sourceItem: SourceItem;
+		languageCode: string;
+		text: string;
+		actor: User;
+		client?: ProjectWriteClient;
+		options?: ImportAttribution & { confirmUnchanged?: boolean };
+	}): Promise<Translation> {
+		const [translation] = await this.updateMany({
 			project,
-			[{ sourceItemId: sourceItem.id, languageCode, text, confirmUnchanged: options.confirmUnchanged }],
+			inputs: [{ sourceItemId: sourceItem.id, languageCode, text, confirmUnchanged: options.confirmUnchanged }],
 			actor,
 			client,
-			options,
-		);
+			attribution: options,
+		});
 
 		return translation;
 	}
 
-	async updateMany(
-		project: Project,
-		inputs: { sourceItemId: number; languageCode: string; text: string; confirmUnchanged?: boolean }[],
-		actor: User,
-		// oxlint-disable-next-line unicorn-js/prefer-options-parameter -- Preserve the positional transaction argument.
-		client?: ProjectWriteClient,
-		attribution: ImportAttribution = {},
-	): Promise<Translation[]> {
+	async updateMany({
+		project,
+		inputs,
+		actor,
+		client,
+		attribution = {},
+	}: {
+		project: Project;
+		inputs: { sourceItemId: number; languageCode: string; text: string; confirmUnchanged?: boolean }[];
+		actor: User;
+		client?: ProjectWriteClient;
+		attribution?: ImportAttribution;
+	}): Promise<Translation[]> {
 		if (inputs.length === 0) {
 			return [];
 		}
@@ -178,58 +190,109 @@ export class TranslationService {
 		);
 	}
 
-	async reviewDecision(
-		project: Project,
-		sourceItem: SourceItem,
-		languageCode: string,
-		decision: ReviewDecision,
-		actor: User,
-		reason?: string,
-		client?: ProjectWriteClient,
-	) {
-		return this.transition(project, sourceItem, languageCode, decision, actor, reason, client);
+	async reviewDecision({
+		project,
+		sourceItem,
+		languageCode,
+		decision,
+		actor,
+		reason,
+		client,
+	}: {
+		project: Project;
+		sourceItem: SourceItem;
+		languageCode: string;
+		decision: ReviewDecision;
+		actor: User;
+		reason?: string;
+		client?: ProjectWriteClient;
+	}) {
+		return this.transition({ project, sourceItem, languageCode, transition: decision, actor, reason, client });
 	}
 
-	async review(
-		project: Project,
-		sourceItem: SourceItem,
-		languageCode: string,
-		actor: User,
-		client?: ProjectWriteClient,
-	) {
-		return this.transition(project, sourceItem, languageCode, 'review', actor, undefined, client);
+	async review({
+		project,
+		sourceItem,
+		languageCode,
+		actor,
+		client,
+	}: {
+		project: Project;
+		sourceItem: SourceItem;
+		languageCode: string;
+		actor: User;
+		client?: ProjectWriteClient;
+	}) {
+		return this.transition({
+			project,
+			sourceItem,
+			languageCode,
+			transition: 'review',
+			actor,
+			reason: undefined,
+			client,
+		});
 	}
 
-	async approve(
-		project: Project,
-		sourceItem: SourceItem,
-		languageCode: string,
-		actor: User,
-		client?: ProjectWriteClient,
-	) {
-		return this.transition(project, sourceItem, languageCode, 'approve', actor, undefined, client);
+	async approve({
+		project,
+		sourceItem,
+		languageCode,
+		actor,
+		client,
+	}: {
+		project: Project;
+		sourceItem: SourceItem;
+		languageCode: string;
+		actor: User;
+		client?: ProjectWriteClient;
+	}) {
+		return this.transition({
+			project,
+			sourceItem,
+			languageCode,
+			transition: 'approve',
+			actor,
+			reason: undefined,
+			client,
+		});
 	}
 
-	async requestChanges(
-		project: Project,
-		sourceItem: SourceItem,
-		languageCode: string,
-		actor: User,
-		reason?: string,
-		client?: ProjectWriteClient,
-	) {
-		return this.transition(project, sourceItem, languageCode, 'request_changes', actor, reason, client);
+	async requestChanges({
+		project,
+		sourceItem,
+		languageCode,
+		actor,
+		reason,
+		client,
+	}: {
+		project: Project;
+		sourceItem: SourceItem;
+		languageCode: string;
+		actor: User;
+		reason?: string;
+		client?: ProjectWriteClient;
+	}) {
+		return this.transition({ project, sourceItem, languageCode, transition: 'request_changes', actor, reason, client });
 	}
 
-	private async transition(
-		project: Project,
-		sourceItem: SourceItem,
-		languageCode: string,
-		transition: ReviewDecision,
-		actor: User,
-		reason: string | undefined,
-		client?: ProjectWriteClient,
-	): Promise<Translation> {
+	private async transition({
+		project,
+		sourceItem,
+		languageCode,
+		transition,
+		actor,
+		reason,
+		client,
+	}: {
+		project: Project;
+		sourceItem: SourceItem;
+		languageCode: string;
+		transition: ReviewDecision;
+		actor: User;
+		reason: string | undefined;
+		client?: ProjectWriteClient;
+	}): Promise<Translation> {
 		return withProjectWrite(
 			project,
 			async ({ project: lockedProject, transaction }) => {

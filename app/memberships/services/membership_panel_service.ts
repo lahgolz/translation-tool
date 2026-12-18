@@ -14,6 +14,7 @@ import { PermissionResolver } from './permission_resolver.ts';
 
 @inject()
 export class MembershipPanelService {
+	// oxlint-disable-next-line max-params
 	constructor(
 		private grantService: GrantService,
 		private invitationService: InvitationService,

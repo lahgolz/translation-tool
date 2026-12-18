@@ -46,11 +46,11 @@ test.group('Project memberships', () => {
 		const viewerRole = await createRole('viewer', 'Viewer');
 		const projectMember = await UserFactory.create();
 
-		await grantRole(projectMember, viewerRole, project);
+		await grantRole({ user: projectMember, role: viewerRole, project });
 
 		const globalMember = await UserFactory.create();
 
-		await grantRole(globalMember, viewerRole);
+		await grantRole({ user: globalMember, role: viewerRole });
 
 		const invitation = await invitationService.create({
 			email: 'private-invitee@example.com',
@@ -102,7 +102,7 @@ test.group('Project memberships', () => {
 		const globalMember = await createUserWithGrants(['project.view']);
 
 		const projectMember = await UserFactory.create();
-		const membership = await grantRole(projectMember, viewerRole, project);
+		const membership = await grantRole({ user: projectMember, role: viewerRole, project });
 
 		const response = await client.get(`/projects/${project.id}/settings`).loginAs(manager).withInertia();
 
@@ -267,7 +267,7 @@ test.group('Project memberships', () => {
 		const viewerRole = await createRole('viewer', 'Viewer');
 		const existingMember = await UserFactory.create();
 
-		await grantRole(existingMember, viewerRole, project);
+		await grantRole({ user: existingMember, role: viewerRole, project });
 
 		const response = await client
 			.post(`/projects/${project.id}/invitations`)
@@ -303,7 +303,7 @@ test.group('Project memberships', () => {
 		const viewerRole = await createRole('viewer', 'Viewer');
 		const developerRole = await createRole('developer', 'Developer');
 		const member = await UserFactory.create();
-		const membership = await grantRole(member, viewerRole, project);
+		const membership = await grantRole({ user: member, role: viewerRole, project });
 
 		const updateResponse = await client
 			.put(`/projects/${project.id}/memberships/${membership.id}`)
@@ -415,10 +415,14 @@ test.group('Project memberships', () => {
 		const project = await ProjectFactory.create();
 		const manager = await createProjectManager(project);
 		const member = await UserFactory.create();
-		const membership = await membershipService.create(member, project, {
-			roleId: null,
-			permissionIds: [],
-			languages: [],
+		const membership = await membershipService.create({
+			user: member,
+			project,
+			grant: {
+				roleId: null,
+				permissionIds: [],
+				languages: [],
+			},
 		});
 
 		const response = await client
@@ -455,7 +459,7 @@ test.group('Project memberships', () => {
 
 		await Acl.role(translator).sync([canView.slug, canTranslate.slug]);
 		await Acl.role(unrestricted).sync([canTranslate.slug]);
-		await grantRole(manager, translator, project, ['fr']);
+		await grantRole({ user: manager, role: translator, project, languages: ['fr'] });
 
 		const settings = await client.get(`/projects/${project.id}/settings`).loginAs(manager).withInertia();
 
@@ -496,7 +500,7 @@ test.group('Project memberships', () => {
 		broadRole.assertFlashMessage('error', 'You cannot grant permissions you do not have');
 
 		const member = await UserFactory.create();
-		const membership = await grantRole(member, translator, project, ['fr']);
+		const membership = await grantRole({ user: member, role: translator, project, languages: ['fr'] });
 
 		const edit = await client
 			.put(`/projects/${project.id}/memberships/${membership.id}`)
@@ -537,7 +541,7 @@ test.group('Project memberships', () => {
 		const manager = await createProjectManager(project);
 		const viewerRole = await createRole('viewer', 'Viewer');
 		const globalMember = await UserFactory.create();
-		const membership = await grantRole(globalMember, viewerRole);
+		const membership = await grantRole({ user: globalMember, role: viewerRole });
 
 		const response = await client
 			.delete(`/projects/${project.id}/memberships/${membership.id}`)

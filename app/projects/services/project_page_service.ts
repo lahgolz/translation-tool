@@ -11,6 +11,7 @@ import { ProjectQuery } from '../queries/project_query.ts';
 
 @inject()
 export class ProjectPageService {
+	// oxlint-disable-next-line max-params
 	constructor(
 		private membershipPanelService: MembershipPanelService,
 		private permissionResolver: PermissionResolver,
@@ -25,7 +26,10 @@ export class ProjectPageService {
 		]);
 		const candidates = await this.projectQuery.listForIds(accessibleProjectIds);
 		const entries = await Promise.all(
-			candidates.map(async (project) => ({ project, access: await this.projectPolicy.access(user, project) })),
+			candidates.map(async (project) => ({
+				project,
+				access: await this.projectPolicy.access(user, project),
+			})),
 		);
 		const visible = entries.filter(({ access }) => access.canView || access.canOpenSettings);
 

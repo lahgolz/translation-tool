@@ -9,12 +9,17 @@ const OBJECT_URL_REVOKE_DELAY_MS = 1000;
 
 export type ExportSelection = Registry['projects.export.store']['types']['body'];
 
-export async function downloadExport(
-	projectId: number,
-	selection: ExportSelection,
-	format: ExportFormatOption,
-	archiveMediaType: string,
-) {
+export async function downloadExport({
+	projectId,
+	selection,
+	format,
+	archiveMediaType,
+}: {
+	projectId: number;
+	selection: ExportSelection;
+	format: ExportFormatOption;
+	archiveMediaType: string;
+}) {
 	const response = await postFileRequest(urlFor('projects.export.store', { projectId }), JSON.stringify(selection));
 
 	if (!response.ok) {

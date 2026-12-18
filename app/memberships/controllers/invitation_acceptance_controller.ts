@@ -22,6 +22,7 @@ const FAILURE_MESSAGES: Record<InvitationFailure, string> = {
 
 @inject()
 export default class InvitationAcceptanceController {
+	// oxlint-disable-next-line max-params
 	constructor(
 		private invitationAcceptanceService: InvitationAcceptanceService,
 		private invitationService: InvitationService,
@@ -104,7 +105,12 @@ export default class InvitationAcceptanceController {
 
 		if (existingAccount) {
 			const { password } = await request.validateUsing(loginForInvitationValidator);
-			const result = await this.sessionService.authenticate('invitation_login', email, password, request.ip());
+			const result = await this.sessionService.authenticate({
+				flow: 'invitation_login',
+				email,
+				password,
+				ip: request.ip(),
+			});
 
 			return result.status === 'success' ? result.user : null;
 		}

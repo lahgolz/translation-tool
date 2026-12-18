@@ -42,7 +42,7 @@ test.group('Import parser', () => {
 			test(`reads ${structured ? 'structured' : 'flat'} ${json ? 'JSON' : 'YAML'} export output exactly`, ({
 				assert,
 			}) => {
-				const dictionary = dictionaryFor(ENTRIES, structured, '', 'fr');
+				const dictionary = dictionaryFor({ entries: ENTRIES, isStructured: structured, namespace: '', language: 'fr' });
 				const text = json ? JSON.stringify(dictionary, null, 2) : stringify(dictionary);
 				const { files, errors } = parseOne(`fr.${json ? 'json' : 'yaml'}`, text);
 
@@ -62,7 +62,7 @@ test.group('Import parser', () => {
 			['c.d.e', 'nested'],
 			['c.f', 'sibling'],
 		];
-		const dictionary = dictionaryFor(entries, true, '', 'fr');
+		const dictionary = dictionaryFor({ entries, isStructured: true, namespace: '', language: 'fr' });
 		const { files, errors } = parseOne('fr.json', JSON.stringify(dictionary));
 
 		assert.deepEqual(errors, []);
@@ -84,7 +84,7 @@ test.group('Import parser', () => {
 			[overDepth, 'child'],
 			['other.deep', 'nested'],
 		];
-		const dictionary = dictionaryFor(entries, true, '', 'en');
+		const dictionary = dictionaryFor({ entries, isStructured: true, namespace: '', language: 'en' });
 
 		assert.equal(dictionary[overDepth], 'child');
 		assert.deepEqual(Object.keys(dictionary.other ?? {}), ['deep']);
@@ -99,7 +99,12 @@ test.group('Import parser', () => {
 			assert.deepEqual(sorted(result.files[0].entries), sorted(entries));
 		}
 
-		const atLimit = dictionaryFor([[maximumDepth, 'allowed']], true, '', 'en');
+		const atLimit = dictionaryFor({
+			entries: [[maximumDepth, 'allowed']],
+			isStructured: true,
+			namespace: '',
+			language: 'en',
+		});
 		const nested = parseOne('en.json', JSON.stringify(atLimit));
 
 		assert.deepEqual(nested.errors, []);

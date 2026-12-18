@@ -182,7 +182,7 @@ export function useImportSession(
 		}
 
 		await run(
-			async () => applyImport(projectId, draft.files, settings(draft, detected), token),
+			async () => applyImport({ projectId, files: draft.files, settings: settings(draft, detected), token }),
 			(result) => {
 				if (result.kind === 'applied') {
 					onApplied();

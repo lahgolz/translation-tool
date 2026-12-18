@@ -73,7 +73,7 @@ test.group('Keys', () => {
 		const user = await createUserWithGrants(['project.view', 'key.create'], project);
 		const actor = await UserFactory.create();
 
-		await sourceItemService.createKey(project, { keyName: 'auth.title', sourceText: 'Sign in' }, actor);
+		await sourceItemService.createKey({ project, data: { keyName: 'auth.title', sourceText: 'Sign in' }, actor });
 
 		const response = await client
 			.post(`/projects/${project.id}/keys`)
@@ -94,7 +94,11 @@ test.group('Keys', () => {
 		await project.related('languages').create({ languageCode: project.defaultLanguage });
 
 		const user = await createUserWithGrants(['project.view', 'key.create', 'source_item.update'], project);
-		const item = await sourceItemService.createKey(project, { keyName: 'auth.title', sourceText: 'Sign in' }, user);
+		const item = await sourceItemService.createKey({
+			project,
+			data: { keyName: 'auth.title', sourceText: 'Sign in' },
+			actor: user,
+		});
 		const version = await editorVersion(project.id, item.id);
 		const oversized = 'x'.repeat(100_001);
 		const keys = `/projects/${project.id}/keys`;
@@ -133,11 +137,11 @@ test.group('Keys', () => {
 		const project = await ProjectFactory.create();
 		const user = await createUserWithGrants(['project.view'], project);
 		const actor = await UserFactory.create();
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			data: { keyName: 'auth.title', sourceText: 'Sign in' },
 			actor,
-		);
+		});
 
 		const response = await client.get(`/projects/${project.id}/keys/${sourceItem.id}/edit`).loginAs(user).withInertia();
 
@@ -151,11 +155,11 @@ test.group('Keys', () => {
 		const project = await ProjectFactory.create();
 		const user = await UserFactory.create();
 		const actor = await UserFactory.create();
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			data: { keyName: 'auth.title', sourceText: 'Sign in' },
 			actor,
-		);
+		});
 
 		const response = await client.get(`/projects/${project.id}/keys/${sourceItem.id}/edit`).loginAs(user).redirects(0);
 
@@ -166,11 +170,11 @@ test.group('Keys', () => {
 		const project = await ProjectFactory.create();
 		const user = await createUserWithGrants(['project.view', 'key.rename', 'source_item.update'], project);
 		const actor = await UserFactory.create();
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			data: { keyName: 'auth.title', sourceText: 'Sign in' },
 			actor,
-		);
+		});
 
 		const response = await client
 			.put(`/projects/${project.id}/keys/${sourceItem.id}`)
@@ -197,13 +201,17 @@ test.group('Keys', () => {
 		const user = await createUserWithGrants(['project.view', 'key.rename', 'source_item.update'], project);
 		const actor = await UserFactory.create();
 
-		await sourceItemService.createKey(project, { keyName: 'heading', namespace: 'old', sourceText: 'Other' }, actor);
-
-		const item = await sourceItemService.createKey(
+		await sourceItemService.createKey({
 			project,
-			{ keyName: 'title', namespace: 'old', sourceText: 'Sign in' },
+			data: { keyName: 'heading', namespace: 'old', sourceText: 'Other' },
 			actor,
-		);
+		});
+
+		const item = await sourceItemService.createKey({
+			project,
+			data: { keyName: 'title', namespace: 'old', sourceText: 'Sign in' },
+			actor,
+		});
 		const translation = await Translation.findByOrFail('sourceItemId', item.id);
 
 		const response = await client
@@ -231,13 +239,13 @@ test.group('Keys', () => {
 		const user = await createUserWithGrants(['project.view', 'key.rename'], project);
 		const actor = await UserFactory.create();
 
-		await sourceItemService.createKey(project, { keyName: 'heading', sourceText: 'In the root' }, actor);
+		await sourceItemService.createKey({ project, data: { keyName: 'heading', sourceText: 'In the root' }, actor });
 
-		const item = await sourceItemService.createKey(
+		const item = await sourceItemService.createKey({
 			project,
-			{ keyName: 'title', namespace: 'checkout', sourceText: 'Sign in' },
+			data: { keyName: 'title', namespace: 'checkout', sourceText: 'Sign in' },
 			actor,
-		);
+		});
 
 		const response = await client
 			.put(`/projects/${project.id}/keys/${item.id}`)
@@ -259,9 +267,17 @@ test.group('Keys', () => {
 		const user = await createUserWithGrants(['project.view', 'source_item.update'], project);
 		const actor = await UserFactory.create();
 
-		await sourceItemService.createKey(project, { keyName: 'heading', namespace: 'taken', sourceText: 'Other' }, actor);
+		await sourceItemService.createKey({
+			project,
+			data: { keyName: 'heading', namespace: 'taken', sourceText: 'Other' },
+			actor,
+		});
 
-		const item = await sourceItemService.createKey(project, { keyName: 'heading', sourceText: 'Sign in' }, actor);
+		const item = await sourceItemService.createKey({
+			project,
+			data: { keyName: 'heading', sourceText: 'Sign in' },
+			actor,
+		});
 		const url = `/projects/${project.id}/keys/${item.id}`;
 
 		const move = await client.put(url).loginAs(user).redirects(0).withCsrfToken().form({ namespace: 'new' });
@@ -294,9 +310,9 @@ test.group('Keys', () => {
 
 		const user = await createUserWithGrants(['project.view', 'source_item.update'], project);
 		const actor = await UserFactory.create();
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{
+			data: {
 				keyName: 'auth.title',
 				namespace: 'auth',
 				description: 'Login',
@@ -305,7 +321,7 @@ test.group('Keys', () => {
 				sourceText: 'Sign in',
 			},
 			actor,
-		);
+		});
 
 		const response = await client
 			.put(`/projects/${project.id}/keys/${sourceItem.id}`)
@@ -338,9 +354,9 @@ test.group('Keys', () => {
 		await project.related('languages').create({ languageCode: project.defaultLanguage });
 
 		const user = await createUserWithGrants(['project.view', 'source_item.update', 'source_item.archive'], project);
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{
+			data: {
 				keyName: 'auth.title',
 				namespace: 'auth',
 				sourceText: 'Sign in',
@@ -348,8 +364,8 @@ test.group('Keys', () => {
 				tags: 'button',
 				characterLimit: 80,
 			},
-			user,
-		);
+			actor: user,
+		});
 
 		const clearResponse = await client
 			.put(`/projects/${project.id}/keys/${sourceItem.id}`)
@@ -367,7 +383,7 @@ test.group('Keys', () => {
 		assert.deepEqual(metadata.tags, []);
 		assert.isNull(metadata.characterLimit);
 
-		await sourceItemService.archiveKey(sourceItem, 'No longer used', user);
+		await sourceItemService.archiveKey({ sourceItem, reason: 'No longer used', actor: user });
 
 		const archivedResponse = await client
 			.put(`/projects/${project.id}/keys/${sourceItem.id}`)
@@ -389,13 +405,13 @@ test.group('Keys', () => {
 		const user = await createUserWithGrants(['project.view', 'key.rename'], project);
 		const actor = await UserFactory.create();
 
-		await sourceItemService.createKey(project, { keyName: 'auth.title', sourceText: 'Sign in' }, actor);
+		await sourceItemService.createKey({ project, data: { keyName: 'auth.title', sourceText: 'Sign in' }, actor });
 
-		const second = await sourceItemService.createKey(
+		const second = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.subtitle', sourceText: 'Welcome back' },
+			data: { keyName: 'auth.subtitle', sourceText: 'Welcome back' },
 			actor,
-		);
+		});
 
 		const response = await client
 			.put(`/projects/${project.id}/keys/${second.id}`)
@@ -414,11 +430,11 @@ test.group('Keys', () => {
 		const project = await ProjectFactory.create();
 		const user = await createUserWithGrants(['project.view'], project);
 		const actor = await UserFactory.create();
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			data: { keyName: 'auth.title', sourceText: 'Sign in' },
 			actor,
-		);
+		});
 
 		const response = await client
 			.put(`/projects/${project.id}/keys/${sourceItem.id}`)
@@ -435,11 +451,11 @@ test.group('Keys', () => {
 		const project = await ProjectFactory.create();
 		const user = await createUserWithGrants(['project.view', 'source_item.archive'], project);
 		const actor = await UserFactory.create();
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			data: { keyName: 'auth.title', sourceText: 'Sign in' },
 			actor,
-		);
+		});
 
 		const response = await client
 			.post(`/projects/${project.id}/keys/${sourceItem.id}/archive`)
@@ -459,11 +475,11 @@ test.group('Keys', () => {
 		const project = await ProjectFactory.create();
 		const user = await createUserWithGrants(['project.view', 'source_item.archive'], project);
 		const actor = await UserFactory.create();
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			data: { keyName: 'auth.title', sourceText: 'Sign in' },
 			actor,
-		);
+		});
 
 		const response = await client
 			.post(`/projects/${project.id}/keys/${sourceItem.id}/archive`)
@@ -482,11 +498,11 @@ test.group('Keys', () => {
 		const project = await ProjectFactory.create();
 		const user = await createUserWithGrants(['project.view'], project);
 		const actor = await UserFactory.create();
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			data: { keyName: 'auth.title', sourceText: 'Sign in' },
 			actor,
-		);
+		});
 
 		const response = await client
 			.post(`/projects/${project.id}/keys/${sourceItem.id}/archive`)
@@ -503,11 +519,11 @@ test.group('Keys', () => {
 		const project = await ProjectFactory.create();
 		const user = await createUserWithGrants(['project.view', 'source_item.delete', 'source_item.archive'], project);
 		const actor = await UserFactory.create();
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			data: { keyName: 'auth.title', sourceText: 'Sign in' },
 			actor,
-		);
+		});
 
 		const trashResponse = await client
 			.delete(`/projects/${project.id}/keys/${sourceItem.id}`)
@@ -539,10 +555,18 @@ test.group('Keys', () => {
 		const archiver = await createUserWithGrants(['project.view', 'source_item.archive'], project);
 		const trasher = await createUserWithGrants(['project.view', 'source_item.delete'], project);
 		const actor = await UserFactory.create();
-		const archived = await sourceItemService.createKey(project, { keyName: 'archived', sourceText: 'Archive' }, actor);
-		const trashed = await sourceItemService.createKey(project, { keyName: 'trashed', sourceText: 'Trash' }, actor);
+		const archived = await sourceItemService.createKey({
+			project,
+			data: { keyName: 'archived', sourceText: 'Archive' },
+			actor,
+		});
+		const trashed = await sourceItemService.createKey({
+			project,
+			data: { keyName: 'trashed', sourceText: 'Trash' },
+			actor,
+		});
 
-		await sourceItemService.archiveKey(archived, 'No longer needed', actor);
+		await sourceItemService.archiveKey({ sourceItem: archived, reason: 'No longer needed', actor });
 		await sourceItemService.trashKey(trashed, actor);
 
 		for (const scenario of [
@@ -582,11 +606,11 @@ test.group('Keys', () => {
 		const project = await ProjectFactory.create();
 		const user = await createUserWithGrants(['project.view'], project);
 		const actor = await UserFactory.create();
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			data: { keyName: 'auth.title', sourceText: 'Sign in' },
 			actor,
-		);
+		});
 
 		const response = await client
 			.delete(`/projects/${project.id}/keys/${sourceItem.id}`)

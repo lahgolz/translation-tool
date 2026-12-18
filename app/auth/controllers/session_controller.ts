@@ -19,7 +19,7 @@ export default class SessionController {
 	async store(context: HttpContext) {
 		const { request, response, session } = context;
 		const { email, password } = await request.validateUsing(loginValidator);
-		const result = await this.sessionService.authenticate('login', email, password, request.ip());
+		const result = await this.sessionService.authenticate({ flow: 'login', email, password, ip: request.ip() });
 
 		if (result.status === 'limited') {
 			session.flash(

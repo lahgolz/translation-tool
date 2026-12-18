@@ -50,7 +50,7 @@ export default class TranslationsController {
 					async () =>
 						before !== undefined && editorContext !== undefined && editorContext !== location.windowContext
 							? { context: location.windowContext, data: [], nextPosition: null }
-							: this.editor.window(project, user, location, before),
+							: this.editor.window({ project, user, location, before }),
 					(window) => ({
 						pageName: 'before',
 						currentPage: before ? encodeEditorKeyPosition(before) : 'initial',
@@ -65,7 +65,7 @@ export default class TranslationsController {
 			editorChange: inertia.optional(async () => {
 				const id: unknown = session.flashMessages.get(EDITOR_CHANGED_KEY);
 
-				return typeof id === 'number' ? this.editor.changedKey(project, user, location, id) : null;
+				return typeof id === 'number' ? this.editor.changedKey({ project, user, location, id }) : null;
 			}),
 			...(request.url() === indexPath && { modal: null }),
 		});
@@ -76,7 +76,7 @@ export default class TranslationsController {
 		const user = auth.getUserOrFail();
 		const project = await projectForRequest(context);
 		const location = await editorLocation(project, request);
-		const detail = await this.editor.translation(project, user, params.id, params.language);
+		const detail = await this.editor.translation({ project, user, id: params.id, language: params.language });
 
 		return inertia
 			.modal(
@@ -102,13 +102,26 @@ export default class TranslationsController {
 				params.language === project.defaultLanguage
 					? await request.validateUsing(updateSourceTextValidator)
 					: await request.validateUsing(updateTranslationValidator);
-			const { id, isSource } = await this.writes.submit(project, params.id, params.language, user, version, {
-				kind: 'edit',
-				...input,
-				text: input.text ?? '',
+			const { id, isSource } = await this.writes.submit({
+				project,
+				itemId: params.id,
+				language: params.language,
+				actor: user,
+				version,
+				write: {
+					kind: 'edit',
+					...input,
+					text: input.text ?? '',
+				},
 			});
 
-			return editorSaved({ response, session }, location, id, isSource ? 'Source text updated' : 'Translation updated');
+			return editorSaved({
+				response,
+				session,
+				location,
+				id,
+				message: isSource ? 'Source text updated' : 'Translation updated',
+			});
 		} catch (error) {
 			if (!(error instanceof EditorRejection)) {
 				throw error;

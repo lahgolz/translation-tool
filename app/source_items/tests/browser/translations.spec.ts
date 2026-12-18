@@ -42,7 +42,7 @@ test.group('Translations (browser)', () => {
 
 		const actor = await UserFactory.create();
 
-		await sourceItemService.createKey(project, { keyName: 'auth.title', sourceText: 'Sign in' }, actor);
+		await sourceItemService.createKey({ project, data: { keyName: 'auth.title', sourceText: 'Sign in' }, actor });
 
 		const showPage = await visit(route('projects.show', { projectId: project.id }));
 
@@ -97,14 +97,14 @@ test.group('Translations (browser)', () => {
 
 		const user = await createEditor(project);
 
-		await sourceItemService.createKeys(
+		await sourceItemService.createKeys({
 			project,
-			Array.from({ length: 105 }, (_, index) => ({
+			inputs: Array.from({ length: 105 }, (_, index) => ({
 				keyName: `key.${String(105 - index).padStart(3, '0')}`,
 				sourceText: 'Source',
 			})),
-			user,
-		);
+			actor: user,
+		});
 		await visit(route('home'));
 		await browserContext.loginAs(user);
 
@@ -211,7 +211,11 @@ test.group('Translations (browser)', () => {
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
 
 		const user = await createEditor(project);
-		const item = await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Title' }, user);
+		const item = await sourceItemService.createKey({
+			project,
+			data: { keyName: 'title', sourceText: 'Title' },
+			actor: user,
+		});
 
 		await visit(route('home'));
 		await browserContext.loginAs(user);
@@ -263,9 +267,13 @@ test.group('Translations (browser)', () => {
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
 
 		const user = await createEditor(project);
-		const item = await sourceItemService.createKey(project, { keyName: 'auth.title', sourceText: 'Sign in' }, user);
+		const item = await sourceItemService.createKey({
+			project,
+			data: { keyName: 'auth.title', sourceText: 'Sign in' },
+			actor: user,
+		});
 
-		await sourceItemService.archiveKey(item, 'No longer used', user);
+		await sourceItemService.archiveKey({ sourceItem: item, reason: 'No longer used', actor: user });
 		await visit(route('home'));
 		await browserContext.loginAs(user);
 
@@ -294,11 +302,11 @@ test.group('Translations (browser)', () => {
 
 		const actor = await UserFactory.create();
 
-		await sourceItemService.createKey(
+		await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in', characterLimit: 5 },
+			data: { keyName: 'auth.title', sourceText: 'Sign in', characterLimit: 5 },
 			actor,
-		);
+		});
 
 		const indexPage = await visit(
 			route('projects.translations.index', { projectId: project.id }, { qs: { languages: 'en,fr' } }),
@@ -327,7 +335,7 @@ test.group('Translations (browser)', () => {
 
 		const user = await createEditor(project);
 
-		await sourceItemService.createKey(project, { keyName: 'auth.title', sourceText: 'Sign in' }, user);
+		await sourceItemService.createKey({ project, data: { keyName: 'auth.title', sourceText: 'Sign in' }, actor: user });
 
 		const projects = await app.container.make(ProjectService);
 
@@ -372,7 +380,11 @@ test.group('Translations (browser)', () => {
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
 
 		const user = await createUserWithGrants(['project.view', 'translation.update', 'translation.review'], project);
-		const key = await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Title' }, user);
+		const key = await sourceItemService.createKey({
+			project,
+			data: { keyName: 'title', sourceText: 'Title' },
+			actor: user,
+		});
 
 		await createFRTranslation(key, { text: 'Titre original' });
 
@@ -392,7 +404,7 @@ test.group('Translations (browser)', () => {
 
 		const translations = await app.container.make(TranslationService);
 
-		await translations.update(project, key, 'fr', 'Titre concurrent', user);
+		await translations.update({ project, sourceItem: key, languageCode: 'fr', text: 'Titre concurrent', actor: user });
 
 		await page.getByRole('button', { name: 'Save translation' }).click();
 
@@ -428,7 +440,7 @@ test.group('Translations (browser)', () => {
 
 		const user = await createEditor(project);
 
-		await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Title' }, user);
+		await sourceItemService.createKey({ project, data: { keyName: 'title', sourceText: 'Title' }, actor: user });
 
 		await visit(route('home'));
 		await browserContext.loginAs(user);
@@ -460,14 +472,14 @@ test.group('Translations (browser)', () => {
 
 		const user = await createEditor(project);
 
-		await sourceItemService.createKeys(
+		await sourceItemService.createKeys({
 			project,
-			Array.from({ length: 55 }, (_, index) => ({
+			inputs: Array.from({ length: 55 }, (_, index) => ({
 				keyName: `key.${String(index + 1).padStart(3, '0')}`,
 				sourceText: 'Source',
 			})),
-			user,
-		);
+			actor: user,
+		});
 
 		await visit(route('home'));
 		await browserContext.loginAs(user);
@@ -544,15 +556,15 @@ test.group('Translations (browser)', () => {
 
 		const user = await createEditor(project);
 
-		await sourceItemService.createKeys(
+		await sourceItemService.createKeys({
 			project,
-			[
+			inputs: [
 				{ keyName: 'title', namespace: 'cart', sourceText: 'Cart title' },
 				{ keyName: 'title', namespace: 'account', sourceText: 'Account title' },
 				{ keyName: 'title', sourceText: 'Default title' },
 			],
-			user,
-		);
+			actor: user,
+		});
 
 		await visit(route('home'));
 		await browserContext.loginAs(user);
@@ -590,15 +602,15 @@ test.group('Translations (browser)', () => {
 			.createMany(['en', 'fr', 'es', 'de', 'it', 'ja', 'nl'].map((languageCode) => ({ languageCode })));
 
 		const user = await createEditor(project);
-		const created = await sourceItemService.createKeys(
+		const created = await sourceItemService.createKeys({
 			project,
-			Array.from({ length: 115 }, (_, index) => ({
+			inputs: Array.from({ length: 115 }, (_, index) => ({
 				keyName: `key.${String(index + 1).padStart(3, '0')}`,
 				namespace: index % 2 === 0 ? 'account' : 'cart',
 				sourceText: 'Source',
 			})),
-			user,
-		);
+			actor: user,
+		});
 		const items = created.values().toArray();
 
 		await visit(route('home'));
@@ -712,7 +724,7 @@ test.group('Translations (browser)', () => {
 
 		const user = await createEditor(project);
 
-		await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Title' }, user);
+		await sourceItemService.createKey({ project, data: { keyName: 'title', sourceText: 'Title' }, actor: user });
 
 		await visit(route('home'));
 		await browserContext.loginAs(user);
@@ -753,11 +765,11 @@ test.group('Translations (browser)', () => {
 
 		const actor = await UserFactory.create();
 
-		await sourceItemService.createKey(
+		await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in', characterLimit: 5 },
+			data: { keyName: 'auth.title', sourceText: 'Sign in', characterLimit: 5 },
 			actor,
-		);
+		});
 
 		const indexPage = await visit(
 			route('projects.translations.index', { projectId: project.id }, { qs: { languages: 'en,fr' } }),
@@ -790,12 +802,22 @@ test.group('Translations (browser)', () => {
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
 
 		const user = await createEditor(project);
-		const item = await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Title' }, user);
+		const item = await sourceItemService.createKey({
+			project,
+			data: { keyName: 'title', sourceText: 'Title' },
+			actor: user,
+		});
 		const text = 'Titre\r\nDeuxième ligne';
 
 		const translation = await createFRTranslation(item, { text, state: 'reviewed' });
 
-		await sourceItemService.updateSourceText(project, item, 'New title', user, { minorChange: false });
+		await sourceItemService.updateSourceText({
+			project,
+			sourceItem: item,
+			newText: 'New title',
+			actor: user,
+			options: { minorChange: false },
+		});
 
 		await visit(route('home'));
 		await browserContext.loginAs(user);
@@ -832,7 +854,11 @@ test.group('Translations (browser)', () => {
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
 
 		const user = await createEditor(project);
-		const item = await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Title' }, user);
+		const item = await sourceItemService.createKey({
+			project,
+			data: { keyName: 'title', sourceText: 'Title' },
+			actor: user,
+		});
 		const text = 'Titre\r\nDeuxième ligne';
 		const translation = await createFRTranslation(item, { text, state: 'approved' });
 
@@ -875,11 +901,11 @@ test.group('Translations (browser)', () => {
 		await browserContext.loginAs(reviewer);
 
 		const actor = await UserFactory.create();
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			data: { keyName: 'auth.title', sourceText: 'Sign in' },
 			actor,
-		);
+		});
 
 		await createFRTranslation(sourceItem);
 
@@ -953,7 +979,11 @@ test.group('Translations (browser)', () => {
 
 		const actor = await UserFactory.create();
 		const sourceText = 'A long source sentence that should remain readable within the translation editor. '.repeat(40);
-		const sourceItem = await sourceItemService.createKey(project, { keyName: 'auth.title', sourceText }, actor);
+		const sourceItem = await sourceItemService.createKey({
+			project,
+			data: { keyName: 'auth.title', sourceText },
+			actor,
+		});
 
 		await createFRTranslation(sourceItem);
 
@@ -1024,11 +1054,11 @@ test.group('Translations (browser)', () => {
 		await browserContext.loginAs(reviewer);
 
 		const actor = await UserFactory.create();
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			data: { keyName: 'auth.title', sourceText: 'Sign in' },
 			actor,
-		);
+		});
 
 		await createFRTranslation(sourceItem, { state: 'reviewed' });
 

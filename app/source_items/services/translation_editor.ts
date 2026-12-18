@@ -27,26 +27,54 @@ export type EditorCell = {
 
 type EditorPermissions = Awaited<ReturnType<KeyPolicy['editorPermissions']>>;
 
-function cell(
-	item: SourceItem,
-	translation: Translation | null,
-	language: string,
-	isSource: boolean,
-	permissions: EditorPermissions,
-): EditorCell {
+function cell({
+	item,
+	translation,
+	language,
+	isSource,
+	permissions,
+}: {
+	item: SourceItem;
+	translation: Translation | null;
+	language: string;
+	isSource: boolean;
+	permissions: EditorPermissions;
+}): EditorCell {
 	return {
 		text: translation?.text ?? '',
 		state: translation?.state ?? null,
-		...editorActions(permissions, item.lifecycleState, language, isSource, translation ?? undefined),
+		...editorActions({
+			permissions,
+			lifecycleState: item.lifecycleState,
+			language,
+			isSource,
+			translation: translation ?? undefined,
+		}),
 	};
 }
 
-function row(item: SourceItem, project: Project, location: EditorLocation, permissions: EditorPermissions) {
+function row({
+	item,
+	project,
+	location,
+	permissions,
+}: {
+	item: SourceItem;
+	project: Project;
+	location: EditorLocation;
+	permissions: EditorPermissions;
+}) {
 	const translations = new Map(item.translations.map((translation) => [translation.languageCode, translation]));
 	const cells = Object.fromEntries(
 		[...new Set([project.defaultLanguage, ...location.languageCodes])].map((language) => [
 			language,
-			cell(item, translations.get(language) ?? null, language, language === project.defaultLanguage, permissions),
+			cell({
+				item,
+				translation: translations.get(language) ?? null,
+				language,
+				isSource: language === project.defaultLanguage,
+				permissions,
+			}),
 		]),
 	);
 
@@ -60,9 +88,25 @@ export class TranslationEditor {
 		private policy: KeyPolicy,
 	) {}
 
-	async window(project: Project, user: User, location: EditorLocation, before?: EditorKeyPosition) {
+	async window({
+		project,
+		user,
+		location,
+		before,
+	}: {
+		project: Project;
+		user: User;
+		location: EditorLocation;
+		before?: EditorKeyPosition;
+	}) {
 		const [items, permissions] = await Promise.all([
-			this.query.editorPage(project, location.state, location.languageCodes, PAGE_SIZE + 1, before),
+			this.query.editorPage({
+				project,
+				state: location.state,
+				languages: location.languageCodes,
+				limit: PAGE_SIZE + 1,
+				before,
+			}),
 			this.policy.editorPermissions(user, project),
 		]);
 		const visible = items.slice(0, PAGE_SIZE);
@@ -70,7 +114,9 @@ export class TranslationEditor {
 
 		return {
 			context: location.windowContext,
-			data: visible.map((item) => new KeyTranslationsTransformer(row(item, project, location, permissions)).toObject()),
+			data: visible.map((item) =>
+				new KeyTranslationsTransformer(row({ item, project, location, permissions })).toObject(),
+			),
 			nextPosition:
 				last && items.length > PAGE_SIZE
 					? {
@@ -81,8 +127,21 @@ export class TranslationEditor {
 		};
 	}
 
-	async changedKey(project: Project, user: User, location: EditorLocation, id: number) {
-		const item = await this.query.editorKeys(project, location.state, location.languageCodes).where('id', id).first();
+	async changedKey({
+		project,
+		user,
+		location,
+		id,
+	}: {
+		project: Project;
+		user: User;
+		location: EditorLocation;
+		id: number;
+	}) {
+		const item = await this.query
+			.editorKeys({ project, state: location.state, languageCodes: location.languageCodes })
+			.where('id', id)
+			.first();
 
 		if (!item) {
 			return { context: location.windowContext, filters: location.filters, id, row: null };
@@ -94,27 +153,37 @@ export class TranslationEditor {
 			context: location.windowContext,
 			filters: location.filters,
 			id,
-			row: new KeyTranslationsTransformer(row(item, project, location, permissions)).toObject(),
+			row: new KeyTranslationsTransformer(row({ item, project, location, permissions })).toObject(),
 		};
 	}
 
 	async key(project: Project, id: string | number) {
-		const item = await this.query.findEditorKey(project, id, []);
+		const item = await this.query.findEditorKey({ project, id, languages: [] });
 		const source = item.translations.find(({ languageCode }) => languageCode === project.defaultLanguage) ?? null;
 
 		return { item, keyItem: KeyTransformer.transform({ item, source }) };
 	}
 
-	async translation(project: Project, user: User, id: string | number, language: string) {
+	async translation({
+		project,
+		user,
+		id,
+		language,
+	}: {
+		project: Project;
+		user: User;
+		id: string | number;
+		language: string;
+	}) {
 		const isLanguageEnabled = project.languages.some(({ languageCode }) => languageCode === language);
 		const [item, permissions] = await Promise.all([
-			this.query.findEditorKey(project, id, [language]),
+			this.query.findEditorKey({ project, id, languages: [language] }),
 			this.policy.editorPermissions(user, project),
 		]);
 		const source = item.translations.find(({ languageCode }) => languageCode === project.defaultLanguage) ?? null;
 		const translation = item.translations.find(({ languageCode }) => languageCode === language) ?? null;
 		const isSourceMode = language === project.defaultLanguage;
-		const { canEdit, reviewDecisions } = cell(item, translation, language, isSourceMode, permissions);
+		const { canEdit, reviewDecisions } = cell({ item, translation, language, isSource: isSourceMode, permissions });
 
 		return {
 			keyItem: KeyTransformer.transform({ item, source }),

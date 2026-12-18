@@ -66,7 +66,17 @@ export class PermissionResolver {
 		return grants === 'all' ? grants : permissionSlugsOf(grants);
 	}
 
-	async canForLanguage(user: User, permission: string, project: Project, languageCode: string) {
+	async canForLanguage({
+		user,
+		permission,
+		project,
+		languageCode,
+	}: {
+		user: User;
+		permission: string;
+		project: Project;
+		languageCode: string;
+	}) {
 		const languages = await this.languagesFor(user, permission, project);
 
 		return languages === null || languages.includes(languageCode);

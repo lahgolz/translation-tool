@@ -28,7 +28,17 @@ type ApplyResult = { kind: 'applied' } | { kind: 'stale'; message: string; previ
 
 export type ImportResult = PreviewResult | ApplyResult;
 
-async function send(url: string, files: File[], settings: ImportSettings, token?: string) {
+async function send({
+	url,
+	files,
+	settings,
+	token,
+}: {
+	url: string;
+	files: File[];
+	settings: ImportSettings;
+	token?: string;
+}) {
 	const body = new FormData();
 
 	for (const file of files) {
@@ -59,20 +69,30 @@ export async function previewImport(
 	files: File[],
 	settings: ImportSettings,
 ): Promise<PreviewResult | ImportRequestError> {
-	const { response, data } = await send(urlFor('projects.import.preview', { projectId }), files, settings);
+	const { response, data } = await send({ url: urlFor('projects.import.preview', { projectId }), files, settings });
 
 	const preview = response.ok ? await parsePreview(data) : null;
 
 	return preview ? { kind: 'preview', preview } : requestError(response, data);
 }
 
-export async function applyImport(
-	projectId: number,
-	files: File[],
-	settings: ImportSettings,
-	token: string,
-): Promise<ApplyResult | ImportRequestError> {
-	const { response, data } = await send(urlFor('projects.import.store', { projectId }), files, settings, token);
+export async function applyImport({
+	projectId,
+	files,
+	settings,
+	token,
+}: {
+	projectId: number;
+	files: File[];
+	settings: ImportSettings;
+	token: string;
+}): Promise<ApplyResult | ImportRequestError> {
+	const { response, data } = await send({
+		url: urlFor('projects.import.store', { projectId }),
+		files,
+		settings,
+		token,
+	});
 
 	if (response.ok && (await parseImportSummary(data))) {
 		return { kind: 'applied' };

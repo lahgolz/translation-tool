@@ -72,7 +72,17 @@ function findFlatPrefixes(paths: Map<string, DictionaryPath>, namespace: string,
 	return flatPrefixes;
 }
 
-export function dictionaryFor(entries: [string, string][], isStructured: boolean, namespace: string, language: string) {
+export function dictionaryFor({
+	entries,
+	isStructured,
+	namespace,
+	language,
+}: {
+	entries: [string, string][];
+	isStructured: boolean;
+	namespace: string;
+	language: string;
+}) {
 	const dictionary = orderedDictionary();
 
 	if (!isStructured) {
@@ -144,14 +154,19 @@ export const EXPORT_FORMAT_OPTIONS = EXPORT_FORMAT_VALUES.map((value) => {
 
 export type ExportFormatOption = (typeof EXPORT_FORMAT_OPTIONS)[number];
 
-export function serializeExportDocument(
-	format: ExportFormat,
-	namespace: string,
-	language: string,
-	entries: [string, string][],
-) {
+export function serializeExportDocument({
+	format,
+	namespace,
+	language,
+	entries,
+}: {
+	format: ExportFormat;
+	namespace: string;
+	language: string;
+	entries: [string, string][];
+}) {
 	const definition = EXPORT_FORMATS[format];
-	const dictionary = dictionaryFor(entries, definition.structured, namespace, language);
+	const dictionary = dictionaryFor({ entries, isStructured: definition.structured, namespace, language });
 
 	return Buffer.from(definition.serialize(dictionary));
 }

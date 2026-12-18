@@ -34,7 +34,7 @@ function exportFile(format: ExportFormat, document: ExportDocument) {
 	const filename = `${folder}${languageCode}.${EXPORT_FORMATS[format].extension}`;
 
 	try {
-		return { filename, body: serializeExportDocument(format, namespace, languageCode, entries) };
+		return { filename, body: serializeExportDocument({ format, namespace, language: languageCode, entries }) };
 	} catch (error) {
 		if (error instanceof InvalidStructuredKey) {
 			invalid('format', error.message);

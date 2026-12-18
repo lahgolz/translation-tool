@@ -42,12 +42,12 @@ function parseDocuments(documents: ImportDocument[], errors: ImportFileError[]) 
 
 	for (const document of documents) {
 		try {
-			const file = parseDocumentBytes(
-				document.path,
-				document.bytes,
-				document.namespace,
-				IMPORT_LIMITS.entries - entryCount,
-			);
+			const file = parseDocumentBytes({
+				path: document.path,
+				bytes: document.bytes,
+				detectedNamespace: document.namespace,
+				remainingEntries: IMPORT_LIMITS.entries - entryCount,
+			});
 			entryCount += file.entries.size;
 
 			files.push(file);

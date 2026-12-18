@@ -16,7 +16,17 @@ export type LoginResult =
 	| { status: 'invalid' };
 
 export class SessionService {
-	async authenticate(flow: LoginFlow, email: string, password: string, ip: string): Promise<LoginResult> {
+	async authenticate({
+		flow,
+		email,
+		password,
+		ip,
+	}: {
+		flow: LoginFlow;
+		email: string;
+		password: string;
+		ip: string;
+	}): Promise<LoginResult> {
 		const loginLimiter = limiter.use({ requests: MAX_LOGIN_ATTEMPTS, duration: '1 min', blockDuration: '20 mins' });
 		const key = `${flow}_${ip}_${email}`;
 

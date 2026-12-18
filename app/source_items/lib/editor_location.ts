@@ -35,12 +35,17 @@ export async function editorLocation(project: Project, request: HttpContext['req
 
 export type EditorLocation = Awaited<ReturnType<typeof editorLocation>>;
 
-export function editorSaved(
-	{ response, session }: Pick<HttpContext, 'response' | 'session'>,
-	location: EditorLocation,
-	id: number,
-	message: string,
-) {
+export function editorSaved({
+	response,
+	session,
+	location,
+	id,
+	message,
+}: Pick<HttpContext, 'response' | 'session'> & {
+	location: EditorLocation;
+	id: number;
+	message: string;
+}) {
 	session.flash('success', message);
 	session.flash(EDITOR_CHANGED_KEY, id);
 

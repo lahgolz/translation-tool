@@ -75,15 +75,20 @@ export class SourceItemService {
 		private translationChanges: TranslationChanges,
 	) {}
 
-	async createKey(
-		project: Project,
-		data: CreateKeyInput,
-		actor: User,
-		// oxlint-disable-next-line unicorn-js/prefer-options-parameter -- Preserve the positional transaction argument.
-		client?: ProjectWriteClient,
-		attribution: ImportAttribution = {},
-	): Promise<SourceItem> {
-		const created = await this.createKeys(project, [data], actor, client, attribution);
+	async createKey({
+		project,
+		data,
+		actor,
+		client,
+		attribution = {},
+	}: {
+		project: Project;
+		data: CreateKeyInput;
+		actor: User;
+		client?: ProjectWriteClient;
+		attribution?: ImportAttribution;
+	}): Promise<SourceItem> {
+		const created = await this.createKeys({ project, inputs: [data], actor, client, attribution });
 		const item = created.get(keyIdentity(data.namespace ?? '', data.keyName));
 
 		if (!item) {
@@ -93,14 +98,19 @@ export class SourceItemService {
 		return item;
 	}
 
-	async createKeys(
-		project: Project,
-		inputs: CreateKeyInput[],
-		actor: User,
-		// oxlint-disable-next-line unicorn-js/prefer-options-parameter -- Preserve the positional transaction argument.
-		client?: ProjectWriteClient,
-		attribution: ImportAttribution = {},
-	): Promise<Map<string, SourceItem>> {
+	async createKeys({
+		project,
+		inputs,
+		actor,
+		client,
+		attribution = {},
+	}: {
+		project: Project;
+		inputs: CreateKeyInput[];
+		actor: User;
+		client?: ProjectWriteClient;
+		attribution?: ImportAttribution;
+	}): Promise<Map<string, SourceItem>> {
 		if (inputs.length === 0) {
 			return new Map();
 		}
@@ -192,76 +202,100 @@ export class SourceItemService {
 		);
 	}
 
-	async updateKey(
-		project: Project,
-		sourceItem: SourceItem,
-		data: UpdateKeyInput,
-		actor: User,
-		permissions: Pick<KeyPermissions, 'canRename' | 'canEditMetadata'>,
-		client?: ProjectWriteClient,
-	): Promise<void> {
+	async updateKey({
+		project,
+		sourceItem,
+		data,
+		actor,
+		permissions,
+		client,
+	}: {
+		project: Project;
+		sourceItem: SourceItem;
+		data: UpdateKeyInput;
+		actor: User;
+		permissions: Pick<KeyPermissions, 'canRename' | 'canEditMetadata'>;
+		client?: ProjectWriteClient;
+	}): Promise<void> {
 		return withProjectWrite(
 			project,
 			async (scope) => {
-				await this.updateKeyMetadata(
+				await this.updateKeyMetadata({
 					sourceItem,
-					permissions.canRename ? data.keyName : undefined,
-					permissions.canEditMetadata ? this.metadataPatch(data) : {},
+					name: permissions.canRename ? data.keyName : undefined,
+					data: permissions.canEditMetadata ? this.metadataPatch(data) : {},
 					actor,
-					scope,
-				);
+					client: scope,
+				});
 
 				if (permissions.canEditMetadata && data.sourceText !== undefined) {
-					await this.updateSourceText(
-						scope.project,
+					await this.updateSourceText({
+						project: scope.project,
 						sourceItem,
-						data.sourceText,
+						newText: data.sourceText,
 						actor,
-						{ minorChange: data.minorChange ?? false },
-						scope,
-					);
+						options: { minorChange: data.minorChange ?? false },
+						client: scope,
+					});
 				}
 			},
 			client,
 		);
 	}
 
-	async renameKey(
-		sourceItem: SourceItem,
-		newKeyName: string,
-		actor: User,
-		client?: ProjectWriteClient,
-	): Promise<KeyMetadata> {
-		return this.updateKeyMetadata(sourceItem, newKeyName, {}, actor, client);
+	async renameKey({
+		sourceItem,
+		newKeyName,
+		actor,
+		client,
+	}: {
+		sourceItem: SourceItem;
+		newKeyName: string;
+		actor: User;
+		client?: ProjectWriteClient;
+	}): Promise<KeyMetadata> {
+		return this.updateKeyMetadata({ sourceItem, name: newKeyName, data: {}, actor, client });
 	}
 
-	async updateSourceText(
-		project: Project,
-		sourceItem: SourceItem,
-		newText: string,
-		actor: User,
-		options: { minorChange: boolean } & ImportAttribution,
-		client?: ProjectWriteClient,
-	): Promise<Translation> {
-		const [translation] = await this.updateSourceTexts(
+	async updateSourceText({
+		project,
+		sourceItem,
+		newText,
+		actor,
+		options,
+		client,
+	}: {
+		project: Project;
+		sourceItem: SourceItem;
+		newText: string;
+		actor: User;
+		options: { minorChange: boolean } & ImportAttribution;
+		client?: ProjectWriteClient;
+	}): Promise<Translation> {
+		const [translation] = await this.updateSourceTexts({
 			project,
-			[{ sourceItemId: sourceItem.id, text: newText, minorChange: options.minorChange }],
+			inputs: [{ sourceItemId: sourceItem.id, text: newText, minorChange: options.minorChange }],
 			actor,
 			client,
-			options,
-		);
+			attribution: options,
+		});
 
 		return translation;
 	}
 
-	async updateSourceTexts(
-		project: Project,
-		inputs: SourceTextInput[],
-		actor: User,
-		// oxlint-disable-next-line unicorn-js/prefer-options-parameter -- Preserve the positional transaction argument.
-		client?: ProjectWriteClient,
-		attribution: ImportAttribution = {},
-	): Promise<Translation[]> {
+	async updateSourceTexts({
+		project,
+		inputs,
+		actor,
+		client,
+		attribution = {},
+	}: {
+		project: Project;
+		inputs: SourceTextInput[];
+		actor: User;
+		client?: ProjectWriteClient;
+		attribution?: ImportAttribution;
+	}): Promise<Translation[]> {
 		if (inputs.length === 0) {
 			return [];
 		}
@@ -294,35 +328,50 @@ export class SourceItemService {
 		);
 	}
 
-	async updateMetadata(
-		sourceItem: SourceItem,
-		data: UpdateKeyMetadataInput,
-		actor: User,
-		client?: ProjectWriteClient,
-	): Promise<KeyMetadata> {
-		return this.updateKeyMetadata(sourceItem, undefined, data, actor, client);
+	async updateMetadata({
+		sourceItem,
+		data,
+		actor,
+		client,
+	}: {
+		sourceItem: SourceItem;
+		data: UpdateKeyMetadataInput;
+		actor: User;
+		client?: ProjectWriteClient;
+	}): Promise<KeyMetadata> {
+		return this.updateKeyMetadata({ sourceItem, name: undefined, data, actor, client });
 	}
 
-	async archiveKey(
-		sourceItem: SourceItem,
-		reason: string,
-		actor: User,
-		client?: ProjectWriteClient,
-	): Promise<SourceItem> {
-		return this.changeLifecycle(sourceItem, { state: 'archived', reason }, actor, client);
+	async archiveKey({
+		sourceItem,
+		reason,
+		actor,
+		client,
+	}: {
+		sourceItem: SourceItem;
+		reason: string;
+		actor: User;
+		client?: ProjectWriteClient;
+	}): Promise<SourceItem> {
+		return this.changeLifecycle({ sourceItem, change: { state: 'archived', reason }, actor, client });
 	}
 
 	async trashKey(sourceItem: SourceItem, actor: User, client?: ProjectWriteClient): Promise<SourceItem> {
-		return this.changeLifecycle(sourceItem, { state: 'trashed' }, actor, client);
+		return this.changeLifecycle({ sourceItem, change: { state: 'trashed' }, actor, client });
 	}
 
-	async restore(
-		sourceItem: SourceItem,
-		actor: User,
-		permissions: Pick<KeyPermissions, 'canArchive' | 'canTrash'>,
-		client?: ProjectWriteClient,
-	): Promise<SourceItem> {
-		return this.changeLifecycle(sourceItem, { state: 'active', permissions }, actor, client);
+	async restore({
+		sourceItem,
+		actor,
+		permissions,
+		client,
+	}: {
+		sourceItem: SourceItem;
+		actor: User;
+		permissions: Pick<KeyPermissions, 'canArchive' | 'canTrash'>;
+		client?: ProjectWriteClient;
+	}): Promise<SourceItem> {
+		return this.changeLifecycle({ sourceItem, change: { state: 'active', permissions }, actor, client });
 	}
 
 	private metadataPatch(data: UpdateKeyInput): UpdateKeyMetadataInput {
@@ -334,13 +383,19 @@ export class SourceItemService {
 		};
 	}
 
-	private async updateKeyMetadata(
-		sourceItem: SourceItem,
-		name: string | undefined,
-		data: UpdateKeyMetadataInput,
-		actor: User,
-		client?: ProjectWriteClient,
-	): Promise<KeyMetadata> {
+	private async updateKeyMetadata({
+		sourceItem,
+		name,
+		data,
+		actor,
+		client,
+	}: {
+		sourceItem: SourceItem;
+		name: string | undefined;
+		data: UpdateKeyMetadataInput;
+		actor: User;
+		client?: ProjectWriteClient;
+	}): Promise<KeyMetadata> {
 		return withProjectWrite(
 			sourceItem.projectId,
 			async ({ transaction }) => {
@@ -355,7 +410,7 @@ export class SourceItemService {
 
 				if (
 					(keyName !== previousKeyName || namespace !== metadata.namespace) &&
-					(await this.findKeyMetadata(item.projectId, namespace, keyName, transaction))
+					(await this.findKeyMetadata({ projectId: item.projectId, namespace, keyName, transaction }))
 				) {
 					throw new KeyIdentityConflict(keyName, namespace);
 				}
@@ -401,12 +456,17 @@ export class SourceItemService {
 		);
 	}
 
-	private async changeLifecycle(
-		sourceItem: SourceItem,
-		change: KeyLifecycleChange,
-		actor: User,
-		client?: ProjectWriteClient,
-	): Promise<SourceItem> {
+	private async changeLifecycle({
+		sourceItem,
+		change,
+		actor,
+		client,
+	}: {
+		sourceItem: SourceItem;
+		change: KeyLifecycleChange;
+		actor: User;
+		client?: ProjectWriteClient;
+	}): Promise<SourceItem> {
 		return withProjectWrite(
 			sourceItem.projectId,
 			async ({ transaction }) => {
@@ -538,7 +598,7 @@ export class SourceItemService {
 				continue;
 			}
 
-			changes.push(...this.sourceTextChanges(project, item, source, input, context));
+			changes.push(...this.sourceTextChanges({ project, item, source, input, attribution: context }));
 		}
 
 		const updated = await this.translationChanges.write(changes, context);
@@ -560,13 +620,19 @@ export class SourceItemService {
 		});
 	}
 
-	private sourceTextChanges(
-		project: Project,
-		item: SourceItem,
-		source: Translation | undefined,
-		input: { text: string; minorChange: boolean },
-		attribution: ImportAttribution,
-	): TranslationChange[] {
+	private sourceTextChanges({
+		project,
+		item,
+		source,
+		input,
+		attribution,
+	}: {
+		project: Project;
+		item: SourceItem;
+		source: Translation | undefined;
+		input: { text: string; minorChange: boolean };
+		attribution: ImportAttribution;
+	}): TranslationChange[] {
 		const changes: TranslationChange[] = [
 			{
 				sourceItemId: item.id,
@@ -618,12 +684,17 @@ export class SourceItemService {
 		return changes;
 	}
 
-	private async findKeyMetadata(
-		projectId: number,
-		namespace: string,
-		keyName: string,
-		transaction: TransactionClientContract,
-	) {
+	private async findKeyMetadata({
+		projectId,
+		namespace,
+		keyName,
+		transaction,
+	}: {
+		projectId: number;
+		namespace: string;
+		keyName: string;
+		transaction: TransactionClientContract;
+	}) {
 		return KeyMetadata.query({ client: transaction })
 			.where('projectId', projectId)
 			.andWhere('namespace', namespace)

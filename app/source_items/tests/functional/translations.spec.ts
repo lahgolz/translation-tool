@@ -46,7 +46,7 @@ test.group('Translations', () => {
 		const user = await createUserWithGrants(['project.view'], project);
 		const actor = await UserFactory.create();
 
-		await sourceItemService.createKey(project, { keyName: 'auth.title', sourceText: 'Sign in' }, actor);
+		await sourceItemService.createKey({ project, data: { keyName: 'auth.title', sourceText: 'Sign in' }, actor });
 
 		const response = await client
 			.get(`/projects/${project.id}/translations`)
@@ -69,13 +69,13 @@ test.group('Translations', () => {
 
 		const user = await createUserWithGrants(['project.view'], project);
 		const actor = await UserFactory.create();
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			data: { keyName: 'auth.title', sourceText: 'Sign in' },
 			actor,
-		);
+		});
 
-		await sourceItemService.archiveKey(sourceItem, 'No longer used', actor);
+		await sourceItemService.archiveKey({ sourceItem, reason: 'No longer used', actor });
 
 		const response = await client
 			.get(`/projects/${project.id}/translations`)
@@ -95,13 +95,13 @@ test.group('Translations', () => {
 
 		const user = await createUserWithGrants(['project.view'], project);
 		const actor = await UserFactory.create();
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			data: { keyName: 'auth.title', sourceText: 'Sign in' },
 			actor,
-		);
+		});
 
-		await sourceItemService.archiveKey(sourceItem, 'No longer used', actor);
+		await sourceItemService.archiveKey({ sourceItem, reason: 'No longer used', actor });
 
 		const response = await client
 			.get(`/projects/${project.id}/translations`)
@@ -177,11 +177,11 @@ test.group('Translations', () => {
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
 
 		const user = await createUserWithGrants(['project.view', 'translation.update'], project);
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in' },
-			user,
-		);
+			data: { keyName: 'auth.title', sourceText: 'Sign in' },
+			actor: user,
+		});
 
 		const createResponse = await client
 			.put(`/projects/${project.id}/keys/${sourceItem.id}/translations/fr`)
@@ -246,11 +246,11 @@ test.group('Translations', () => {
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
 
 		const user = await createUserWithGrants(['project.view', 'source_item.update'], project);
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in' },
-			user,
-		);
+			data: { keyName: 'auth.title', sourceText: 'Sign in' },
+			actor: user,
+		});
 
 		const response = await client
 			.put(`/projects/${project.id}/keys/${sourceItem.id}/translations/en`)
@@ -283,11 +283,11 @@ test.group('Translations', () => {
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
 
 		const user = await createUserWithGrants(['project.view', 'source_item.update'], project);
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in' },
-			user,
-		);
+			data: { keyName: 'auth.title', sourceText: 'Sign in' },
+			actor: user,
+		});
 
 		await projectService.setDefaultLanguage(project, 'fr');
 
@@ -335,7 +335,11 @@ test.group('Translations', () => {
 			['project.view', 'key.create', 'source_item.update', 'translation.update', 'translation.review'],
 			project,
 		);
-		const item = await sourceItemService.createKey(project, { keyName: 'auth.title', sourceText: 'Sign in' }, user);
+		const item = await sourceItemService.createKey({
+			project,
+			data: { keyName: 'auth.title', sourceText: 'Sign in' },
+			actor: user,
+		});
 		const german = await createFRTranslation(item, { languageCode: 'de', text: 'Anmelden' });
 
 		await projectService.setDefaultLanguage(project, 'fr');
@@ -373,7 +377,14 @@ test.group('Translations', () => {
 		create.assertFlashMessage('error', message);
 
 		await assert.rejects(
-			async () => sourceItemService.updateSourceText(project, item, 'Late stale write', user, { minorChange: false }),
+			async () =>
+				sourceItemService.updateSourceText({
+					project,
+					sourceItem: item,
+					newText: 'Late stale write',
+					actor: user,
+					options: { minorChange: false },
+				}),
 			/default language changed/,
 		);
 
@@ -402,7 +413,11 @@ test.group('Translations', () => {
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
 
 		const user = await createUserWithGrants(['project.view', 'translation.update', 'translation.review'], project);
-		const item = await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Title' }, user);
+		const item = await sourceItemService.createKey({
+			project,
+			data: { keyName: 'title', sourceText: 'Title' },
+			actor: user,
+		});
 		const url = `/projects/${project.id}/keys/${item.id}/translations/fr`;
 		const missing = await editorVersion(project.id, item.id, 'fr');
 		const save = (fields: Record<string, string>) =>
@@ -458,12 +473,16 @@ test.group('Translations', () => {
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
 
 		const user = await createUserWithGrants(['project.view', 'translation.update', 'translation.review'], project);
-		const item = await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Title' }, user);
+		const item = await sourceItemService.createKey({
+			project,
+			data: { keyName: 'title', sourceText: 'Title' },
+			actor: user,
+		});
 		const url = `/projects/${project.id}/keys/${item.id}/translations/fr`;
 		const translations = await app.container.make(TranslationService);
 		const opened = await editorVersion(project.id, item.id, 'fr');
 
-		await translations.review(project, item, 'en', user);
+		await translations.review({ project, sourceItem: item, languageCode: 'en', actor: user });
 
 		const update = await client
 			.put(url)
@@ -476,8 +495,20 @@ test.group('Translations', () => {
 
 		const current = await editorVersion(project.id, item.id, 'fr');
 
-		await sourceItemService.updateSourceText(project, item, 'Changed', user, { minorChange: true });
-		await sourceItemService.updateSourceText(project, item, 'Title', user, { minorChange: true });
+		await sourceItemService.updateSourceText({
+			project,
+			sourceItem: item,
+			newText: 'Changed',
+			actor: user,
+			options: { minorChange: true },
+		});
+		await sourceItemService.updateSourceText({
+			project,
+			sourceItem: item,
+			newText: 'Title',
+			actor: user,
+			options: { minorChange: true },
+		});
 
 		const stale = await client.post(`${url}/review`).loginAs(user).withCsrfToken().redirects(0).form(current);
 
@@ -495,13 +526,13 @@ test.group('Translations', () => {
 		const role = await Acl.role().create({ slug: 'translator', title: 'Translator' });
 
 		await Acl.role(role).sync(['project.view', 'translation.update']);
-		await grantRole(user, role, project, ['fr']);
+		await grantRole({ user, role, project, languages: ['fr'] });
 
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in' },
-			user,
-		);
+			data: { keyName: 'auth.title', sourceText: 'Sign in' },
+			actor: user,
+		});
 
 		const list = await client
 			.get(`/projects/${project.id}/translations`)
@@ -556,11 +587,11 @@ test.group('Translations', () => {
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
 
 		const user = await createUserWithGrants(['project.view', 'translation.update', 'source_item.archive'], project);
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in' },
-			user,
-		);
+			data: { keyName: 'auth.title', sourceText: 'Sign in' },
+			actor: user,
+		});
 
 		const sourceResponse = await client
 			.put(`/projects/${project.id}/keys/${sourceItem.id}/translations/en`)
@@ -572,7 +603,7 @@ test.group('Translations', () => {
 
 		sourceResponse.assertFlashMessage('error', "You don't have permission to edit source text.");
 
-		await sourceItemService.archiveKey(sourceItem, 'No longer used', user);
+		await sourceItemService.archiveKey({ sourceItem, reason: 'No longer used', actor: user });
 
 		const archivedResponse = await client
 			.put(`/projects/${project.id}/keys/${sourceItem.id}/translations/fr`)
@@ -594,11 +625,11 @@ test.group('Translations', () => {
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
 
 		const user = await createUserWithGrants(['project.view', 'translation.update'], project);
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in', characterLimit: 5 },
-			user,
-		);
+			data: { keyName: 'auth.title', sourceText: 'Sign in', characterLimit: 5 },
+			actor: user,
+		});
 
 		const response = await client
 			.put(`/projects/${project.id}/keys/${sourceItem.id}/translations/fr`)
@@ -624,7 +655,11 @@ test.group('Translations', () => {
 		await project.related('languages').create({ languageCode: 'en' });
 
 		const user = await createUserWithGrants(['project.view', 'source_item.update'], project);
-		const key = await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Title' }, user);
+		const key = await sourceItemService.createKey({
+			project,
+			data: { keyName: 'title', sourceText: 'Title' },
+			actor: user,
+		});
 
 		const response = await client
 			.put(`/projects/${project.id}/keys/${key.id}/translations/en`)
@@ -649,7 +684,11 @@ test.group('Translations', () => {
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
 
 		const user = await createUserWithGrants(['project.view', 'translation.update'], project);
-		const key = await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Title' }, user);
+		const key = await sourceItemService.createKey({
+			project,
+			data: { keyName: 'title', sourceText: 'Title' },
+			actor: user,
+		});
 		const translation = await createFRTranslation(key, { text: 'Original' });
 		const failEventWrite = mock.method(DomainEventService.prototype, 'recordMany', async () => {
 			throw new Error('Simulated storage failure');
@@ -682,11 +721,11 @@ test.group('Translations', () => {
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
 
 		const reviewer = await createUserWithGrants(['project.view', 'translation.review', 'translation.approve'], project);
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in' },
-			reviewer,
-		);
+			data: { keyName: 'auth.title', sourceText: 'Sign in' },
+			actor: reviewer,
+		});
 		const translation = await createFRTranslation(sourceItem);
 
 		const rejectedApproval = await client
@@ -747,13 +786,13 @@ test.group('Translations', () => {
 		const role = await Acl.role().create({ slug: 'reviewer', title: 'Reviewer' });
 
 		await Acl.role(role).sync(['project.view', 'translation.review', 'translation.approve']);
-		await grantRole(reviewer, role, project, ['fr']);
+		await grantRole({ user: reviewer, role, project, languages: ['fr'] });
 
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in' },
-			reviewer,
-		);
+			data: { keyName: 'auth.title', sourceText: 'Sign in' },
+			actor: reviewer,
+		});
 		const germanTranslation = await createFRTranslation(sourceItem, { languageCode: 'de', text: 'Anmelden' });
 
 		await createFRTranslation(sourceItem);
@@ -804,11 +843,11 @@ test.group('Translations', () => {
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
 
 		const reviewer = await createUserWithGrants(['project.view', 'translation.review'], project);
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in' },
-			reviewer,
-		);
+			data: { keyName: 'auth.title', sourceText: 'Sign in' },
+			actor: reviewer,
+		});
 		const translation = await createFRTranslation(sourceItem, { state: 'reviewed' });
 
 		const response = await client
@@ -836,11 +875,11 @@ test.group('Translations', () => {
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
 
 		const reviewer = await createUserWithGrants(['project.view', 'translation.review', 'translation.approve'], project);
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in' },
-			reviewer,
-		);
+			data: { keyName: 'auth.title', sourceText: 'Sign in' },
+			actor: reviewer,
+		});
 		const target = await createFRTranslation(sourceItem);
 		const source = await Translation.query()
 			.where('sourceItemId', sourceItem.id)
@@ -887,13 +926,13 @@ test.group('Translations', () => {
 		const role = await Acl.role().create({ slug: 'reviewer', title: 'Reviewer' });
 
 		await Acl.role(role).sync(['project.view', 'translation.review']);
-		await grantRole(reviewer, role, project, ['fr']);
+		await grantRole({ user: reviewer, role, project, languages: ['fr'] });
 
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in' },
-			reviewer,
-		);
+			data: { keyName: 'auth.title', sourceText: 'Sign in' },
+			actor: reviewer,
+		});
 
 		const response = await client
 			.post(`/projects/${project.id}/keys/${sourceItem.id}/translations/en/review`)

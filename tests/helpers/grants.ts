@@ -16,15 +16,20 @@ export async function grantMembership(user: User, permissionSlugs: string[], pro
 	);
 	const permissionIds = permissions.map((permission) => Number(permission.id));
 
-	return memberships.create(user, project, { roleId: null, permissionIds, languages: [] });
+	return memberships.create({ user, project, grant: { roleId: null, permissionIds, languages: [] } });
 }
 
-export async function grantRole(
-	user: User,
-	role: Pick<Role, 'id' | 'slug'>,
-	project: Project | null = null,
-	languages: string[] = [],
-) {
+export async function grantRole({
+	user,
+	role,
+	project = null,
+	languages = [],
+}: {
+	user: User;
+	role: Pick<Role, 'id' | 'slug'>;
+	project?: Project | null;
+	languages?: string[];
+}) {
 	const requiresLanguages = project !== null && isLanguageScopedRole(role.slug);
 	const hasLanguages = languages.length > 0;
 
@@ -32,7 +37,7 @@ export async function grantRole(
 		throw new Error('Language assignments require a language-scoped project role.');
 	}
 
-	return memberships.create(user, project, { roleId: Number(role.id), permissionIds: [], languages });
+	return memberships.create({ user, project, grant: { roleId: Number(role.id), permissionIds: [], languages } });
 }
 
 export async function createUserWithGrants(permissionSlugs: string[], project: Project | null = null) {

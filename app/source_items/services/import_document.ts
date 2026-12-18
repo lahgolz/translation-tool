@@ -295,12 +295,17 @@ function flatten(tree: Tree, remainingEntries: number) {
 	return entries;
 }
 
-export function parseDocumentBytes(
-	path: string,
-	bytes: Uint8Array,
-	detectedNamespace: string | null,
-	remainingEntries: number,
-): ParsedImportFile {
+export function parseDocumentBytes({
+	path,
+	bytes,
+	detectedNamespace,
+	remainingEntries,
+}: {
+	path: string;
+	bytes: Uint8Array;
+	detectedNamespace: string | null;
+	remainingEntries: number;
+}): ParsedImportFile {
 	const name = path.slice(path.lastIndexOf('/') + 1);
 	const format = DOCUMENT_EXTENSIONS.get(extensionOf(name));
 

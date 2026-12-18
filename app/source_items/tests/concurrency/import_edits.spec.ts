@@ -47,9 +47,9 @@ test.group('Concurrent import and editor writes', () => {
 		await project.load('languages');
 
 		const actor = await createUserWithGrants(['project.view', 'translation.import', 'translation.update'], project);
-		const key = await sourceItems.createKey(project, { keyName: 'title', sourceText: 'Title' }, actor);
+		const key = await sourceItems.createKey({ project, data: { keyName: 'title', sourceText: 'Title' }, actor });
 
-		await translations.update(project, key, 'fr', 'Original', actor);
+		await translations.update({ project, sourceItem: key, languageCode: 'fr', text: 'Original', actor });
 
 		const request: ImportRequest = {
 			mode: 'upsert',
@@ -67,8 +67,15 @@ test.group('Concurrent import and editor writes', () => {
 		let applying: Promise<[PromiseSettledResult<ImportSummary>]> | undefined;
 
 		try {
-			edited = await translations.update(project, key, 'fr', 'From editor', actor, transaction);
-			applying = Promise.allSettled([imports.apply(project, actor, request, token)]);
+			edited = await translations.update({
+				project,
+				sourceItem: key,
+				languageCode: 'fr',
+				text: 'From editor',
+				actor,
+				client: transaction,
+			});
+			applying = Promise.allSettled([imports.apply({ project, actor, request, token })]);
 
 			await waitForProjectLock();
 			await transaction.commit();

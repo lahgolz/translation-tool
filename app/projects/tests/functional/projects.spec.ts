@@ -802,7 +802,7 @@ test.group('Projects', () => {
 
 		await project.related('languages').query().where('languageCode', 'fr').delete();
 
-		await assert.rejects(async () => membershipService.create(user, project, grant), /active languages/);
+		await assert.rejects(async () => membershipService.create({ user, project, grant }), /active languages/);
 		assert.deepEqual(await invitationService.accept(invitation.token, user), {
 			success: false,
 			failure: 'languages_unavailable',
@@ -944,7 +944,7 @@ test.group('Projects', () => {
 
 		const actor = await UserFactory.create();
 
-		await sourceItemService.createKey(project, { keyName: 'auth.title', sourceText: 'Sign in' }, actor);
+		await sourceItemService.createKey({ project, data: { keyName: 'auth.title', sourceText: 'Sign in' }, actor });
 
 		await projectService.setDefaultLanguage(project, 'fr');
 

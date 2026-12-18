@@ -93,12 +93,17 @@ function previewTokens(
 	};
 }
 
-function mappingError(
-	mapping: NonNullable<ImportRequest['mappings']>[number] | undefined,
-	languageCodes: string[],
-	namespace: string,
-	duplicate: MappedImportFile | undefined,
-) {
+function mappingError({
+	mapping,
+	languageCodes,
+	namespace,
+	duplicate,
+}: {
+	mapping: NonNullable<ImportRequest['mappings']>[number] | undefined;
+	languageCodes: string[];
+	namespace: string;
+	duplicate: MappedImportFile | undefined;
+}) {
 	if (!mapping) {
 		return 'Confirm the language and namespace for this file.';
 	}
@@ -114,12 +119,17 @@ function mappingError(
 	return duplicate ? `Maps to the same language and namespace as ${duplicate.file.path}.` : null;
 }
 
-function mapFiles(
-	parsed: ParsedImportFile[],
-	request: ImportRequest,
-	languageCodes: string[],
-	errors: ImportFileError[],
-) {
+function mapFiles({
+	parsed,
+	request,
+	languageCodes,
+	errors,
+}: {
+	parsed: ParsedImportFile[];
+	request: ImportRequest;
+	languageCodes: string[];
+	errors: ImportFileError[];
+}) {
 	const mappings = new Map(request.mappings?.map((mapping) => [mapping.file, mapping]));
 	const files: ImportPreviewFile[] = [];
 	const mapped: MappedImportFile[] = [];
@@ -146,7 +156,7 @@ function mapFiles(
 			continue;
 		}
 
-		const message = mappingError(mapping, languageCodes, namespace, duplicate);
+		const message = mappingError({ mapping, languageCodes, namespace, duplicate });
 
 		if (message || !language) {
 			errors.push({ file: file.path, message: message ?? 'Choose a language enabled in this project.' });
@@ -158,12 +168,17 @@ function mapFiles(
 	return { files, mapped };
 }
 
-function snapshotDigest(
-	project: Project,
-	languageCodes: string[],
-	mapped: MappedImportFile[],
-	existing: Map<string, ExistingImportKey>,
-) {
+function snapshotDigest({
+	project,
+	languageCodes,
+	mapped,
+	existing,
+}: {
+	project: Project;
+	languageCodes: string[];
+	mapped: MappedImportFile[];
+	existing: Map<string, ExistingImportKey>;
+}) {
 	const ids = [
 		...new Set(
 			mapped.flatMap(({ file, namespace }) =>
@@ -198,6 +213,7 @@ function snapshotDigest(
 
 @inject()
 export class ImportService {
+	// oxlint-disable-next-line max-params
 	constructor(
 		private permissionResolver: PermissionResolver,
 		private domainEventService: DomainEventService,
@@ -206,12 +222,22 @@ export class ImportService {
 	) {}
 
 	async preview(project: Project, actor: User, request: ImportRequest): Promise<ImportPreview> {
-		const state = await this.build(project, actor, request, parseImportUploads(request.uploads));
+		const state = await this.build({ project, actor, request, parsed: parseImportUploads(request.uploads) });
 
 		return state.preview;
 	}
 
-	async apply(project: Project, actor: User, request: ImportRequest, token: string): Promise<ImportSummary> {
+	async apply({
+		project,
+		actor,
+		request,
+		token,
+	}: {
+		project: Project;
+		actor: User;
+		request: ImportRequest;
+		token: string;
+	}): Promise<ImportSummary> {
 		await this.authorizeApply(project, actor);
 
 		const claims = encryption.decrypt<PreviewClaims>(token, `${TOKEN_PURPOSE}:${project.id}`);
@@ -224,7 +250,13 @@ export class ImportService {
 
 		return withProjectWrite(project.id, async (scope) => {
 			const { project: lockedProject, transaction } = scope;
-			const state = await this.build(lockedProject, actor, request, parsed, { transaction, claims });
+			const state = await this.build({
+				project: lockedProject,
+				actor,
+				request,
+				parsed,
+				apply: { transaction, claims },
+			});
 
 			await this.authorizeApply(lockedProject, actor, transaction);
 
@@ -273,15 +305,21 @@ export class ImportService {
 			transaction,
 		);
 		const attribution = { importEventId: event.id };
-		const created = await this.sourceItemService.createKeys(
+		const created = await this.sourceItemService.createKeys({
 			project,
-			plan.newKeys.values().toArray(),
+			inputs: plan.newKeys.values().toArray(),
 			actor,
-			scope,
+			client: scope,
 			attribution,
-		);
+		});
 
-		await this.sourceItemService.updateSourceTexts(project, plan.sourceChanges, actor, scope, attribution);
+		await this.sourceItemService.updateSourceTexts({
+			project,
+			inputs: plan.sourceChanges,
+			actor,
+			client: scope,
+			attribution,
+		});
 
 		const enrichedTargets = plan.targets.map(({ key, sourceItemId: existingId, ...target }) => {
 			const sourceItemId = existingId ?? created.get(key)?.id;
@@ -293,7 +331,13 @@ export class ImportService {
 			return { ...target, sourceItemId };
 		});
 
-		await this.translationService.updateMany(project, enrichedTargets, actor, scope, attribution);
+		await this.translationService.updateMany({
+			project,
+			inputs: enrichedTargets,
+			actor,
+			client: scope,
+			attribution,
+		});
 
 		const { counts } = preview;
 
@@ -313,16 +357,22 @@ export class ImportService {
 		return { importEventId: event.id, counts };
 	}
 
-	private async build(
-		project: Project,
-		actor: User,
-		request: ImportRequest,
-		parsed: ReturnType<typeof parseImportUploads>,
-		apply?: { transaction: TransactionClientContract; claims: PreviewClaims },
-	) {
+	private async build({
+		project,
+		actor,
+		request,
+		parsed,
+		apply,
+	}: {
+		project: Project;
+		actor: User;
+		request: ImportRequest;
+		parsed: ReturnType<typeof parseImportUploads>;
+		apply?: { transaction: TransactionClientContract; claims: PreviewClaims };
+	}) {
 		const errors = [...parsed.errors];
 		const languageCodes = project.languages.map((language) => language.languageCode).toSorted(compareText);
-		const { files, mapped } = mapFiles(parsed.files, request, languageCodes, errors);
+		const { files, mapped } = mapFiles({ parsed: parsed.files, request, languageCodes, errors });
 		const decisions = new Map(request.decisions?.map((item) => [item.entry, item.decision]));
 		const input = {
 			actor: actor.id,
@@ -342,7 +392,7 @@ export class ImportService {
 		}
 
 		const existing = await this.loadExisting(project, mapped, apply?.transaction);
-		const snapshot = snapshotDigest(project, languageCodes, mapped, existing);
+		const snapshot = snapshotDigest({ project, languageCodes, mapped, existing });
 		const isStale = Boolean(apply && apply.claims.snapshot !== snapshot);
 		const reviewClaims = { input: reviewInput, snapshot };
 		const wereDecisionsReset =

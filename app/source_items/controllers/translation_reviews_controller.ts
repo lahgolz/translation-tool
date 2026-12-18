@@ -38,10 +38,17 @@ export default class TranslationReviewsController {
 				await request.validateUsing(editorVersionValidator),
 			);
 			const { reason } = decision === 'request_changes' ? await request.validateUsing(reviewTranslationValidator) : {};
-			const { id, isSource } = await this.writes.submit(project, params.id, params.language, user, version, {
-				kind: 'review',
-				decision,
-				reason,
+			const { id, isSource } = await this.writes.submit({
+				project,
+				itemId: params.id,
+				language: params.language,
+				actor: user,
+				version,
+				write: {
+					kind: 'review',
+					decision,
+					reason,
+				},
 			});
 			const subject = isSource ? 'Source text' : 'Translation';
 			const messages = {
@@ -50,7 +57,7 @@ export default class TranslationReviewsController {
 				review: `${subject} marked as reviewed`,
 			};
 
-			return editorSaved({ response, session }, location, id, messages[decision]);
+			return editorSaved({ response, session, location, id, message: messages[decision] });
 		} catch (error) {
 			if (!(error instanceof EditorRejection)) {
 				throw error;

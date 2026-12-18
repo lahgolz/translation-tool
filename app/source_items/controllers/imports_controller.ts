@@ -69,7 +69,7 @@ export default class ImportsController {
 		}
 
 		try {
-			return await this.importService.apply(project, auth.getUserOrFail(), importRequest, token);
+			return await this.importService.apply({ project, actor: auth.getUserOrFail(), request: importRequest, token });
 		} catch (error) {
 			if (error instanceof ImportStaleError) {
 				return response.conflict({ message: error.message, preview: error.preview });

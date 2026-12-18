@@ -28,12 +28,16 @@ async function setupImport() {
 
 	const actor = await UserFactory.create();
 	const user = await createUserWithGrants(['project.view', 'translation.import'], project);
-	const key = await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Title' }, actor);
+	const key = await sourceItemService.createKey({ project, data: { keyName: 'title', sourceText: 'Title' }, actor });
 
-	await sourceItemService.createKey(project, { keyName: 'pay', namespace: 'checkout', sourceText: 'Pay' }, actor);
+	await sourceItemService.createKey({
+		project,
+		data: { keyName: 'pay', namespace: 'checkout', sourceText: 'Pay' },
+		actor,
+	});
 
-	await translationService.update(project, key, 'fr', 'Titre', actor);
-	await translationService.review(project, key, 'fr', actor);
+	await translationService.update({ project, sourceItem: key, languageCode: 'fr', text: 'Titre', actor });
+	await translationService.review({ project, sourceItem: key, languageCode: 'fr', actor });
 
 	return { project, user, key, actor };
 }
@@ -297,12 +301,16 @@ test.group('Translation import (browser)', () => {
 		const apply = page.getByRole('button', { name: 'Apply import' });
 
 		await overwrite.click();
-		await sourceItemService.renameKey(key, 'old-title', actor);
+		await sourceItemService.renameKey({ sourceItem: key, newKeyName: 'old-title', actor });
 
-		const replacement = await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Title' }, actor);
+		const replacement = await sourceItemService.createKey({
+			project,
+			data: { keyName: 'title', sourceText: 'Title' },
+			actor,
+		});
 
-		await translationService.update(project, replacement, 'fr', 'Titre', actor);
-		await translationService.review(project, replacement, 'fr', actor);
+		await translationService.update({ project, sourceItem: replacement, languageCode: 'fr', text: 'Titre', actor });
+		await translationService.review({ project, sourceItem: replacement, languageCode: 'fr', actor });
 		await refresh.click();
 
 		await page.assertVisible(page.getByText('Review the refreshed conflicts before applying.', { exact: false }));
@@ -314,7 +322,13 @@ test.group('Translation import (browser)', () => {
 
 		await page.assertNotDisabled(apply);
 
-		await sourceItemService.updateSourceText(project, replacement, 'Concurrent edit', actor, { minorChange: false });
+		await sourceItemService.updateSourceText({
+			project,
+			sourceItem: replacement,
+			newText: 'Concurrent edit',
+			actor,
+			options: { minorChange: false },
+		});
 		await apply.click();
 
 		await page.assertVisible(page.getByText('Translations changed since this preview.', { exact: false }));
@@ -483,7 +497,7 @@ test.group('Translation import (browser)', () => {
 		const entries: Record<string, string> = { title: 'Changed title' };
 
 		for (let index = 0; index < 200; index += 1) {
-			await sourceItemService.createKey(project, { keyName: `key${index}`, sourceText: 'Original' }, actor);
+			await sourceItemService.createKey({ project, data: { keyName: `key${index}`, sourceText: 'Original' }, actor });
 
 			entries[`key${index}`] = 'Changed';
 		}
@@ -524,7 +538,7 @@ test.group('Translation import (browser)', () => {
 		const before = Array.from({ length: 6000 }, (_, index) => `old${index}`).join(' ');
 		const after = Array.from({ length: 6000 }, (_, index) => `new${index}`).join(' ');
 
-		await translationService.update(project, key, 'fr', before, actor);
+		await translationService.update({ project, sourceItem: key, languageCode: 'fr', text: before, actor });
 
 		await visit(route('home'));
 		await browserContext.loginAs(user);

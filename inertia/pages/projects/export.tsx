@@ -66,17 +66,17 @@ export default function ExportsCreate({
 		setErrors({});
 
 		try {
-			const result = await downloadExport(
-				project.id,
-				{
+			const result = await downloadExport({
+				projectId: project.id,
+				selection: {
 					languages: selectedLanguages,
 					states: states as ExportSelection['states'],
 					namespaces: selectedNamespaces.map((namespace) => namespace || null),
 					format,
 				},
-				selectedFormat,
+				format: selectedFormat,
 				archiveMediaType,
-			);
+			});
 
 			setErrors(result);
 		} catch (error) {

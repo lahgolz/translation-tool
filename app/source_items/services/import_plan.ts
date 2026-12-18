@@ -45,7 +45,17 @@ function resolveDecision(
 	row.outcome = row.decision ? outcomes[row.decision] : 'conflict';
 }
 
-function classifyInactive(row: ImportPreviewRow, state: string, context: RowContext, file: string) {
+function classifyInactive({
+	row,
+	state,
+	context,
+	file,
+}: {
+	row: ImportPreviewRow;
+	state: string;
+	context: RowContext;
+	file: string;
+}) {
 	row.reason = `Key is ${state}`;
 
 	resolveDecision(row, 'inactive', context);
@@ -63,7 +73,17 @@ function classifyInactive(row: ImportPreviewRow, state: string, context: RowCont
 	});
 }
 
-function classify(row: ImportPreviewRow, key: ExistingImportKey | undefined, context: RowContext, file: string) {
+function classify({
+	row,
+	key,
+	context,
+	file,
+}: {
+	row: ImportPreviewRow;
+	key: ExistingImportKey | undefined;
+	context: RowContext;
+	file: string;
+}) {
 	const translation = key?.translations.get(row.language);
 
 	if (!key) {
@@ -75,7 +95,7 @@ function classify(row: ImportPreviewRow, key: ExistingImportKey | undefined, con
 		row.outcome = 'skip';
 		row.reason = 'Key already exists';
 	} else if (key.sourceItem.lifecycleState !== 'active') {
-		classifyInactive(row, key.sourceItem.lifecycleState, context, file);
+		classifyInactive({ row, state: key.sourceItem.lifecycleState, context, file });
 	} else if (translation?.text === row.after) {
 		row.outcome = 'unchanged';
 	} else if (translation) {
@@ -121,7 +141,7 @@ function buildRows(mapped: MappedImportFile[], existing: Map<string, ExistingImp
 				invalidates: [],
 			};
 
-			classify(row, key, context, file.path);
+			classify({ row, key, context, file: file.path });
 
 			rows.push(row);
 		}

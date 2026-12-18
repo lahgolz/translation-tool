@@ -23,7 +23,11 @@ test.group('GrantService', () => {
 		const actor = await UserFactory.create();
 		const adminRole = await createRoleWithPermissions('admin');
 
-		const result = await grantService.resolve(null, { mode: 'role', roleId: Number(adminRole.id) }, actor);
+		const result = await grantService.resolve({
+			project: null,
+			input: { mode: 'role', roleId: Number(adminRole.id) },
+			actor,
+		});
 
 		assert.deepEqual(result, { success: false, error: 'Select a valid role' });
 	});
@@ -37,33 +41,33 @@ test.group('GrantService', () => {
 
 		const translatorRole = await createRoleWithPermissions('translator', ['project.view', 'translation.update']);
 
-		const missingLanguage = await grantService.resolve(
+		const missingLanguage = await grantService.resolve({
 			project,
-			{ mode: 'role', roleId: Number(translatorRole.id) },
+			input: { mode: 'role', roleId: Number(translatorRole.id) },
 			actor,
-		);
+		});
 
 		assert.deepEqual(missingLanguage, {
 			success: false,
 			error: 'Select at least one language for the translator role',
 		});
 
-		const inactiveLanguage = await grantService.resolve(
+		const inactiveLanguage = await grantService.resolve({
 			project,
-			{ mode: 'role', roleId: Number(translatorRole.id), languages: ['de'] },
+			input: { mode: 'role', roleId: Number(translatorRole.id), languages: ['de'] },
 			actor,
-		);
+		});
 
 		assert.deepEqual(inactiveLanguage, {
 			success: false,
 			error: 'Languages must be active languages of this project',
 		});
 
-		const valid = await grantService.resolve(
+		const valid = await grantService.resolve({
 			project,
-			{ mode: 'role', roleId: Number(translatorRole.id), languages: ['fr', 'fr'] },
+			input: { mode: 'role', roleId: Number(translatorRole.id), languages: ['fr', 'fr'] },
 			actor,
-		);
+		});
 
 		assert.deepEqual(valid, {
 			success: true,
@@ -76,11 +80,11 @@ test.group('GrantService', () => {
 
 		const viewerRole = await createRoleWithPermissions('viewer', ['project.view']);
 
-		const result = await grantService.resolve(
-			null,
-			{ mode: 'role', roleId: Number(viewerRole.id), languages: ['fr'] },
+		const result = await grantService.resolve({
+			project: null,
+			input: { mode: 'role', roleId: Number(viewerRole.id), languages: ['fr'] },
 			actor,
-		);
+		});
 
 		assert.deepEqual(result, {
 			success: true,
@@ -95,11 +99,11 @@ test.group('GrantService', () => {
 
 		await membership.related('permissions').sync([Number(permission.id)]);
 
-		const result = await grantService.resolve(
-			null,
-			{ mode: 'permissions', permissions: ['project.view', 'project.view', 'missing.permission'] },
+		const result = await grantService.resolve({
+			project: null,
+			input: { mode: 'permissions', permissions: ['project.view', 'project.view', 'missing.permission'] },
 			actor,
-		);
+		});
 
 		assert.deepEqual(result, {
 			success: true,
@@ -111,7 +115,11 @@ test.group('GrantService', () => {
 		const actor = await createUserWithGrants(['project.view'], null);
 		const manageable = await Acl.permission().create({ slug: 'project.manage', title: 'Manage projects' });
 
-		const result = await grantService.resolve(null, { mode: 'permissions', permissions: ['project.manage'] }, actor);
+		const result = await grantService.resolve({
+			project: null,
+			input: { mode: 'permissions', permissions: ['project.manage'] },
+			actor,
+		});
 
 		assert.deepEqual(result, { success: false, error: 'You cannot grant permissions you do not have' });
 		assert.exists(manageable);

@@ -35,7 +35,7 @@ export class ExportQuery {
 			return consume(namespaces, {
 				count: groups.length,
 				isSingleRoot: groups.length === 1 && groups[0].namespace === '',
-				files: this.documents(project, selection, client, groups),
+				files: this.documents({ project, selection, client, groups }),
 			});
 		}, options);
 	}
@@ -63,12 +63,17 @@ export class ExportQuery {
 			.whereIn('translations.state', selection.states);
 	}
 
-	private async *documents(
-		project: Project,
-		selection: Selection,
-		client: QueryClientContract,
-		groups: DocumentIdentity[],
-	): AsyncGenerator<ExportDocument> {
+	private async *documents({
+		project,
+		selection,
+		client,
+		groups,
+	}: {
+		project: Project;
+		selection: Selection;
+		client: QueryClientContract;
+		groups: DocumentIdentity[];
+	}): AsyncGenerator<ExportDocument> {
 		const orderedGroups = groups.toSorted(
 			(a, b) => compareText(a.namespace, b.namespace) || compareText(a.languageCode, b.languageCode),
 		);

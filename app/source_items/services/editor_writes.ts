@@ -22,6 +22,7 @@ type EditorWrite =
 
 @inject()
 export class EditorWrites {
+	// oxlint-disable-next-line max-params
 	constructor(
 		private policy: KeyPolicy,
 		private query: SourceItemQuery,
@@ -29,14 +30,21 @@ export class EditorWrites {
 		private translations: TranslationService,
 	) {}
 
-	async submit(
-		project: Project,
-		itemId: number | string,
-		language: string,
-		actor: User,
-		version: EditorVersion,
-		write: EditorWrite,
-	) {
+	async submit({
+		project,
+		itemId,
+		language,
+		actor,
+		version,
+		write,
+	}: {
+		project: Project;
+		itemId: number | string;
+		language: string;
+		actor: User;
+		version: EditorVersion;
+		write: EditorWrite;
+	}) {
 		return withProjectWrite(project, async (scope) => {
 			const { project: locked, transaction: client } = scope;
 			assertEditorSource(locked.defaultLanguage, version.expectedDefaultLanguage);
@@ -45,11 +53,17 @@ export class EditorWrites {
 				throw new EditorRejection('The selected language is no longer enabled for this project.');
 			}
 
-			const item = await this.query.findEditorKey(locked, itemId, [language], client);
+			const item = await this.query.findEditorKey({ project: locked, id: itemId, languages: [language], client });
 			const value = item.translations.find(({ languageCode }) => languageCode === language);
 			const isSource = language === locked.defaultLanguage;
 			const permissions = await this.policy.editorPermissions(actor, locked, client);
-			const actions = editorActions(permissions, item.lifecycleState, language, isSource, value);
+			const actions = editorActions({
+				permissions,
+				lifecycleState: item.lifecycleState,
+				language,
+				isSource,
+				translation: value,
+			});
 
 			if (!canEditSourceItem(item.lifecycleState)) {
 				throw new EditorRejection(
@@ -85,49 +99,89 @@ export class EditorWrites {
 				}
 			}
 
-			await this.apply(scope, item, language, actor, write, actions);
+			await this.apply({ scope, item, language, actor, write, actions });
 
 			return { id: item.id, isSource };
 		});
 	}
 
-	private async apply(
-		scope: ProjectWrite,
-		item: SourceItem,
-		language: string,
-		actor: User,
-		write: EditorWrite,
-		actions: ReturnType<typeof editorActions>,
-	) {
+	private async apply({
+		scope,
+		item,
+		language,
+		actor,
+		write,
+		actions,
+	}: {
+		scope: ProjectWrite;
+		item: SourceItem;
+		language: string;
+		actor: User;
+		write: EditorWrite;
+		actions: ReturnType<typeof editorActions>;
+	}) {
 		const { project, transaction } = scope;
 
 		if (write.kind === 'review') {
 			if (!actions.reviewDecisions.includes(write.decision)) {
-				this.rejectReview(project, item, language, write.decision);
+				this.rejectReview({ project, item, language, decision: write.decision });
 			}
 
-			await this.translations.reviewDecision(project, item, language, write.decision, actor, write.reason, scope);
+			await this.translations.reviewDecision({
+				project,
+				sourceItem: item,
+				languageCode: language,
+				decision: write.decision,
+				actor,
+				reason: write.reason,
+				client: scope,
+			});
 		} else if (write.kind === 'key') {
 			const permissions = await this.policy.permissions(actor, project, transaction);
 
-			await this.sourceItems.updateKey(project, item, write.data, actor, permissions, scope);
-		} else if (language === project.defaultLanguage) {
-			await this.sourceItems.updateSourceText(
+			await this.sourceItems.updateKey({
 				project,
-				item,
-				write.text,
+				sourceItem: item,
+				data: write.data,
 				actor,
-				{ minorChange: write.minorChange ?? false },
-				scope,
-			);
+				permissions,
+				client: scope,
+			});
+		} else if (language === project.defaultLanguage) {
+			await this.sourceItems.updateSourceText({
+				project,
+				sourceItem: item,
+				newText: write.text,
+				actor,
+				options: { minorChange: write.minorChange ?? false },
+				client: scope,
+			});
 		} else {
-			await this.translations.update(project, item, language, write.text, actor, scope, {
-				confirmUnchanged: write.confirmUnchanged,
+			await this.translations.update({
+				project,
+				sourceItem: item,
+				languageCode: language,
+				text: write.text,
+				actor,
+				client: scope,
+				options: {
+					confirmUnchanged: write.confirmUnchanged,
+				},
 			});
 		}
 	}
 
-	private rejectReview(project: Project, item: SourceItem, language: string, decision: ReviewDecision): never {
+	private rejectReview({
+		project,
+		item,
+		language,
+		decision,
+	}: {
+		project: Project;
+		item: SourceItem;
+		language: string;
+		decision: ReviewDecision;
+	}): never {
 		const current = item.translations.find(({ languageCode }) => languageCode === language);
 
 		if (!current?.text) {

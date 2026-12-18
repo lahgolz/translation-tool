@@ -26,7 +26,7 @@ export default class AclMiddleware {
 			typeof options === 'string' ? { permission: options, scope: 'global' } : options;
 
 		const user = context.auth.user;
-		const isAllowed = user && (await this.isAllowed(context, user, permission, scope));
+		const isAllowed = user && (await this.isAllowed({ context, user, permission, scope }));
 
 		if (!isAllowed) {
 			if (redirectTo) {
@@ -43,7 +43,17 @@ export default class AclMiddleware {
 		return next();
 	}
 
-	private async isAllowed(context: HttpContext, user: User, permission: string | string[], scope: AclScope) {
+	private async isAllowed({
+		context,
+		user,
+		permission,
+		scope,
+	}: {
+		context: HttpContext;
+		user: User;
+		permission: string | string[];
+		scope: AclScope;
+	}) {
 		if (scope === 'any') {
 			return this.permissionResolver.canInAnyScope(user, permission);
 		}

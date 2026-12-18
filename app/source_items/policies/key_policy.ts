@@ -26,13 +26,19 @@ export interface KeyPermissions {
 	canTrash: boolean;
 }
 
-export function editorActions(
-	permissions: EditorPermissions,
-	lifecycleState: string,
-	language: string,
-	isSource: boolean,
-	translation?: { text: string; state: string },
-) {
+export function editorActions({
+	permissions,
+	lifecycleState,
+	language,
+	isSource,
+	translation,
+}: {
+	permissions: EditorPermissions;
+	lifecycleState: string;
+	language: string;
+	isSource: boolean;
+	translation?: { text: string; state: string };
+}) {
 	const canEdit = isSource ? permissions.canEditSource : permits(permissions.editableLanguageCodes, language);
 
 	return {

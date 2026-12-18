@@ -39,11 +39,11 @@ test.group('Translation export (browser)', () => {
 		await project.merge({ name: 'Marketing Site' }).save();
 
 		for (const namespace of ['', 'billing/invoices']) {
-			const key = await sourceItemService.createKey(
+			const key = await sourceItemService.createKey({
 				project,
-				{ keyName: 'auth.title', namespace, sourceText: 'Sign in' },
+				data: { keyName: 'auth.title', namespace, sourceText: 'Sign in' },
 				actor,
-			);
+			});
 
 			await createFRTranslation(key, { state: 'reviewed' });
 			await Translation.query().where('sourceItemId', key.id).where('languageCode', 'en').update({ state: 'approved' });
@@ -164,7 +164,11 @@ test.group('Translation export (browser)', () => {
 		assert,
 	}) => {
 		const { project, actor, user } = await setupExport();
-		const key = await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Sign in' }, actor);
+		const key = await sourceItemService.createKey({
+			project,
+			data: { keyName: 'title', sourceText: 'Sign in' },
+			actor,
+		});
 
 		await createFRTranslation(key, { state: 'translated', text: 'Connexion' });
 		await visit(route('home'));
@@ -264,7 +268,7 @@ test.group('Translation export (browser)', () => {
 		const { project, actor, user } = await setupExport();
 
 		for (const keyName of ['auth', 'auth.test', 'test.test1', 'test.test2']) {
-			const key = await sourceItemService.createKey(project, { keyName, sourceText: 'Source' }, actor);
+			const key = await sourceItemService.createKey({ project, data: { keyName, sourceText: 'Source' }, actor });
 
 			await createFRTranslation(key, { state: 'approved', text: keyName });
 		}

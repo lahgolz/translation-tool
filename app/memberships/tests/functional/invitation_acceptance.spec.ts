@@ -388,10 +388,14 @@ test.group('Invitation acceptance', () => {
 		const user = await User.create({ email: 'revoked-then-invited@example.com', password: 'secret123' });
 		const inviter = await UserFactory.create();
 
-		const membership = await membershipService.create(user, null, {
-			roleId: Number(viewerRole.id),
-			permissionIds: [],
-			languages: [],
+		const membership = await membershipService.create({
+			user,
+			project: null,
+			grant: {
+				roleId: Number(viewerRole.id),
+				permissionIds: [],
+				languages: [],
+			},
 		});
 		const staleInvitation = await Invitation.create({
 			email: user.email,

@@ -40,11 +40,11 @@ async function setupExport() {
 
 async function setupNamespacedExport() {
 	const { project, actor, user } = await setupExport();
-	const key = await sourceItemService.createKey(
+	const key = await sourceItemService.createKey({
 		project,
-		{ keyName: 'title', namespace: 'auth', sourceText: 'Source' },
+		data: { keyName: 'title', namespace: 'auth', sourceText: 'Source' },
 		actor,
-	);
+	});
 
 	await createFRTranslation(key, { state: 'reviewed' });
 
@@ -71,11 +71,11 @@ test.group('Translation export', (group) => {
 
 		await project.merge({ name: 'Äpfel' }).save();
 
-		const key = await sourceItemService.createKey(
+		const key = await sourceItemService.createKey({
 			project,
-			{ keyName: 'title', namespace: 'auth', sourceText: 'Source' },
+			data: { keyName: 'title', namespace: 'auth', sourceText: 'Source' },
 			actor,
-		);
+		});
 
 		await createFRTranslation(key, { state: 'approved' });
 
@@ -103,7 +103,7 @@ test.group('Translation export', (group) => {
 			];
 
 			for (const [keyName, text] of entries) {
-				const key = await sourceItemService.createKey(project, { keyName, sourceText: 'Source' }, actor);
+				const key = await sourceItemService.createKey({ project, data: { keyName, sourceText: 'Source' }, actor });
 
 				await createFRTranslation(key, { text, state: text ? 'approved' : 'untranslated' });
 			}
@@ -135,11 +135,11 @@ test.group('Translation export', (group) => {
 
 			assert.isTrue(Object.hasOwn(data, '__proto__'));
 
-			const key = await sourceItemService.createKey(
+			const key = await sourceItemService.createKey({
 				project,
-				{ keyName: '__proto__.child', namespace: 'safe', sourceText: 'Safe' },
+				data: { keyName: '__proto__.child', namespace: 'safe', sourceText: 'Safe' },
 				actor,
-			);
+			});
 
 			await createFRTranslation(key, { state: 'approved', text: 'safe' });
 
@@ -175,35 +175,39 @@ test.group('Translation export', (group) => {
 		await project.merge({ name: 'Mon Projet — Été 2025' }).save();
 
 		for (const namespace of ['', 'auth', '../billing/é']) {
-			const key = await sourceItemService.createKey(
+			const key = await sourceItemService.createKey({
 				project,
-				{ keyName: 'title', namespace, sourceText: 'Source' },
+				data: { keyName: 'title', namespace, sourceText: 'Source' },
 				actor,
-			);
+			});
 
 			await Translation.query().where('sourceItemId', key.id).where('languageCode', 'en').update({ state: 'reviewed' });
 			await createFRTranslation(key, { text: `Texte ${namespace}`, state: 'approved' });
 		}
 
-		const outdated = await sourceItemService.createKey(project, { keyName: 'outdated', sourceText: 'Outdated' }, actor);
+		const outdated = await sourceItemService.createKey({
+			project,
+			data: { keyName: 'outdated', sourceText: 'Outdated' },
+			actor,
+		});
 
 		await createFRTranslation(outdated, { state: 'outdated' });
-		await sourceItemService.createKey(project, { keyName: 'missing', sourceText: 'Missing' }, actor);
+		await sourceItemService.createKey({ project, data: { keyName: 'missing', sourceText: 'Missing' }, actor });
 
-		const excluded = await sourceItemService.createKey(
+		const excluded = await sourceItemService.createKey({
 			project,
-			{ keyName: 'excluded', namespace: 'skip', sourceText: 'Skip' },
+			data: { keyName: 'excluded', namespace: 'skip', sourceText: 'Skip' },
 			actor,
-		);
+		});
 
 		await createFRTranslation(excluded, { state: 'approved' });
 
 		for (const lifecycleState of ['archived', 'trashed', 'deleted', 'draft', 'deprecated'] as const) {
-			const inactive = await sourceItemService.createKey(
+			const inactive = await sourceItemService.createKey({
 				project,
-				{ keyName: lifecycleState, sourceText: 'Inactive' },
+				data: { keyName: lifecycleState, sourceText: 'Inactive' },
 				actor,
-			);
+			});
 
 			await createFRTranslation(inactive, { state: 'approved' });
 
@@ -307,7 +311,7 @@ test.group('Translation export', (group) => {
 	test('returns an actionable error when nothing matches', async ({ client }) => {
 		const { project, actor, user } = await setupExport();
 
-		await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Source' }, actor);
+		await sourceItemService.createKey({ project, data: { keyName: 'title', sourceText: 'Source' }, actor });
 
 		const response = await client
 			.post(`/projects/${project.id}/export`)
@@ -324,7 +328,11 @@ test.group('Translation export', (group) => {
 	for (const state of ['untranslated', 'translated', 'reviewed', 'approved', 'outdated'] as const) {
 		test(`selects exactly the ${state} state, including source text`, async ({ client }) => {
 			const { project, actor, user } = await setupExport();
-			const key = await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Source' }, actor);
+			const key = await sourceItemService.createKey({
+				project,
+				data: { keyName: 'title', sourceText: 'Source' },
+				actor,
+			});
 
 			await Translation.query().where('sourceItemId', key.id).where('languageCode', 'en').update({ state });
 			await createFRTranslation(key, { text: state === 'untranslated' ? '' : 'Target', state });
@@ -354,7 +362,11 @@ test.group('Translation export', (group) => {
 			const { project, actor, user } = await setupExport();
 
 			for (const name of ['auth.title', keyName]) {
-				const key = await sourceItemService.createKey(project, { keyName: name, sourceText: 'Source' }, actor);
+				const key = await sourceItemService.createKey({
+					project,
+					data: { keyName: name, sourceText: 'Source' },
+					actor,
+				});
 
 				await createFRTranslation(key, { state: 'reviewed' });
 			}
@@ -380,12 +392,16 @@ test.group('Translation export', (group) => {
 
 	test('returns the validation error when a later archive document is invalid', async ({ client }) => {
 		const { project, actor, user } = await setupExport();
-		const first = await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Title' }, actor);
-		const invalid = await sourceItemService.createKey(
+		const first = await sourceItemService.createKey({
 			project,
-			{ namespace: 'z-invalid', keyName: 'auth..title', sourceText: 'Invalid' },
+			data: { keyName: 'title', sourceText: 'Title' },
 			actor,
-		);
+		});
+		const invalid = await sourceItemService.createKey({
+			project,
+			data: { namespace: 'z-invalid', keyName: 'auth..title', sourceText: 'Invalid' },
+			actor,
+		});
 
 		await createFRTranslation(first, { state: 'approved' });
 		await createFRTranslation(invalid, { state: 'approved' });
@@ -412,7 +428,7 @@ test.group('Translation export', (group) => {
 		};
 
 		for (const keyName of ['auth', 'auth.test', 'test.test2', 'test.test1', 'test.2', 'test.10']) {
-			const key = await sourceItemService.createKey(project, { keyName, sourceText: 'Source' }, actor);
+			const key = await sourceItemService.createKey({ project, data: { keyName, sourceText: 'Source' }, actor });
 
 			await createFRTranslation(key, { text: keyName, state: 'approved' });
 		}
@@ -449,7 +465,7 @@ test.group('Translation export', (group) => {
 		test(`validates selection ${JSON.stringify(invalid)}`, async ({ client }) => {
 			const { project, actor, user } = await setupExport();
 
-			await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Source' }, actor);
+			await sourceItemService.createKey({ project, data: { keyName: 'title', sourceText: 'Source' }, actor });
 
 			const response = await client
 				.post(`/projects/${project.id}/export`)
@@ -466,7 +482,7 @@ test.group('Translation export', (group) => {
 	test('requires authentication, CSRF, and both permissions in the requested project', async ({ client }) => {
 		const { project, actor } = await setupExport();
 
-		await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Source' }, actor);
+		await sourceItemService.createKey({ project, data: { keyName: 'title', sourceText: 'Source' }, actor });
 
 		const guest = await client.get(`/projects/${project.id}/export`).redirects(0);
 
@@ -512,17 +528,17 @@ test.group('Translation export', (group) => {
 	test('shows active namespace choices and defaults to the displayed languages', async ({ client }) => {
 		const { project, actor, user } = await setupExport();
 
-		await sourceItemService.createKey(
+		await sourceItemService.createKey({
 			project,
-			{ keyName: 'title', namespace: 'billing/invoices', sourceText: 'Source' },
+			data: { keyName: 'title', namespace: 'billing/invoices', sourceText: 'Source' },
 			actor,
-		);
+		});
 
-		const archived = await sourceItemService.createKey(
+		const archived = await sourceItemService.createKey({
 			project,
-			{ keyName: 'old', namespace: 'old', sourceText: 'Old' },
+			data: { keyName: 'old', namespace: 'old', sourceText: 'Old' },
 			actor,
-		);
+		});
 
 		archived.lifecycleState = 'archived';
 
@@ -545,11 +561,11 @@ test.group('Translation export', (group) => {
 	}) => {
 		const { project, actor } = await setupExport();
 		const user = await createUserWithGrants(['project.view', 'translation.import', 'translation.export'], project);
-		const key = await sourceItemService.createKey(
+		const key = await sourceItemService.createKey({
 			project,
-			{ keyName: 'title', namespace: 'billing/invoices', sourceText: 'Title' },
+			data: { keyName: 'title', namespace: 'billing/invoices', sourceText: 'Title' },
 			actor,
-		);
+		});
 
 		await createFRTranslation(key, { state: 'approved' });
 
@@ -583,16 +599,20 @@ test.group('Translation export', (group) => {
 
 		await checkChoices(true);
 
-		const archived = await sourceItemService.archiveKey(key, 'Archived for testing', actor);
+		const archived = await sourceItemService.archiveKey({ sourceItem: key, reason: 'Archived for testing', actor });
 
 		await checkChoices(false);
-		await sourceItemService.restore(archived, actor, { canArchive: true, canTrash: false });
+		await sourceItemService.restore({
+			sourceItem: archived,
+			actor,
+			permissions: { canArchive: true, canTrash: false },
+		});
 		await checkChoices(true);
 	});
 
 	test('export grants are independent of language edit assignments, with admin bypass', async ({ client }) => {
 		const { project, actor } = await setupExport();
-		const key = await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Source' }, actor);
+		const key = await sourceItemService.createKey({ project, data: { keyName: 'title', sourceText: 'Source' }, actor });
 
 		await createFRTranslation(key, { state: 'approved' });
 
@@ -627,7 +647,7 @@ test.group('Translation export', (group) => {
 
 	test('exports only the current project when other projects have matching keys', async ({ assert }) => {
 		const { project, actor } = await setupExport();
-		const key = await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Source' }, actor);
+		const key = await sourceItemService.createKey({ project, data: { keyName: 'title', sourceText: 'Source' }, actor });
 
 		await createFRTranslation(key, { state: 'reviewed', text: 'Current' });
 
@@ -635,7 +655,11 @@ test.group('Translation export', (group) => {
 
 		await other.related('languages').create({ languageCode: 'en' });
 
-		const otherKey = await sourceItemService.createKey(other, { keyName: 'title', sourceText: 'Other' }, actor);
+		const otherKey = await sourceItemService.createKey({
+			project: other,
+			data: { keyName: 'title', sourceText: 'Other' },
+			actor,
+		});
 
 		await createFRTranslation(otherKey, { state: 'reviewed', text: 'Other' });
 

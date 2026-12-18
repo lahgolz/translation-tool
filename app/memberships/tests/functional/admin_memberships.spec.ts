@@ -29,10 +29,14 @@ test.group('Admin memberships', () => {
 		const otherUser = await UserFactory.create();
 		const role = await createRole('viewer', 'Viewer');
 
-		const membership = await membershipService.create(otherUser, null, {
-			roleId: Number(role.id),
-			permissionIds: [],
-			languages: [],
+		const membership = await membershipService.create({
+			user: otherUser,
+			project: null,
+			grant: {
+				roleId: Number(role.id),
+				permissionIds: [],
+				languages: [],
+			},
 		});
 		const invitation = await invitationService.create({
 			email: 'invitee@example.com',
@@ -208,10 +212,14 @@ test.group('Admin memberships', () => {
 		const role = await createRole('viewer', 'Viewer');
 		const existingMember = await UserFactory.create();
 
-		await membershipService.create(existingMember, null, {
-			roleId: Number(role.id),
-			permissionIds: [],
-			languages: [],
+		await membershipService.create({
+			user: existingMember,
+			project: null,
+			grant: {
+				roleId: Number(role.id),
+				permissionIds: [],
+				languages: [],
+			},
 		});
 
 		const response = await client
@@ -357,10 +365,14 @@ test.group('Admin memberships', () => {
 		const viewerRole = await createRole('viewer', 'Viewer');
 		const developerRole = await createRole('developer', 'Developer');
 		const member = await UserFactory.create();
-		const membership = await membershipService.create(member, null, {
-			roleId: Number(viewerRole.id),
-			permissionIds: [],
-			languages: [],
+		const membership = await membershipService.create({
+			user: member,
+			project: null,
+			grant: {
+				roleId: Number(viewerRole.id),
+				permissionIds: [],
+				languages: [],
+			},
 		});
 
 		const response = await client
@@ -381,10 +393,14 @@ test.group('Admin memberships', () => {
 		const manager = await createManager();
 		const viewerRole = await createRole('viewer', 'Viewer');
 		const member = await UserFactory.create();
-		const membership = await membershipService.create(member, null, {
-			roleId: Number(viewerRole.id),
-			permissionIds: [],
-			languages: [],
+		const membership = await membershipService.create({
+			user: member,
+			project: null,
+			grant: {
+				roleId: Number(viewerRole.id),
+				permissionIds: [],
+				languages: [],
+			},
 		});
 
 		await client
@@ -407,10 +423,14 @@ test.group('Admin memberships', () => {
 		const manager = await createManager();
 		const viewerRole = await createRole('viewer', 'Viewer');
 		const member = await UserFactory.create();
-		const membership = await membershipService.create(member, null, {
-			roleId: Number(viewerRole.id),
-			permissionIds: [],
-			languages: [],
+		const membership = await membershipService.create({
+			user: member,
+			project: null,
+			grant: {
+				roleId: Number(viewerRole.id),
+				permissionIds: [],
+				languages: [],
+			},
 		});
 
 		await Acl.permission().create({ slug: 'project.manage', title: 'Manage projects' });
@@ -459,10 +479,14 @@ test.group('Admin memberships', () => {
 		const manager = await createManager();
 		const viewerRole = await createRole('viewer', 'Viewer');
 		const member = await UserFactory.create();
-		const membership = await membershipService.create(member, null, {
-			roleId: Number(viewerRole.id),
-			permissionIds: [],
-			languages: [],
+		const membership = await membershipService.create({
+			user: member,
+			project: null,
+			grant: {
+				roleId: Number(viewerRole.id),
+				permissionIds: [],
+				languages: [],
+			},
 		});
 
 		const response = await client
@@ -483,10 +507,14 @@ test.group('Admin memberships', () => {
 		const viewerRole = await createRole('viewer', 'Viewer');
 		const project = await ProjectFactory.create();
 		const member = await UserFactory.create();
-		const membership = await membershipService.create(member, project, {
-			roleId: Number(viewerRole.id),
-			permissionIds: [],
-			languages: [],
+		const membership = await membershipService.create({
+			user: member,
+			project,
+			grant: {
+				roleId: Number(viewerRole.id),
+				permissionIds: [],
+				languages: [],
+			},
 		});
 
 		const response = await client.delete(`/admin/memberships/${membership.id}`).loginAs(manager).withCsrfToken();

@@ -43,28 +43,45 @@ export class MembershipService {
 		return project ? Boolean(await this.findFor(user, project, client)) : false;
 	}
 
-	async create(
-		user: User,
-		project: Project | null,
-		grant: ResolvedGrant,
-		transaction?: TransactionClientContract,
-	): Promise<Membership> {
+	async create({
+		user,
+		project,
+		grant,
+		transaction,
+	}: {
+		user: User;
+		project: Project | null;
+		grant: ResolvedGrant;
+		transaction?: TransactionClientContract;
+	}): Promise<Membership> {
 		if (!transaction) {
-			return withMembershipRecipient(user.email, async (client) => this.insert(user, project, grant, client));
+			return withMembershipRecipient(user.email, async (client) =>
+				this.insert({ user, project, grant, transaction: client }),
+			);
 		}
 
 		await lockMembershipRecipient(user.email, transaction);
 
-		return this.insert(user, project, grant, transaction);
+		return this.insert({ user, project, grant, transaction });
 	}
 
-	async updateFromInput(membership: Membership, project: Project | null, data: GrantInput, actor: User) {
+	async updateFromInput({
+		membership,
+		project,
+		data,
+		actor,
+	}: {
+		membership: Membership;
+		project: Project | null;
+		data: GrantInput;
+		actor: User;
+	}) {
 		try {
 			if (data.mode === 'permissions') {
-				return await this.updateCustomGrant(membership, project, data, actor);
+				return await this.updateCustomGrant({ membership, project, data, actor });
 			}
 
-			const result = await this.grantService.resolve(project, data, actor);
+			const result = await this.grantService.resolve({ project, input: data, actor });
 
 			if (result.success) {
 				await this.update(membership, result.grant);
@@ -93,12 +110,17 @@ export class MembershipService {
 		});
 	}
 
-	private async insert(
-		user: User,
-		project: Project | null,
-		grant: ResolvedGrant,
-		transaction: TransactionClientContract,
-	) {
+	private async insert({
+		user,
+		project,
+		grant,
+		transaction,
+	}: {
+		user: User;
+		project: Project | null;
+		grant: ResolvedGrant;
+		transaction: TransactionClientContract;
+	}) {
 		await lockLanguageScope(project?.id ?? null, grant.languages, transaction);
 		await lockAssignedRole(grant.roleId, transaction);
 
@@ -124,11 +146,21 @@ export class MembershipService {
 				.forUpdate()
 				.firstOrFail();
 
-			return this.saveGrant(current, grant, user.email, transaction);
+			return this.saveGrant({ membership: current, grant, email: user.email, transaction });
 		});
 	}
 
-	private async updateCustomGrant(membership: Membership, project: Project | null, data: GrantInput, actor: User) {
+	private async updateCustomGrant({
+		membership,
+		project,
+		data,
+		actor,
+	}: {
+		membership: Membership;
+		project: Project | null;
+		data: GrantInput;
+		actor: User;
+	}) {
 		const user = await User.findOrFail(membership.userId);
 
 		return withMembershipRecipient(user.email, async (client) => {
@@ -139,25 +171,35 @@ export class MembershipService {
 				.forUpdate()
 				.preload('permissions')
 				.firstOrFail();
-			const result = await this.grantService.resolve(project, data, actor, {
-				client,
-				currentPermissions: current.roleId === null ? current.permissions : [],
+			const result = await this.grantService.resolve({
+				project,
+				input: data,
+				actor,
+				options: {
+					client,
+					currentPermissions: current.roleId === null ? current.permissions : [],
+				},
 			});
 
 			if (result.success) {
-				await this.saveGrant(current, result.grant, user.email, client);
+				await this.saveGrant({ membership: current, grant: result.grant, email: user.email, transaction: client });
 			}
 
 			return result;
 		});
 	}
 
-	private async saveGrant(
-		membership: Membership,
-		grant: ResolvedGrant,
-		email: string,
-		transaction: TransactionClientContract,
-	) {
+	private async saveGrant({
+		membership,
+		grant,
+		email,
+		transaction,
+	}: {
+		membership: Membership;
+		grant: ResolvedGrant;
+		email: string;
+		transaction: TransactionClientContract;
+	}) {
 		membership.roleId = grant.roleId;
 
 		await membership.save();

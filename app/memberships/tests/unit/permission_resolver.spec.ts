@@ -32,7 +32,7 @@ test.group('PermissionResolver', () => {
 		assert.isTrue(await resolver.can(user, 'anything', project));
 		assert.isTrue(await resolver.canInAnyScope(user, 'anything'));
 		assert.equal(await resolver.permissionSlugs(user, project), 'all');
-		assert.isTrue(await resolver.canForLanguage(user, 'anything', project, 'fr'));
+		assert.isTrue(await resolver.canForLanguage({ user, permission: 'anything', project, languageCode: 'fr' }));
 		assert.isNull(await resolver.languagesFor(user, 'anything', project));
 	});
 
@@ -67,8 +67,12 @@ test.group('PermissionResolver', () => {
 			{ permissions: new Set(['translation.update']), languages: null },
 		]);
 
-		assert.isTrue(await resolver.canForLanguage(user, 'translation.update', project, 'fr'));
-		assert.isTrue(await resolver.canForLanguage(user, 'translation.update', project, 'ja'));
+		assert.isTrue(
+			await resolver.canForLanguage({ user, permission: 'translation.update', project, languageCode: 'fr' }),
+		);
+		assert.isTrue(
+			await resolver.canForLanguage({ user, permission: 'translation.update', project, languageCode: 'ja' }),
+		);
 		assert.isNull(await resolver.languagesFor(user, 'translation.update', project));
 	});
 

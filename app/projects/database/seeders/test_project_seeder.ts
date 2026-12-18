@@ -77,41 +77,53 @@ export default class TestProjectSeeder extends BaseSeeder {
 			await project.related('languages').createMany(LANGUAGES.map((languageCode) => ({ languageCode })));
 
 			for (const key of KEYS) {
-				const sourceItem = await sourceItems.createKey(
+				const sourceItem = await sourceItems.createKey({
 					project,
-					{
+					data: {
 						keyName: key.keyName,
 						namespace: key.namespace,
 						sourceText: key.previousSourceText ?? key.sourceText,
 						description: `Test key for ${key.namespace} manual tests`,
 					},
-					admin,
-					transaction,
-				);
+					actor: admin,
+					client: transaction,
+				});
 
-				await translations.update(project, sourceItem, 'fr', key.translation.text, admin, transaction);
+				await translations.update({
+					project,
+					sourceItem,
+					languageCode: 'fr',
+					text: key.translation.text,
+					actor: admin,
+					client: transaction,
+				});
 
 				if (key.translation.state !== 'translated') {
-					await translations.review(project, sourceItem, 'fr', admin, transaction);
+					await translations.review({ project, sourceItem, languageCode: 'fr', actor: admin, client: transaction });
 				}
 
 				if (key.translation.state === 'approved' || key.translation.state === 'outdated') {
-					await translations.approve(project, sourceItem, 'fr', admin, transaction);
+					await translations.approve({ project, sourceItem, languageCode: 'fr', actor: admin, client: transaction });
 				}
 
 				if (key.previousSourceText !== undefined) {
-					await sourceItems.updateSourceText(
+					await sourceItems.updateSourceText({
 						project,
 						sourceItem,
-						key.sourceText,
-						admin,
-						{ minorChange: false },
-						transaction,
-					);
+						newText: key.sourceText,
+						actor: admin,
+						options: { minorChange: false },
+						client: transaction,
+					});
 				}
 
 				if (key.lifecycleState === 'archived') {
-					await sourceItems.archiveKey(sourceItem, 'Archived test key for manual tests', admin, transaction);
+					await sourceItems.archiveKey({
+						sourceItem,
+						reason: 'Archived test key for manual tests',
+						actor: admin,
+						client: transaction,
+					});
 				} else if (key.lifecycleState === 'trashed') {
 					await sourceItems.trashKey(sourceItem, admin, transaction);
 				}

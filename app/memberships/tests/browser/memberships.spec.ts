@@ -52,7 +52,7 @@ test.group('Memberships (browser)', () => {
 		const manager = await createManager();
 		const role = await createRole('custom-reviewer', 'Custom reviewer');
 		const member = await UserFactory.create();
-		const membership = await grantRole(member, role);
+		const membership = await grantRole({ user: member, role });
 
 		await visit(route('home'));
 		await browserContext.loginAs(manager);
@@ -191,7 +191,7 @@ test.group('Memberships (browser)', () => {
 		const translator = await createRole('translator', 'Translator');
 
 		await Acl.role(translator).sync(['project.view', 'translation.update']);
-		await grantRole(manager, translator, project, ['fr']);
+		await grantRole({ user: manager, role: translator, project, languages: ['fr'] });
 
 		const member = await UserFactory.create();
 		const membership = await grantMembership(member, ['project.view', 'translation.update'], project);
@@ -244,7 +244,7 @@ test.group('Memberships (browser)', () => {
 		const role = await createRole('translator', 'Translator');
 
 		await Acl.role(role).sync(['project.view', 'translation.update']);
-		await grantRole(manager, role, project, ['de-DE', 'es-419']);
+		await grantRole({ user: manager, role, project, languages: ['de-DE', 'es-419'] });
 
 		await visit(route('home'));
 		await browserContext.loginAs(manager);
