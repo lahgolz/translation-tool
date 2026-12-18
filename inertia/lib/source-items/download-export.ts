@@ -1,15 +1,20 @@
 import type { Registry } from '#generated/registry/schema';
+import type { ExportFormatOption } from '#source_items/lib/translation_file_format';
 
 import { urlFor } from '~/client';
 
 import { fieldErrors, postFileRequest, readJsonResponse } from './file-request';
 
 const OBJECT_URL_REVOKE_DELAY_MS = 1000;
-const DOWNLOAD_TYPES = new Set(['application/json', 'application/yaml', 'application/zip']);
 
 export type ExportSelection = Registry['projects.export.store']['types']['body'];
 
-export async function downloadExport(projectId: number, selection: ExportSelection) {
+export async function downloadExport(
+	projectId: number,
+	selection: ExportSelection,
+	format: ExportFormatOption,
+	archiveMediaType: string,
+) {
 	const response = await postFileRequest(urlFor('projects.export.store', { projectId }), JSON.stringify(selection));
 
 	if (!response.ok) {
@@ -23,8 +28,9 @@ export async function downloadExport(projectId: number, selection: ExportSelecti
 
 	const filename = response.headers.get('Content-Disposition')?.match(/^attachment; filename="([^"]+)"$/i)?.[1];
 	const contentType = response.headers.get('Content-Type')?.split(';', 1)[0].trim();
+	const matchesFormat = contentType === format.mediaType && filename?.endsWith(`.${format.extension}`);
 
-	if (!filename || !contentType || !DOWNLOAD_TYPES.has(contentType)) {
+	if (!filename || (contentType !== archiveMediaType && !matchesFormat)) {
 		throw new Error('Your session may have expired. Reload the page and try again.');
 	}
 

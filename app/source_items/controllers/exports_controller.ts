@@ -5,9 +5,10 @@ import { projectForRequest } from '#permissions/middleware/project_scope';
 import ProjectTransformer from '#projects/transformers/project_transformer';
 
 import { selectEditorLanguages } from '../lib/editor_languages.ts';
+import { DEFAULT_EXPORT_FORMAT, EXPORT_FORMAT_OPTIONS } from '../lib/translation_file_format.ts';
 import { REVIEWED_TRANSLATION_STATES, TRANSLATION_STATES } from '../lib/types.ts';
 import { ExportQuery } from '../queries/export_query.ts';
-import { ExportService } from '../services/export_service.ts';
+import { EXPORT_ARCHIVE_MEDIA_TYPE, ExportService } from '../services/export_service.ts';
 import ExportNamespaceTransformer from '../transformers/export_namespace_transformer.ts';
 import { exportTranslationsValidator } from '../validators/export.ts';
 import { indexTranslationsValidator } from '../validators/translations.ts';
@@ -37,6 +38,9 @@ export default class ExportsController {
 				namespaces: ExportNamespaceTransformer.transform(namespaces),
 				stateOptions: [...TRANSLATION_STATES],
 				defaultStates: [...REVIEWED_TRANSLATION_STATES],
+				formatOptions: EXPORT_FORMAT_OPTIONS,
+				defaultFormat: DEFAULT_EXPORT_FORMAT,
+				archiveMediaType: EXPORT_ARCHIVE_MEDIA_TYPE,
 			},
 			{
 				route: 'projects.show',

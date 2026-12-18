@@ -116,6 +116,7 @@ test.group('Translation export', (group) => {
 				.json({ ...selection, format, states: ['approved', 'untranslated'] });
 
 			response.assertStatus(200);
+			response.assertHeader('content-type', `application/${format.endsWith('json') ? 'json' : 'yaml'}; charset=utf-8`);
 			response.assertHeader(
 				'content-disposition',
 				`attachment; filename="fr.${format.endsWith('json') ? 'json' : 'yaml'}"`,
@@ -149,6 +150,10 @@ test.group('Translation export', (group) => {
 				format,
 			});
 			const files = unzipSync(archive.body);
+
+			assert.equal(archive.contentType, 'application/zip');
+			assert.deepEqual(Object.keys(files), [`safe/fr.${format.endsWith('json') ? 'json' : 'yaml'}`]);
+
 			const text = strFromU8(Object.values(files)[0]);
 			const nested = format.endsWith('json') ? JSON.parse(text) : parse(text);
 
@@ -373,6 +378,30 @@ test.group('Translation export', (group) => {
 		});
 	}
 
+	test('returns the validation error when a later archive document is invalid', async ({ client }) => {
+		const { project, actor, user } = await setupExport();
+		const first = await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Title' }, actor);
+		const invalid = await sourceItemService.createKey(
+			project,
+			{ namespace: 'z-invalid', keyName: 'auth..title', sourceText: 'Invalid' },
+			actor,
+		);
+
+		await createFRTranslation(first, { state: 'approved' });
+		await createFRTranslation(invalid, { state: 'approved' });
+
+		const response = await client
+			.post(`/projects/${project.id}/export`)
+			.loginAs(user)
+			.withCsrfToken()
+			.header('Accept', 'application/json')
+			.json({ ...selection, namespaces: [null, 'z-invalid'], format: 'structured-json' });
+
+		response.assertStatus(422);
+		response.assertTextIncludes('auth..title');
+		response.assertHeaderMissing('content-disposition');
+	});
+
 	test('keeps conflicting key paths flat and structures unrelated keys', async ({ client, assert }) => {
 		const { project, actor, user } = await setupExport();
 
@@ -508,6 +537,57 @@ test.group('Translation export', (group) => {
 		const index = await client.get(`/projects/${project.id}`).loginAs(user).withInertia();
 
 		index.assertInertiaPropsContains({ canExport: true });
+	});
+
+	test('updates import choices and export eligibility when the last active key is archived and restored', async ({
+		client,
+		assert,
+	}) => {
+		const { project, actor } = await setupExport();
+		const user = await createUserWithGrants(['project.view', 'translation.import', 'translation.export'], project);
+		const key = await sourceItemService.createKey(
+			project,
+			{ keyName: 'title', namespace: 'billing/invoices', sourceText: 'Title' },
+			actor,
+		);
+
+		await createFRTranslation(key, { state: 'approved' });
+
+		const url = `/projects/${project.id}`;
+		const choices = [{ value: 'billing/invoices', folder: 'billing%2Finvoices' }];
+
+		async function checkChoices(isAvailable: boolean) {
+			const exportPage = await client.get(`${url}/export`).loginAs(user).withInertia();
+
+			exportPage.assertStatus(200);
+			assert.equal(exportPage.text().includes('billing%2Finvoices'), isAvailable);
+
+			const importPage = await client.get(`${url}/import`).loginAs(user).withInertia();
+
+			importPage.assertStatus(200);
+			assert.deepEqual(importPage.inertiaProps.namespaces, isAvailable ? choices : []);
+
+			const file = await client
+				.post(`${url}/export`)
+				.loginAs(user)
+				.withCsrfToken()
+				.header('Accept', 'application/json')
+				.json({ ...selection, namespaces: ['billing/invoices'] });
+
+			file.assertStatus(isAvailable ? 200 : 422);
+
+			if (!isAvailable) {
+				file.assertHeaderMissing('content-disposition');
+			}
+		}
+
+		await checkChoices(true);
+
+		const archived = await sourceItemService.archiveKey(key, 'Archived for testing', actor);
+
+		await checkChoices(false);
+		await sourceItemService.restore(archived, actor, { canArchive: true, canTrash: false });
+		await checkChoices(true);
 	});
 
 	test('export grants are independent of language edit assignments, with admin bypass', async ({ client }) => {

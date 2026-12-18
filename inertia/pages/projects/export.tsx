@@ -2,6 +2,7 @@ import { HeadlessModal } from 'adonis-inertia-modal/react';
 import { useState } from 'react';
 
 import type { Data } from '#generated/data';
+import type { ExportFormatOption } from '#source_items/lib/translation_file_format';
 
 import { ExportSelectionField } from '~/components/source-items/export-selection-field';
 import { Button } from '~/components/ui/button';
@@ -27,37 +28,55 @@ type PageProps = InertiaProps<{
 	namespaces: Data.SourceItems.ExportNamespace[];
 	stateOptions: ExportSelection['states'];
 	defaultStates: ExportSelection['states'];
+	formatOptions: ExportFormatOption[];
+	defaultFormat: ExportSelection['format'];
+	archiveMediaType: string;
 }>;
 
-const FORMATS: { value: ExportSelection['format']; label: string }[] = [
-	{ value: 'flat-json', label: 'Flat JSON' },
-	{ value: 'structured-json', label: 'Structured JSON' },
-	{ value: 'flat-yaml', label: 'Flat YAML' },
-	{ value: 'structured-yaml', label: 'Structured YAML' },
-];
-
-export default function ExportsCreate({ project, languages, namespaces, stateOptions, defaultStates }: PageProps) {
+export default function ExportsCreate({
+	project,
+	languages,
+	namespaces,
+	stateOptions,
+	defaultStates,
+	formatOptions,
+	defaultFormat,
+	archiveMediaType,
+}: PageProps) {
 	const [selectedLanguages, setLanguages] = useState(languages);
 
 	const [states, setStates] = useState<string[]>([...defaultStates]);
 	const [selectedNamespaces, setNamespaces] = useState(namespaces.map((namespace) => namespace.value ?? ''));
-	const [format, setFormat] = useState<ExportSelection['format']>('flat-json');
+	const [format, setFormat] = useState<ExportSelection['format']>(defaultFormat);
 	const [processing, setProcessing] = useState(false);
 	const [errors, setErrors] = useState<Record<string, string>>({});
 
 	const download = async (event: React.SubmitEvent<HTMLFormElement>) => {
 		event.preventDefault();
 
+		const selectedFormat = formatOptions.find((option) => option.value === format);
+
+		if (!selectedFormat) {
+			setErrors({ format: 'Choose a supported export format.' });
+
+			return;
+		}
+
 		setProcessing(true);
 		setErrors({});
 
 		try {
-			const result = await downloadExport(project.id, {
-				languages: selectedLanguages,
-				states: states as ExportSelection['states'],
-				namespaces: selectedNamespaces.map((namespace) => namespace || null),
-				format,
-			});
+			const result = await downloadExport(
+				project.id,
+				{
+					languages: selectedLanguages,
+					states: states as ExportSelection['states'],
+					namespaces: selectedNamespaces.map((namespace) => namespace || null),
+					format,
+				},
+				selectedFormat,
+				archiveMediaType,
+			);
 
 			setErrors(result);
 		} catch (error) {
@@ -123,14 +142,14 @@ export default function ExportsCreate({ project, languages, namespaces, stateOpt
 
 									<Field data-invalid={errors.format ? true : undefined}>
 										<FieldLabel htmlFor="export-format">Format</FieldLabel>
-										<Select value={format} onValueChange={(value) => value && setFormat(value)} items={FORMATS}>
+										<Select value={format} onValueChange={(value) => value && setFormat(value)} items={formatOptions}>
 											<SelectTrigger id="export-format" aria-invalid={Boolean(errors.format)}>
 												<SelectValue />
 											</SelectTrigger>
 
 											<SelectContent>
 												<SelectGroup>
-													{FORMATS.map((choice) => (
+													{formatOptions.map((choice) => (
 														<SelectItem key={choice.value} value={choice.value}>
 															{choice.label}
 														</SelectItem>

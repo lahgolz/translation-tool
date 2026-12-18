@@ -228,6 +228,20 @@ test.group('Translation export (browser)', () => {
 
 		await page.assertVisible(page.getByText('Your session may have expired.', { exact: false }));
 
+		await page.route(
+			`**/projects/${project.id}/export`,
+			async (request) =>
+				request.fulfill({
+					contentType: 'application/yaml',
+					body: 'title: Connexion',
+					headers: { 'Content-Disposition': 'attachment; filename="fr.yaml"' },
+				}),
+			{ times: 1 },
+		);
+		await page.getByRole('button', { name: 'Download export', exact: true }).click();
+
+		await page.assertVisible(page.getByText('Your session may have expired.', { exact: false }));
+
 		const pending = page.waitForEvent('download');
 
 		await page.getByRole('button', { name: 'Download export', exact: true }).click();

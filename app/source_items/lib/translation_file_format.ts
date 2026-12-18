@@ -1,7 +1,10 @@
+import { stringify } from 'yaml';
+
 import { compareKeyText } from './key_order.ts';
 
 const HEX_RADIX = 16;
 const HEX_BYTE_LENGTH = 2;
+const JSON_INDENT = 2;
 
 type Dictionary = { [key: string]: string | Dictionary | undefined };
 type DictionaryPath = { segments: string[]; text: string };
@@ -109,4 +112,46 @@ export function dictionaryFor(entries: [string, string][], isStructured: boolean
 	}
 
 	return dictionary;
+}
+
+const JSON_FILE = {
+	extension: 'json',
+	mediaType: 'application/json',
+	serialize: (dictionary: Dictionary) => `${JSON.stringify(dictionary, null, JSON_INDENT)}\n`,
+} as const;
+
+const YAML_FILE = {
+	extension: 'yaml',
+	mediaType: 'application/yaml',
+	serialize: (dictionary: Dictionary) => stringify(dictionary),
+} as const;
+
+export const EXPORT_FORMATS = {
+	'flat-json': { ...JSON_FILE, label: 'Flat JSON', structured: false },
+	'structured-json': { ...JSON_FILE, label: 'Structured JSON', structured: true },
+	'flat-yaml': { ...YAML_FILE, label: 'Flat YAML', structured: false },
+	'structured-yaml': { ...YAML_FILE, label: 'Structured YAML', structured: true },
+} as const;
+
+export type ExportFormat = keyof typeof EXPORT_FORMATS;
+export const DEFAULT_EXPORT_FORMAT: ExportFormat = 'flat-json';
+export const EXPORT_FORMAT_VALUES = Object.keys(EXPORT_FORMATS) as ExportFormat[];
+export const EXPORT_FORMAT_OPTIONS = EXPORT_FORMAT_VALUES.map((value) => {
+	const { label, extension, mediaType } = EXPORT_FORMATS[value];
+
+	return { value, label, extension, mediaType };
+});
+
+export type ExportFormatOption = (typeof EXPORT_FORMAT_OPTIONS)[number];
+
+export function serializeExportDocument(
+	format: ExportFormat,
+	namespace: string,
+	language: string,
+	entries: [string, string][],
+) {
+	const definition = EXPORT_FORMATS[format];
+	const dictionary = dictionaryFor(entries, definition.structured, namespace, language);
+
+	return Buffer.from(definition.serialize(dictionary));
 }
