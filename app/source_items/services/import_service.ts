@@ -8,6 +8,7 @@ import { PERMISSION } from '#permissions/lib/catalogue';
 import type Project from '#projects/models/project';
 import type User from '#users/models/user';
 
+import { keyIdentity } from '../lib/key_identity.ts';
 import { type ProjectWrite, withProjectWrite } from '../lib/project_write.ts';
 import type { ImportDecision, ImportMode, ImportPreview, ImportPreviewFile, ImportSummary } from '../lib/types.ts';
 import { compareText } from '../lib/utils.ts';
@@ -22,13 +23,14 @@ import {
 	type ParsedImportFile,
 	parseImportUploads,
 } from './import_parser.ts';
-import { type ExistingImportKey, importKeyId, type MappedImportFile, planImport } from './import_plan.ts';
+import { type ExistingImportKey, type MappedImportFile, planImport } from './import_plan.ts';
 import { SourceItemService } from './source_item_service.ts';
 import { TranslationService } from './translation_service.ts';
 
 const BATCH_SIZE = 500;
 
 const TOKEN_PURPOSE = 'translation-import-preview';
+const REVIEW_PURPOSE = 'translation-import-review';
 const TOKEN_LIFETIME = '15 minutes';
 
 export interface ImportRequest {
@@ -39,6 +41,7 @@ export interface ImportRequest {
 	*/
 	mappings?: { file: string; language: string | null; namespace?: string | null }[];
 	decisions?: { entry: string; decision: ImportDecision }[];
+	reviewToken?: string;
 }
 
 type ImportPlan = ReturnType<typeof planImport>;
@@ -63,6 +66,31 @@ export { importEntryId } from './import_plan.ts';
 
 function digest(value: unknown) {
 	return createHash('sha256').update(JSON.stringify(value)).digest('hex');
+}
+
+type PreviewClaims = { input: string; snapshot: string };
+
+function reviewMatches(projectId: number, token: string | undefined, claims: PreviewClaims) {
+	const previous = token && encryption.decrypt<PreviewClaims>(token, `${REVIEW_PURPOSE}:${projectId}`);
+
+	return Boolean(previous && previous.input === claims.input && previous.snapshot === claims.snapshot);
+}
+
+function previewTokens(
+	projectId: number,
+	claims: { review: PreviewClaims; apply: PreviewClaims },
+	{ canReview, canApply, isReturningPreview }: { canReview: boolean; canApply: boolean; isReturningPreview: boolean },
+) {
+	return {
+		token:
+			canApply && isReturningPreview
+				? encryption.encrypt(claims.apply, TOKEN_LIFETIME, `${TOKEN_PURPOSE}:${projectId}`)
+				: null,
+		reviewToken:
+			canReview && isReturningPreview
+				? encryption.encrypt(claims.review, TOKEN_LIFETIME, `${REVIEW_PURPOSE}:${projectId}`)
+				: null,
+	};
 }
 
 function mappingError(
@@ -141,7 +169,7 @@ function snapshotDigest(
 			mapped.flatMap(({ file, namespace }) =>
 				file.entries
 					.keys()
-					.map((keyName) => importKeyId(namespace, keyName))
+					.map((keyName) => keyIdentity(namespace, keyName))
 					.toArray(),
 			),
 		),
@@ -161,7 +189,7 @@ function snapshotDigest(
 				.values()
 				.toArray()
 				.toSorted((a, b) => compareText(a.languageCode, b.languageCode))
-				.map((item) => [item.languageCode, item.versionNumber, item.state]);
+				.map((item) => [item.languageCode, item.id, item.versionNumber, item.state]);
 
 			return [id, key.sourceItem.id, key.sourceItem.lifecycleState, translations];
 		}),
@@ -177,7 +205,7 @@ export class ImportService {
 		private translationService: TranslationService,
 	) {}
 
-	async preview(project: Project, actor: User, request: ImportRequest) {
+	async preview(project: Project, actor: User, request: ImportRequest): Promise<ImportPreview> {
 		const state = await this.build(project, actor, request, parseImportUploads(request.uploads));
 
 		return state.preview;
@@ -186,7 +214,7 @@ export class ImportService {
 	async apply(project: Project, actor: User, request: ImportRequest, token: string): Promise<ImportSummary> {
 		await this.authorizeApply(project, actor);
 
-		const claims = encryption.decrypt<{ input: string; snapshot: string }>(token, `${TOKEN_PURPOSE}:${project.id}`);
+		const claims = encryption.decrypt<PreviewClaims>(token, `${TOKEN_PURPOSE}:${project.id}`);
 
 		if (!claims) {
 			throw new ImportTokenError();
@@ -245,7 +273,6 @@ export class ImportService {
 			transaction,
 		);
 		const attribution = { importEventId: event.id };
-		const createdIds = new Map<string, number>();
 		const created = await this.sourceItemService.createKeys(
 			project,
 			plan.newKeys.values().toArray(),
@@ -254,14 +281,10 @@ export class ImportService {
 			attribution,
 		);
 
-		for (const [index, key] of plan.newKeys.keys().toArray().entries()) {
-			createdIds.set(key, created[index].id);
-		}
-
 		await this.sourceItemService.updateSourceTexts(project, plan.sourceChanges, actor, scope, attribution);
 
 		const enrichedTargets = plan.targets.map(({ key, sourceItemId: existingId, ...target }) => {
-			const sourceItemId = existingId ?? createdIds.get(key);
+			const sourceItemId = existingId ?? created.get(key)?.id;
 
 			if (sourceItemId === undefined) {
 				throw new Error(`Source item for ${key} was not found.`);
@@ -295,7 +318,7 @@ export class ImportService {
 		actor: User,
 		request: ImportRequest,
 		parsed: ReturnType<typeof parseImportUploads>,
-		apply?: { transaction: TransactionClientContract; claims: { input: string; snapshot: string } },
+		apply?: { transaction: TransactionClientContract; claims: PreviewClaims },
 	) {
 		const errors = [...parsed.errors];
 		const languageCodes = project.languages.map((language) => language.languageCode).toSorted(compareText);
@@ -307,9 +330,12 @@ export class ImportService {
 			files: parsed.files.map((file) => [file.path, file.digest]),
 			mappings: files.map((file) => [file.path, file.language, file.namespace]),
 			mode: request.mode,
-			decisions: [...decisions].toSorted(([left], [right]) => compareText(left, right)),
 		};
-		const inputDigest = digest(input);
+		const reviewInput = digest(input);
+		const inputDigest = digest({
+			...input,
+			decisions: [...decisions].toSorted(([left], [right]) => compareText(left, right)),
+		});
 
 		if (apply && apply.claims.input !== inputDigest) {
 			throw new ImportTokenError();
@@ -318,10 +344,14 @@ export class ImportService {
 		const existing = await this.loadExisting(project, mapped, apply?.transaction);
 		const snapshot = snapshotDigest(project, languageCodes, mapped, existing);
 		const isStale = Boolean(apply && apply.claims.snapshot !== snapshot);
+		const reviewClaims = { input: reviewInput, snapshot };
+		const wereDecisionsReset =
+			decisions.size > 0 && (apply ? isStale : !reviewMatches(project.id, request.reviewToken, reviewClaims));
+		const canReview = Boolean(request.mappings) && errors.length === 0;
 		const plan = planImport(mapped, existing, {
 			defaultLanguage: project.defaultLanguage,
 			mode: request.mode,
-			decisions: isStale ? new Map() : decisions,
+			decisions: wereDecisionsReset ? new Map() : decisions,
 			errors,
 		});
 		const { rows, counts, warnings } = plan;
@@ -332,15 +362,24 @@ export class ImportService {
 		}
 
 		const canApply = Boolean(request.mappings) && errors.length === 0 && counts.conflicts === 0 && hasChanges;
-		const token =
-			canApply && (!apply || isStale)
-				? encryption.encrypt(
-						{ input: isStale ? digest({ ...input, decisions: [] }) : inputDigest, snapshot },
-						TOKEN_LIFETIME,
-						`${TOKEN_PURPOSE}:${project.id}`,
-					)
-				: null;
-		const preview = { mode: request.mode, files, rows, errors, warnings, counts, token };
+		const tokens = previewTokens(
+			project.id,
+			{
+				review: reviewClaims,
+				apply: { input: wereDecisionsReset ? digest({ ...input, decisions: [] }) : inputDigest, snapshot },
+			},
+			{ canReview, canApply, isReturningPreview: !apply || isStale },
+		);
+		const preview = {
+			mode: request.mode,
+			files,
+			rows,
+			errors,
+			warnings,
+			counts,
+			...tokens,
+			decisionsReset: wereDecisionsReset,
+		};
 
 		return { preview, plan, canApply, isStale };
 	}
@@ -350,7 +389,7 @@ export class ImportService {
 			mapped.flatMap(({ file, namespace }) =>
 				file.entries
 					.keys()
-					.map((name) => importKeyId(namespace, name))
+					.map((name) => keyIdentity(namespace, name))
 					.toArray(),
 			),
 		);
@@ -364,7 +403,7 @@ export class ImportService {
 				.whereIn('namespace', namespaces)
 				.whereIn('keyName', names.slice(index, index + BATCH_SIZE));
 
-			matches.push(...metadata.filter((item) => wanted.has(importKeyId(item.namespace, item.keyName))));
+			matches.push(...metadata.filter((item) => wanted.has(keyIdentity(item.namespace, item.keyName))));
 		}
 
 		const sourceItemIds = matches.map((item) => item.sourceItemId).toSorted((a, b) => a - b);
@@ -406,7 +445,7 @@ export class ImportService {
 			const sourceItem = sourceItems.get(keyMetadata.sourceItemId);
 
 			if (sourceItem) {
-				existing.set(importKeyId(keyMetadata.namespace, keyMetadata.keyName), {
+				existing.set(keyIdentity(keyMetadata.namespace, keyMetadata.keyName), {
 					sourceItem,
 					translations: translations.get(keyMetadata.sourceItemId) ?? new Map(),
 				});

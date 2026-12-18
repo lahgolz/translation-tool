@@ -146,7 +146,7 @@ test.group('Translation import (browser)', () => {
 
 		assert.equal(french.text, 'Titre modifié');
 		assert.equal(new URL(page.url()).search, '');
-		await page.assertVisible(page.getByRole('cell', { name: 'pay Namespace checkout', exact: true }));
+		await page.assertVisible(page.getByRole('cell', { name: 'pay Namespace: checkout', exact: true }));
 		await page.assertVisible(page.getByText('Frisch'));
 		await page.assertVisible(page.getByText('Titre modifié'));
 	});
@@ -275,6 +275,21 @@ test.group('Translation import (browser)', () => {
 
 		await page.waitForFunction("document.activeElement?.id === 'import-step-heading'");
 		await page.getByLabel('Files', { exact: true }).setInputFiles(jsonFile('en.json', { title: 'Replacement' }));
+		await page.getByRole('combobox', { name: 'Language for en.json' }).waitFor();
+		await page.route(
+			`**/projects/${project.id}/import/preview`,
+			async (request) => {
+				const response = await request.fetch();
+				const preview = await response.json();
+
+				preview.rows[0].invalidates[0].finalState = 'invalid';
+
+				await request.fulfill({ response, json: preview });
+			},
+			{ times: 1 },
+		);
+		await page.getByRole('button', { name: 'Preview changes' }).click();
+		await page.assertVisible(page.getByText('The server returned an unexpected import response.'));
 		await page.getByRole('button', { name: 'Preview changes' }).click();
 
 		const overwrite = page.getByRole('button', { name: 'Overwrite', exact: true });
@@ -282,7 +297,12 @@ test.group('Translation import (browser)', () => {
 		const apply = page.getByRole('button', { name: 'Apply import' });
 
 		await overwrite.click();
-		await sourceItemService.updateSourceText(project, key, 'Changed before refresh', actor, { minorChange: false });
+		await sourceItemService.renameKey(key, 'old-title', actor);
+
+		const replacement = await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Title' }, actor);
+
+		await translationService.update(project, replacement, 'fr', 'Titre', actor);
+		await translationService.review(project, replacement, 'fr', actor);
 		await refresh.click();
 
 		await page.assertVisible(page.getByText('Review the refreshed conflicts before applying.', { exact: false }));
@@ -294,7 +314,7 @@ test.group('Translation import (browser)', () => {
 
 		await page.assertNotDisabled(apply);
 
-		await sourceItemService.updateSourceText(project, key, 'Concurrent edit', actor, { minorChange: false });
+		await sourceItemService.updateSourceText(project, replacement, 'Concurrent edit', actor, { minorChange: false });
 		await apply.click();
 
 		await page.assertVisible(page.getByText('Translations changed since this preview.', { exact: false }));
@@ -349,6 +369,42 @@ test.group('Translation import (browser)', () => {
 
 		await page.assertVisible(page.getByText('Nothing to import', { exact: false }));
 		await page.assertDisabled(page.getByRole('button', { name: 'Apply import' }));
+	});
+
+	test('blocks oversized selections locally and lets users remove the offending file', async ({
+		visit,
+		route,
+		browserContext,
+		assert,
+	}) => {
+		const { project, user } = await setupImport();
+
+		await visit(route('home'));
+		await browserContext.loginAs(user);
+
+		const page = await visit(route('projects.import.create', { projectId: project.id }));
+
+		await page.waitForFunction("document.activeElement?.id === 'import-step-heading'");
+		let requests = 0;
+
+		await page.route(`**/projects/${project.id}/import/preview`, async (request) => {
+			requests += 1;
+			await request.continue();
+		});
+		await page
+			.getByLabel('Files', { exact: true })
+			.setInputFiles([
+				jsonFile('fr.json', { title: 'Titre' }),
+				{ name: 'oversized.json', mimeType: 'application/json', buffer: Buffer.alloc(10 * 1024 * 1024 + 1) },
+			]);
+
+		await page.assertVisible(page.getByText('Uploads must total 10 MiB or less.'));
+		assert.equal(requests, 0);
+
+		await page.getByRole('button', { name: 'Remove oversized.json' }).click();
+
+		await page.assertVisible(page.getByRole('combobox', { name: 'Language for fr.json' }));
+		assert.equal(requests, 1);
 	});
 
 	test('retries the initial upload request using the selected files', async ({ visit, route, browserContext }) => {

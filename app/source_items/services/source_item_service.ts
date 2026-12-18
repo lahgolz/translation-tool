@@ -7,6 +7,7 @@ import type Project from '#projects/models/project';
 import User from '#users/models/user';
 
 import { EditorRejection } from '../lib/editor_rejection.ts';
+import { keyIdentity } from '../lib/key_identity.ts';
 import { type ProjectWriteClient, withProjectWrite } from '../lib/project_write.ts';
 import { canEditSourceItem, canRestoreSourceItem, shouldChangeKeyLifecycle } from '../lib/source_item_lifecycle.ts';
 import { assertSourceTextLength } from '../lib/source_text.ts';
@@ -82,7 +83,12 @@ export class SourceItemService {
 		client?: ProjectWriteClient,
 		attribution: ImportAttribution = {},
 	): Promise<SourceItem> {
-		const [item] = await this.createKeys(project, [data], actor, client, attribution);
+		const created = await this.createKeys(project, [data], actor, client, attribution);
+		const item = created.get(keyIdentity(data.namespace ?? '', data.keyName));
+
+		if (!item) {
+			throw new Error('Created key was not returned.');
+		}
 
 		return item;
 	}
@@ -94,9 +100,9 @@ export class SourceItemService {
 		// oxlint-disable-next-line unicorn-js/prefer-options-parameter -- Preserve the positional transaction argument.
 		client?: ProjectWriteClient,
 		attribution: ImportAttribution = {},
-	): Promise<SourceItem[]> {
+	): Promise<Map<string, SourceItem>> {
 		if (inputs.length === 0) {
-			return [];
+			return new Map();
 		}
 
 		assertSourceTextLength(inputs.map(({ sourceText }) => sourceText));
@@ -104,7 +110,7 @@ export class SourceItemService {
 		return withProjectWrite(
 			project,
 			async ({ project: lockedProject, transaction }) => {
-				const created: SourceItem[] = [];
+				const created = new Map<string, SourceItem>();
 				const createdAt = DateTime.now().toSQL({ includeOffset: false });
 
 				for (let index = 0; index < inputs.length; index += BATCH_SIZE) {
@@ -119,34 +125,36 @@ export class SourceItemService {
 							'keyName',
 							batch.map((data) => data.keyName),
 						);
-					const identities = new Set(existing.map((key) => JSON.stringify([key.namespace, key.keyName])));
-					const items: SourceItem[] = [];
+					const identities = new Set(existing.map((key) => keyIdentity(key.namespace, key.keyName)));
+					const items: { data: CreateKeyInput; item: SourceItem }[] = [];
 
 					for (const data of batch) {
-						const identity = JSON.stringify([data.namespace ?? '', data.keyName]);
+						const identity = keyIdentity(data.namespace ?? '', data.keyName);
 
 						if (identities.has(identity)) {
 							throw new KeyIdentityConflict(data.keyName, data.namespace ?? '');
 						}
 
 						identities.add(identity);
-						items.push(
-							await SourceItem.create(
-								{
-									projectId: project.id,
-									type: 'key',
-									lifecycleState: 'active',
-									context: data.context ?? null,
-									createdBy: actor.id,
-								},
-								{ client: transaction },
-							),
+
+						const item = await SourceItem.create(
+							{
+								projectId: project.id,
+								type: 'key',
+								lifecycleState: 'active',
+								context: data.context ?? null,
+								createdBy: actor.id,
+							},
+							{ client: transaction },
 						);
+
+						items.push({ data, item });
+						created.set(identity, item);
 					}
 
 					await transaction.table('key_metadata').multiInsert(
-						batch.map((data, offset) => ({
-							source_item_id: items[offset].id,
+						items.map(({ data, item }) => ({
+							source_item_id: item.id,
 							project_id: project.id,
 							key_name: data.keyName,
 							namespace: data.namespace ?? '',
@@ -159,8 +167,8 @@ export class SourceItemService {
 					);
 
 					await this.translationChanges.write(
-						batch.map((data, offset) => ({
-							sourceItemId: items[offset].id,
+						items.map(({ data, item }) => ({
+							sourceItemId: item.id,
 							languageCode: lockedProject.defaultLanguage,
 							text: data.sourceText,
 							state: data.sourceText.length > 0 ? 'translated' : 'untranslated',
@@ -169,14 +177,13 @@ export class SourceItemService {
 							event: {
 								eventType: 'source_item.created',
 								entityType: 'source_item',
-								entityId: items[offset].id,
+								entityId: item.id,
 								summary: `Key "${data.keyName}" created`,
 								metadata: { keyName: data.keyName, namespace: data.namespace ?? '' },
 							},
 						})),
 						{ projectId: project.id, actorId: actor.id, transaction, ...attribution },
 					);
-					created.push(...items);
 				}
 
 				return created;

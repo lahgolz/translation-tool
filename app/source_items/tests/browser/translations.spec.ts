@@ -562,8 +562,8 @@ test.group('Translations (browser)', () => {
 		assert.equal(await page.getByRole('columnheader').count(), 4);
 
 		await page.getByRole('link', { name: 'title', exact: true }).waitFor();
-		await page.getByRole('link', { name: /title Namespace account/ }).waitFor();
-		await page.getByRole('link', { name: /title Namespace cart/ }).click();
+		await page.getByRole('link', { name: /title Namespace: account/ }).waitFor();
+		await page.getByRole('link', { name: /title Namespace: cart/ }).click();
 
 		const dialog = page.getByRole('dialog');
 
@@ -573,7 +573,7 @@ test.group('Translations (browser)', () => {
 
 		await dialog.getByRole('button', { name: 'Cancel' }).click();
 		await page.getByRole('link', { name: 'Edit cart / title in French', exact: true }).click();
-		await dialog.getByText('Namespace cart').waitFor();
+		await dialog.getByText('Namespace: cart').waitFor();
 		await dialog.getByRole('heading', { name: 'Translate title' }).waitFor();
 	});
 
@@ -590,7 +590,7 @@ test.group('Translations (browser)', () => {
 			.createMany(['en', 'fr', 'es', 'de', 'it', 'ja', 'nl'].map((languageCode) => ({ languageCode })));
 
 		const user = await createEditor(project);
-		const items = await sourceItemService.createKeys(
+		const created = await sourceItemService.createKeys(
 			project,
 			Array.from({ length: 115 }, (_, index) => ({
 				keyName: `key.${String(index + 1).padStart(3, '0')}`,
@@ -599,6 +599,7 @@ test.group('Translations (browser)', () => {
 			})),
 			user,
 		);
+		const items = created.values().toArray();
 
 		await visit(route('home'));
 		await browserContext.loginAs(user);
@@ -612,7 +613,7 @@ test.group('Translations (browser)', () => {
 		assert.equal(await account.getAttribute('aria-expanded'), 'true');
 		assert.equal(await page.getByRole('region', { name: 'Current namespace' }).count(), 0);
 
-		const movedKey = page.getByRole('link', { name: 'key.001 Namespace account', exact: true });
+		const movedKey = page.getByRole('link', { name: 'key.001 Namespace: account', exact: true });
 		await movedKey.click();
 		const dialog = page.getByRole('dialog');
 		await dialog.getByLabel('Namespace', { exact: true }).fill('cart');
@@ -620,9 +621,9 @@ test.group('Translations (browser)', () => {
 		await movedKey.waitFor({ state: 'detached' });
 		assert.equal(await cart.count(), 0);
 
-		await page.getByRole('link', { name: 'key.099 Namespace account', exact: true }).scrollIntoViewIfNeeded();
-		await page.getByRole('link', { name: 'key.082 Namespace cart', exact: true }).scrollIntoViewIfNeeded();
-		await page.getByRole('link', { name: 'key.114 Namespace cart', exact: true }).waitFor();
+		await page.getByRole('link', { name: 'key.099 Namespace: account', exact: true }).scrollIntoViewIfNeeded();
+		await page.getByRole('link', { name: 'key.082 Namespace: cart', exact: true }).scrollIntoViewIfNeeded();
+		await page.getByRole('link', { name: 'key.114 Namespace: cart', exact: true }).waitFor();
 		assert.equal(await page.locator('[data-editor-row]').count(), 115);
 		assert.equal(
 			await page.locator('[data-editor-row][data-namespace="cart"]').first().getAttribute('id'),
@@ -651,9 +652,12 @@ test.group('Translations (browser)', () => {
 		const stickyPositions = await page.evaluate(
 			`${JSON.stringify(scrollTargets)}.map((id) => {
 				const row = document.getElementById(id);
+
 				window.scrollTo(0, window.scrollY + row.getBoundingClientRect().top - 100);
+
 				const heading = document.elementFromPoint(row.getBoundingClientRect().left + 10, 4)
 					?.closest('[data-editor-namespace-heading]');
+
 				return { namespace: heading?.dataset.editorNamespaceHeading, top: heading?.getBoundingClientRect().top };
 			})`,
 		);
@@ -663,7 +667,7 @@ test.group('Translations (browser)', () => {
 			['account', 'account', 'cart', 'cart', 'account', 'cart'].map((namespace) => ({ namespace, top: 0 })),
 		);
 
-		const target = page.getByRole('link', { name: 'key.094 Namespace cart', exact: true });
+		const target = page.getByRole('link', { name: 'key.094 Namespace: cart', exact: true });
 
 		await cart.click();
 		await target.waitFor({ state: 'hidden' });

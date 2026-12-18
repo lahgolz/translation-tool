@@ -90,6 +90,8 @@ export interface ImportPreview {
 	warnings: string[];
 	counts: ImportCounts;
 	token: string | null;
+	reviewToken: string | null;
+	decisionsReset: boolean;
 }
 
 export interface ImportSummary {

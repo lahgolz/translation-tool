@@ -36,7 +36,7 @@ const STEPS: { value: Step; label: string }[] = [
 ];
 
 export default function ImportsCreate({ project, breadcrumbs, namespaces, limits }: PageProps) {
-	const session = useImportSession(project.id, () => {
+	const session = useImportSession(project.id, limits, () => {
 		router.visit(urlFor('projects.translations.index', { projectId: project.id }));
 	});
 	const { step, draft, detected, preview, error, isProcessing } = session;

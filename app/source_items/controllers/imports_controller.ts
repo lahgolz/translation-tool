@@ -6,8 +6,8 @@ import { readFile } from 'node:fs/promises';
 import { projectForRequest } from '#permissions/middleware/project_scope';
 import ProjectTransformer from '#projects/transformers/project_transformer';
 
+import { IMPORT_LIMITS, uploadBudgetError } from '../lib/import_files.ts';
 import { ExportQuery } from '../queries/export_query.ts';
-import { IMPORT_LIMITS } from '../services/import_parser.ts';
 import {
 	ImportService,
 	ImportBlockedError,
@@ -89,6 +89,15 @@ export default class ImportsController {
 
 	private async readRequest(request: HttpContext['request']) {
 		const { files, settings, token } = await request.validateUsing(importUploadValidator);
+		const budgetError = uploadBudgetError(
+			files.length,
+			files.reduce((total, file) => total + file.size, 0),
+		);
+
+		if (budgetError) {
+			invalid('files', budgetError);
+		}
+
 		let raw: unknown;
 
 		try {
@@ -97,7 +106,7 @@ export default class ImportsController {
 			invalid('settings', 'Import settings are malformed.');
 		}
 
-		const { mode, mappings, decisions } = await importSettingsValidator.validate(raw);
+		const { mode, mappings, decisions, reviewToken } = await importSettingsValidator.validate(raw);
 		const uploads = await Promise.all(
 			files.map(async (file) => {
 				if (!file.tmpPath) {
@@ -107,7 +116,7 @@ export default class ImportsController {
 				return { name: file.clientName, bytes: await readFile(file.tmpPath) };
 			}),
 		);
-		const importRequest: ImportRequest = { uploads, mode, mappings, decisions };
+		const importRequest: ImportRequest = { uploads, mode, mappings, decisions, reviewToken };
 
 		return { importRequest, token };
 	}

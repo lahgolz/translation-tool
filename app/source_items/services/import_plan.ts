@@ -1,3 +1,4 @@
+import { keyIdentity } from '../lib/key_identity.ts';
 import { sourceChangeInvalidatesTranslation } from '../lib/translation_review.ts';
 import {
 	type ImportCounts,
@@ -13,7 +14,7 @@ import type { ImportFileError, ParsedImportFile } from './import_parser.ts';
 
 export interface ExistingImportKey {
 	sourceItem: Pick<SourceItem, 'id' | 'lifecycleState'>;
-	translations: Map<string, Pick<Translation, 'languageCode' | 'state' | 'text' | 'versionNumber'>>;
+	translations: Map<string, Pick<Translation, 'id' | 'languageCode' | 'state' | 'text' | 'versionNumber'>>;
 }
 
 export interface MappedImportFile {
@@ -31,10 +32,6 @@ interface RowContext {
 
 export function importEntryId(namespace: string, keyName: string, language: string) {
 	return JSON.stringify([namespace, keyName, language]);
-}
-
-export function importKeyId(namespace: string, keyName: string) {
-	return JSON.stringify([namespace, keyName]);
 }
 
 function resolveDecision(
@@ -104,7 +101,7 @@ function buildRows(mapped: MappedImportFile[], existing: Map<string, ExistingImp
 
 	for (const { file, language, namespace } of mapped) {
 		for (const [keyName, text] of file.entries) {
-			const key = existing.get(importKeyId(namespace, keyName));
+			const key = existing.get(keyIdentity(namespace, keyName));
 			const translation = key?.translations.get(language);
 			const row: ImportPreviewRow = {
 				id: importEntryId(namespace, keyName, language),
@@ -187,7 +184,7 @@ export function planImport(mapped: MappedImportFile[], existing: Map<string, Exi
 			continue;
 		}
 
-		const key = importKeyId(row.namespace, row.keyName);
+		const key = keyIdentity(row.namespace, row.keyName);
 		const current = existing.get(key);
 
 		if (!current) {
