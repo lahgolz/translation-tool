@@ -1,9 +1,10 @@
 import app from '@adonisjs/core/services/app';
-import testUtils from '@adonisjs/core/services/test_utils';
 import { Acl } from '@holoyan/adonisjs-permissions';
 import { test } from '@japa/runner';
 import { DateTime } from 'luxon';
+import { mock } from 'node:test';
 
+import { PasswordResetService } from '#auth/services/password_reset_service';
 import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
 import { createViewerRole } from '#test-helpers/roles';
@@ -16,10 +17,9 @@ import { MembershipService } from '../../services/membership_service.ts';
 
 const invitationService = await app.container.make(InvitationService);
 const membershipService = await app.container.make(MembershipService);
+const passwordResetService = await app.container.make(PasswordResetService);
 
-test.group('Invitation acceptance', (group) => {
-	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
-
+test.group('Invitation acceptance', () => {
 	test('shows a registration form for a new invited user', async ({ client }) => {
 		const role = await createViewerRole();
 		const invitation = await invitationService.create({
@@ -38,7 +38,9 @@ test.group('Invitation acceptance', (group) => {
 
 	test('shows a login form for an existing invited user', async ({ client }) => {
 		const role = await createViewerRole();
+
 		await User.create({ email: 'existing@example.com', password: 'secret123' });
+
 		const invitation = await invitationService.create({
 			email: 'existing@example.com',
 			project: null,
@@ -137,12 +139,17 @@ test.group('Invitation acceptance', (group) => {
 		response.assertHeader('location', '/projects');
 
 		const user = await User.findByOrFail('email', 'brand-new@example.com');
+
 		assert.equal(user.name, 'Brand New');
+		response.assertSession('auth_web', user.id);
+		response.assertSession('authVersion', user.authVersion);
 
 		await invitation.refresh();
+
 		assert.isNotNull(invitation.acceptedAt);
 
-		const projectsResponse = await client.get('/projects').loginAs(user);
+		const projectsResponse = await client.get('/projects').withSession(response.session());
+
 		projectsResponse.assertStatus(200);
 	});
 
@@ -150,7 +157,7 @@ test.group('Invitation acceptance', (group) => {
 		const role = await createViewerRole();
 		const project = await ProjectFactory.create();
 
-		await User.create({ email: 'project-invitee@example.com', password: 'secret123' });
+		const user = await User.create({ email: 'project-invitee@example.com', password: 'secret123' });
 
 		const invitation = await invitationService.create({
 			email: 'project-invitee@example.com',
@@ -169,6 +176,7 @@ test.group('Invitation acceptance', (group) => {
 		wrongPasswordResponse.assertFlashMessage('error', 'Invalid email or password');
 
 		await invitation.refresh();
+
 		assert.isNull(invitation.acceptedAt);
 
 		const response = await client
@@ -177,10 +185,136 @@ test.group('Invitation acceptance', (group) => {
 			.withCsrfToken()
 			.form({ password: 'secret123' });
 
-		response.assertHeader('location', `/projects/${project.slug}`);
+		response.assertHeader('location', `/projects/${project.id}`);
+		response.assertSession('auth_web', user.id);
+		response.assertSession('authVersion', user.authVersion);
 
 		await invitation.refresh();
+
 		assert.isNotNull(invitation.acceptedAt);
+
+		const resetToken = await passwordResetService.generateFor(user);
+
+		assert.isTrue(await passwordResetService.resetPassword(resetToken, 'new-password'));
+
+		const stale = await client.get('/projects').redirects(0).withSession(response.session());
+
+		stale.assertHeader('location', '/login');
+		stale.assertSessionMissing('auth_web');
+	});
+
+	test('limits invited sign-in without consuming the invitation or blocking regular sign-in', async ({
+		client,
+		assert,
+	}) => {
+		const role = await createViewerRole();
+		const user = await User.create({ email: 'limited-invitee@example.com', password: 'secret123' });
+		const invitation = await invitationService.create({
+			email: user.email,
+			project: null,
+			grant: { roleId: Number(role.id), permissionIds: [], languages: [] },
+			invitedBy: await UserFactory.create(),
+		});
+		const inviteUrl = `/invitations/${invitation.token}/accept`;
+
+		for (let attempt = 0; attempt < 5; attempt += 1) {
+			await client.post(inviteUrl).redirects(0).withCsrfToken().form({ password: 'wrong-password' });
+		}
+
+		const blocked = await client.post(inviteUrl).redirects(0).withCsrfToken().form({ password: 'secret123' });
+
+		blocked.assertFlashMessage('error', 'Invalid email or password');
+		blocked.assertSessionMissing('auth_web');
+
+		await invitation.refresh();
+
+		assert.isTrue(invitation.isPending);
+		assert.isNull(await membershipService.findFor(user, null));
+
+		const regular = await client
+			.post('/login')
+			.redirects(0)
+			.withCsrfToken()
+			.form({ email: user.email, password: 'secret123' });
+
+		regular.assertSession('auth_web', user.id);
+	});
+
+	test('leaves guests signed out and creates no account when a link is revoked during submission', async ({
+		assert,
+		client,
+		cleanup,
+	}) => {
+		const role = await createViewerRole();
+		const inviter = await UserFactory.create();
+		const existingUser = await User.create({ email: 'existing-guest@example.com', password: 'secret123' });
+		const newEmail = 'new-guest@example.com';
+		const attempts = [
+			{ email: newEmail, form: { name: 'New Guest', password: 'secret123', password_confirmation: 'secret123' } },
+			{ email: existingUser.email, form: { password: 'secret123' } },
+		];
+
+		// oxlint-disable-next-line unbound-method -- Called with the invitation service instance below.
+		const accept = InvitationService.prototype.accept;
+		const revokeBeforeAccept = mock.method(
+			InvitationService.prototype,
+			'accept',
+			async function (this: InvitationService, ...[token, recipient]: Parameters<InvitationService['accept']>) {
+				const invitation = await Invitation.findByOrFail('token', token);
+
+				await this.remove(invitation);
+
+				return accept.call(this, token, recipient);
+			},
+		);
+
+		cleanup(() => revokeBeforeAccept.mock.restore());
+
+		for (const attempt of attempts) {
+			const invitation = await invitationService.create({
+				email: attempt.email,
+				project: null,
+				grant: { roleId: Number(role.id), permissionIds: [], languages: [] },
+				invitedBy: inviter,
+			});
+
+			const response = await client
+				.post(`/invitations/${invitation.token}/accept`)
+				.redirects(0)
+				.withCsrfToken()
+				.form(attempt.form);
+
+			response.assertFlashMessage('error', 'This invitation link is invalid.');
+			response.assertSessionMissing('auth_web');
+		}
+
+		assert.isNull(await User.findBy('email', newEmail));
+		assert.isNull(await membershipService.findFor(existingUser, null));
+	});
+
+	test('rolls back both registration and token consumption when the grant write fails', async ({ assert, cleanup }) => {
+		const role = await createViewerRole();
+		const invitation = await invitationService.create({
+			email: 'failed-grant@example.com',
+			project: null,
+			grant: { roleId: Number(role.id), permissionIds: [], languages: [] },
+			invitedBy: await UserFactory.create(),
+		});
+		const failGrant = mock.method(MembershipService.prototype, 'create', async () => {
+			throw new Error('Membership write failed');
+		});
+
+		cleanup(() => failGrant.mock.restore());
+
+		await assert.rejects(
+			async () => invitationService.accept(invitation.token, { name: 'New Guest', password: 'secret123' }),
+			/Membership write failed/,
+		);
+		assert.isNull(await User.findBy('email', invitation.email));
+
+		await invitation.refresh();
+
+		assert.isTrue(invitation.isPending);
 	});
 
 	test('atomically consumes an invitation only once', async ({ assert }) => {
@@ -208,6 +342,7 @@ test.group('Invitation acceptance', (group) => {
 		);
 
 		const memberships = await Membership.query().where('userId', user.id).whereNull('projectId');
+
 		assert.lengthOf(memberships, 1);
 	});
 
@@ -233,13 +368,16 @@ test.group('Invitation acceptance', (group) => {
 		});
 
 		const firstResult = await invitationService.accept(lowInvitation.token, user);
+
 		assert.isTrue(firstResult.success);
 
 		const secondResult = await invitationService.accept(highInvitation.token, user);
+
 		assert.isFalse(secondResult.success);
 		assert.equal(!secondResult.success && secondResult.failure, 'already_member');
 
 		const membership = await Membership.query().where('userId', user.id).whereNull('projectId').firstOrFail();
+
 		assert.equal(String(membership.roleId), String(viewerRole.id));
 	});
 
@@ -250,10 +388,14 @@ test.group('Invitation acceptance', (group) => {
 		const user = await User.create({ email: 'revoked-then-invited@example.com', password: 'secret123' });
 		const inviter = await UserFactory.create();
 
-		const membership = await membershipService.create(user, null, {
-			roleId: Number(viewerRole.id),
-			permissionIds: [],
-			languages: [],
+		const membership = await membershipService.create({
+			user,
+			project: null,
+			grant: {
+				roleId: Number(viewerRole.id),
+				permissionIds: [],
+				languages: [],
+			},
 		});
 		const staleInvitation = await Invitation.create({
 			email: user.email,
@@ -268,6 +410,7 @@ test.group('Invitation acceptance', (group) => {
 		assert.isNull(await Invitation.findBy('id', staleInvitation.id));
 
 		const result = await invitationService.accept(staleInvitation.token, user);
+
 		assert.isFalse(result.success);
 		assert.equal(!result.success && result.failure, 'not_found');
 	});

@@ -1,4 +1,4 @@
-const TRANSLATION_STATE_LABELS: Record<string, string> = {
+const TRANSLATION_STATE_LABELS = {
 	untranslated: 'Untranslated',
 	translated: 'Translated',
 	reviewed: 'Reviewed',
@@ -6,7 +6,9 @@ const TRANSLATION_STATE_LABELS: Record<string, string> = {
 	outdated: 'Outdated',
 };
 
-const TRANSLATION_STATE_COLORS: Record<string, string> = {
+type TranslationState = keyof typeof TRANSLATION_STATE_LABELS;
+
+const TRANSLATION_STATE_COLORS: Record<TranslationState, string> = {
 	untranslated: 'bg-gray-300',
 	translated: 'bg-yellow-300',
 	reviewed: 'bg-blue-400',
@@ -15,9 +17,11 @@ const TRANSLATION_STATE_COLORS: Record<string, string> = {
 };
 
 export function translationStateLabel(state: string) {
-	return TRANSLATION_STATE_LABELS[state] ?? state;
+	return Object.hasOwn(TRANSLATION_STATE_LABELS, state) ? TRANSLATION_STATE_LABELS[state as TranslationState] : state;
 }
 
 export function translationStateIndicatorColorClass(state: string) {
-	return TRANSLATION_STATE_COLORS[state] ?? 'bg-gray-300';
+	return Object.hasOwn(TRANSLATION_STATE_COLORS, state)
+		? TRANSLATION_STATE_COLORS[state as TranslationState]
+		: 'bg-gray-300';
 }

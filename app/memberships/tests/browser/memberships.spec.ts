@@ -1,12 +1,15 @@
 // oxlint-disable unbound-method
 
 import app from '@adonisjs/core/services/app';
-import testUtils from '@adonisjs/core/services/test_utils';
+import { Acl } from '@holoyan/adonisjs-permissions';
 import { test } from '@japa/runner';
 
 import { ProjectFactory } from '#database/factories/project_factory';
-import { createUserWithGrants } from '#test-helpers/grants';
-import { createViewerRole } from '#test-helpers/roles';
+import { UserFactory } from '#database/factories/user_factory';
+import Invitation from '#memberships/models/invitation';
+import Membership from '#memberships/models/membership';
+import { createUserWithGrants, grantMembership, grantRole } from '#test-helpers/grants';
+import { createRole, createViewerRole } from '#test-helpers/roles';
 
 import { InvitationService } from '../../services/invitation_service.ts';
 
@@ -16,16 +19,16 @@ async function createManager() {
 	return createUserWithGrants(['members.manage', 'project.manage', 'project.view']);
 }
 
-test.group('Memberships (browser)', (group) => {
-	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
-
+test.group('Memberships (browser)', () => {
 	test('moves between the members and roles tabs', async ({ visit, route, browserContext }) => {
 		await visit(route('home'));
 
 		const manager = await createManager();
+
 		await browserContext.loginAs(manager);
 
 		const page = await visit(route('admin.index'));
+
 		await page.waitForLoadState('networkidle');
 
 		await page.assertTextContains('body', 'Invite user');
@@ -33,10 +36,48 @@ test.group('Memberships (browser)', (group) => {
 		const adminTabs = page.getByRole('tablist').filter({ has: page.getByRole('tab', { name: 'Roles' }) });
 
 		await adminTabs.getByRole('tab', { name: 'Roles' }).click();
+
 		await page.assertVisible(page.getByRole('button', { name: 'New role' }));
 
 		await adminTabs.getByRole('tab', { name: 'Members' }).click();
+
 		await page.assertVisible(page.getByRole('button', { name: 'Invite user' }));
+	});
+
+	test('keeps the role deletion confirmation open when a membership blocks the deletion', async ({
+		visit,
+		route,
+		browserContext,
+	}) => {
+		const manager = await createManager();
+		const role = await createRole('custom-reviewer', 'Custom reviewer');
+		const member = await UserFactory.create();
+		const membership = await grantRole({ user: member, role });
+
+		await visit(route('home'));
+		await browserContext.loginAs(manager);
+
+		const page = await visit(route('admin.index'));
+
+		await page.waitForLoadState('networkidle');
+		await page.getByRole('tab', { name: 'Roles' }).click();
+		await page.getByRole('button', { name: 'Delete role' }).click();
+
+		const confirmation = page.getByRole('alertdialog');
+		const remove = confirmation.getByRole('button', { name: 'Delete role' });
+
+		await remove.click();
+
+		await page.getByText('Reassign or remove members using this role before deleting it.').waitFor();
+
+		await page.assertVisible(confirmation);
+
+		await membership.delete();
+		await remove.click();
+		await confirmation.waitFor({ state: 'hidden' });
+		await page.getByText('Role deleted', { exact: true }).waitFor();
+
+		await page.assertNotExists(page.getByText('Custom reviewer', { exact: true }));
 	});
 
 	test('invites a global member with a role from the admin panel', async ({ visit, route, browserContext }) => {
@@ -48,6 +89,7 @@ test.group('Memberships (browser)', (group) => {
 		await browserContext.loginAs(manager);
 
 		const page = await visit(route('admin.index'));
+
 		await page.waitForLoadState('networkidle');
 
 		await page.getByRole('button', { name: 'Invite user' }).click();
@@ -57,7 +99,63 @@ test.group('Memberships (browser)', (group) => {
 		await page.getByRole('button', { name: 'Send invitation' }).click();
 
 		await page.getByRole('tab', { name: /Invitations/ }).click();
+
 		await page.assertTextContains('body', 'invitee@example.com');
+	});
+
+	test('keeps a rejected invitation form open and shows the exact new link after retry', async ({
+		assert,
+		visit,
+		route,
+		browserContext,
+	}) => {
+		const manager = await createManager();
+		const role = await createViewerRole();
+		const invitee = await UserFactory.merge({ email: 'copy-invitee@example.com' }).create();
+		const original = await invitationService.create({
+			email: invitee.email,
+			project: null,
+			grant: { roleId: Number(role.id), permissionIds: [], languages: [] },
+			invitedBy: manager,
+		});
+		const membership = await Membership.create({ userId: invitee.id, projectId: null, roleId: Number(role.id) });
+
+		await visit(route('home'));
+		await browserContext.loginAs(manager);
+
+		const page = await visit(route('admin.index'));
+
+		await page.waitForLoadState('networkidle');
+		await page.getByRole('button', { name: 'Invite user' }).click();
+
+		const dialog = page.getByRole('dialog');
+		const email = dialog.getByLabel('Email');
+		const submit = dialog.getByRole('button', { name: 'Send invitation' });
+
+		await email.fill(invitee.email);
+		await dialog.getByLabel('Role').click();
+		await page.getByRole('option', { name: 'Viewer' }).click();
+		await dialog.getByLabel('Delivery').click();
+		await page.getByRole('option', { name: 'Copy link' }).click();
+		await submit.click();
+
+		await page.getByText('This person is already a member of all projects').waitFor();
+		await email.waitFor();
+
+		assert.equal(await email.inputValue(), invitee.email);
+
+		await membership.delete();
+		await email.fill('Copy-Invitee@EXAMPLE.com');
+		await submit.click();
+
+		const link = dialog.getByRole('textbox', { name: 'Link' });
+
+		await link.waitFor();
+
+		const saved = await Invitation.findByOrFail('email', invitee.email);
+
+		assert.notEqual(saved.token, original.token);
+		assert.equal(await link.inputValue(), invitationService.linkFor(saved));
 	});
 
 	test('lists global members as read-only on the project members tab', async ({ visit, route, browserContext }) => {
@@ -69,13 +167,120 @@ test.group('Memberships (browser)', (group) => {
 
 		await browserContext.loginAs(manager);
 
-		const page = await visit(route('projects.settings', { slug: project.slug }));
+		const page = await visit(route('projects.settings', { projectId: project.id }));
+
 		await page.waitForLoadState('networkidle');
 
 		await page.getByRole('tab', { name: 'Members' }).click();
 
 		await page.assertTextContains('body', globalMember.email);
 		await page.assertTextContains('body', 'Managed globally');
+	});
+
+	test('keeps existing permissions the manager cannot grant when editing access', async ({
+		visit,
+		route,
+		browserContext,
+		assert,
+	}) => {
+		const project = await ProjectFactory.create();
+
+		await project.related('languages').create({ languageCode: 'fr' });
+
+		const manager = await createManager();
+		const translator = await createRole('translator', 'Translator');
+
+		await Acl.role(translator).sync(['project.view', 'translation.update']);
+		await grantRole({ user: manager, role: translator, project, languages: ['fr'] });
+
+		const member = await UserFactory.create();
+		const membership = await grantMembership(member, ['project.view', 'translation.update'], project);
+
+		await visit(route('home'));
+		await browserContext.loginAs(manager);
+
+		const page = await visit(route('projects.settings', { projectId: project.id }));
+
+		await page.getByRole('tab', { name: 'Members', exact: true }).click();
+
+		const row = page.getByRole('row').filter({ hasText: member.email });
+		const edit = row.getByRole('button', { name: 'Edit access' });
+		const dialog = page.getByRole('dialog');
+
+		await edit.click();
+
+		await page.assertTextContains(dialog, 'These existing permissions are kept when you save.');
+
+		await dialog.getByRole('button', { name: 'Save changes' }).click();
+		await dialog.waitFor({ state: 'hidden' });
+
+		await page.assertTextContains(row, '2 permissions');
+
+		await edit.click();
+		await dialog.getByRole('checkbox', { name: 'project.view', exact: true }).click();
+		await dialog.getByRole('button', { name: 'Save changes' }).click();
+		await dialog.waitFor({ state: 'hidden' });
+		await membership.load('permissions');
+
+		assert.deepEqual(
+			membership.permissions.map(({ slug }) => slug),
+			['translation.update'],
+		);
+	});
+
+	test('finds delegable languages by native country and stored code', async ({
+		visit,
+		route,
+		browserContext,
+		assert,
+	}) => {
+		const project = await ProjectFactory.create();
+
+		await project
+			.related('languages')
+			.createMany([{ languageCode: 'de-DE' }, { languageCode: 'es-419' }, { languageCode: 'fr' }]);
+
+		const manager = await createManager();
+		const role = await createRole('translator', 'Translator');
+
+		await Acl.role(role).sync(['project.view', 'translation.update']);
+		await grantRole({ user: manager, role, project, languages: ['de-DE', 'es-419'] });
+
+		await visit(route('home'));
+		await browserContext.loginAs(manager);
+
+		const page = await visit(route('projects.settings', { projectId: project.id }));
+
+		await page.waitForLoadState('networkidle');
+		await page.getByRole('tab', { name: 'Members', exact: true }).click();
+		await page.getByRole('button', { name: 'Invite user' }).click();
+
+		const dialog = page.getByRole('dialog');
+
+		await dialog.getByLabel('Email').fill('locale-invitee@example.com');
+		await dialog.getByLabel('Role').click();
+		await page.getByRole('option', { name: 'Translator' }).click();
+
+		const languages = dialog.getByRole('combobox', { name: 'Languages' });
+
+		await languages.fill('French');
+		await page.getByText('No languages found.', { exact: true }).waitFor();
+		await languages.fill('Deutschland');
+		await page.getByRole('option', { name: /German/ }).waitFor();
+		await languages.press('Enter');
+		await languages.fill('es-419');
+		await page.getByRole('option', { name: 'es-419', exact: true }).waitFor();
+		await languages.press('Enter');
+		await dialog.getByRole('button', { name: 'Send invitation' }).click();
+		await dialog.waitFor({ state: 'hidden' });
+
+		const invitations = await invitationService.listFor(project);
+
+		assert.lengthOf(invitations, 1);
+		assert.sameMembers(
+			invitations[0].languages.map(({ languageCode }) => languageCode),
+			['de-DE', 'es-419'],
+		);
 	});
 
 	test('never exposes invitation data in plaintext browser history', async ({
@@ -98,16 +303,20 @@ test.group('Memberships (browser)', (group) => {
 		await browserContext.loginAs(manager);
 
 		const page = await visit(route('admin.index'));
+
 		await page.waitForLoadState('networkidle');
 		await page.getByRole('tab', { name: /Invitations/ }).click();
+
 		await page.assertTextContains('body', invitation.email);
 
 		const historyState = await page.evaluate('JSON.stringify(window.history.state)');
+
 		assert.notInclude(historyState, invitation.email);
 		assert.notInclude(historyState, invitation.token);
 
 		await page.getByRole('button', { name: 'Open user menu' }).click();
 		await page.getByRole('menuitem', { name: 'Log out' }).click();
+
 		await page.assertPath('/login');
 
 		await page.goBack();
@@ -128,6 +337,7 @@ test.group('Memberships (browser)', (group) => {
 		});
 
 		const page = await visit(route('invitations.show', { token: invitation.token }));
+
 		await page.waitForLoadState('networkidle');
 
 		await page.assertTextContains('body', 'new-teammate@example.com');

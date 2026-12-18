@@ -1,11 +1,8 @@
-import testUtils from '@adonisjs/core/services/test_utils';
 import { test } from '@japa/runner';
 
 import { createTestUser, TEST_USER_PASSWORD } from '#test-helpers/users';
 
-test.group('Session / login', (group) => {
-	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
-
+test.group('Session / login', () => {
 	test('renders the login page for a guest', async ({ client }) => {
 		const response = await client.get('/login').withInertia();
 
@@ -35,16 +32,22 @@ test.group('Session / login', (group) => {
 		response.assertSession('authVersion', user.authVersion);
 	});
 
-	test('rejects a session carrying a stale auth version after a password reset', async ({ client }) => {
+	test('backfills an unversioned session only while the account is at its initial version', async ({ client }) => {
 		const user = await createTestUser();
-		const staleVersion = user.authVersion;
+
+		const legacy = await client.get('/projects').loginAs(user);
+
+		legacy.assertStatus(200);
+		legacy.assertSession('authVersion', user.authVersion);
 
 		user.authVersion += 1;
+
 		await user.save();
 
-		const response = await client.get('/projects').loginAs(user).withSession({ authVersion: staleVersion });
+		const response = await client.get('/projects').loginAs(user).redirects(0);
 
-		response.assertRedirectsTo('/login');
+		response.assertHeader('location', '/login');
+		response.assertSessionMissing('auth_web');
 	});
 
 	test('throttles repeated failed login attempts for the same account', async ({ client }) => {

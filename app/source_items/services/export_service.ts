@@ -1,101 +1,117 @@
 import { inject } from '@adonisjs/core';
+import string from '@adonisjs/core/helpers/string';
+import { ValidationError } from '@vinejs/vine';
 import type { Infer } from '@vinejs/vine/types';
-import { zipSync } from 'fflate';
-import { stringify } from 'yaml';
+import { Zip, ZipDeflate } from 'fflate';
 
 import type Project from '#projects/models/project';
 
-import type SourceItem from '../models/source_item.ts';
-import { SourceItemQuery } from '../queries/source_item_query.ts';
-import { compareText, dictionaryFor, invalid, namespaceFolder } from '../utils.ts';
+import {
+	EXPORT_FORMATS,
+	type ExportFormat,
+	InvalidStructuredKey,
+	namespaceFolder,
+	serializeExportDocument,
+} from '../lib/translation_file_format.ts';
+import { compareText } from '../lib/utils.ts';
+import { type ExportDocument, type ExportDocuments, ExportQuery } from '../queries/export_query.ts';
 import type { exportTranslationsValidator } from '../validators/export.ts';
 
 export type ExportSelection = Infer<typeof exportTranslationsValidator>;
 
-const JSON_INDENT = 2;
+const MAX_FILENAME_LENGTH = 255;
+const ZIP_EXTENSION = '.zip';
+const ZIP_CHUNK_BYTES = 65_536;
+export const EXPORT_ARCHIVE_MEDIA_TYPE = 'application/zip';
 
-function entriesFor(keys: SourceItem[], language: string, states: Set<string>) {
-	const entries: [string, string][] = [];
-
-	for (const key of keys) {
-		const translation = key.translations.find((item) => item.languageCode === language);
-
-		if (translation && states.has(translation.state)) {
-			entries.push([key.keyMetadata.keyName, translation.text]);
-		}
-	}
-
-	return entries;
+function invalid(field: string, message: string): never {
+	throw new ValidationError([{ field, message, rule: 'export' }]);
 }
 
-function buildExportFiles(
-	keys: SourceItem[],
-	selection: ExportSelection,
-	namespaces: string[],
-	languages: string[],
-	isJson: boolean,
-) {
-	const sortedKeys = keys.toSorted((a, b) => compareText(a.keyMetadata.keyName, b.keyMetadata.keyName));
-	const groups = Map.groupBy(sortedKeys, (key) => key.keyMetadata.namespace);
-	const states = new Set<string>(selection.states);
-	const isStructured = selection.format.startsWith('structured');
-	const files: Record<string, Uint8Array> = Object.create(null);
+function exportFile(format: ExportFormat, document: ExportDocument) {
+	const { namespace, languageCode, entries } = document;
+	const folder = namespace ? `${namespaceFolder(namespace)}/` : '';
+	const filename = `${folder}${languageCode}.${EXPORT_FORMATS[format].extension}`;
 
-	for (const namespace of namespaces) {
-		const keysInNamespace = groups.get(namespace) ?? [];
-		const folder = namespace ? `${namespaceFolder(namespace)}/` : '';
-
-		for (const language of languages) {
-			const entries = entriesFor(keysInNamespace, language, states);
-
-			if (entries.length === 0) {
-				continue;
-			}
-
-			const dictionary = dictionaryFor(entries, isStructured, namespace, language);
-			const path = `${folder}${language}.${isJson ? 'json' : 'yaml'}`;
-
-			files[path] = Buffer.from(isJson ? `${JSON.stringify(dictionary, null, JSON_INDENT)}\n` : stringify(dictionary));
+	try {
+		return { filename, body: serializeExportDocument({ format, namespace, language: languageCode, entries }) };
+	} catch (error) {
+		if (error instanceof InvalidStructuredKey) {
+			invalid('format', error.message);
 		}
+
+		throw error;
+	}
+}
+
+function addArchiveFile(archive: Zip, { filename, body }: ReturnType<typeof exportFile>) {
+	const file = new ZipDeflate(filename);
+
+	archive.add(file);
+
+	for (let offset = 0; offset < body.length; offset += ZIP_CHUNK_BYTES) {
+		file.push(body.subarray(offset, offset + ZIP_CHUNK_BYTES), offset + ZIP_CHUNK_BYTES >= body.length);
+	}
+}
+
+async function packageExport(project: Project, format: ExportFormat, documents: ExportDocuments) {
+	if (documents.count === 0) {
+		invalid('states', 'No translations match your selection.');
 	}
 
-	return files;
+	const chunks: Uint8Array[] = [];
+	const archive = new Zip((error, chunk) => {
+		if (error) {
+			throw error;
+		}
+
+		chunks.push(chunk);
+	});
+
+	for await (const document of documents.files) {
+		const file = exportFile(format, document);
+
+		if (documents.isSingleRoot) {
+			return { ...file, contentType: `${EXPORT_FORMATS[format].mediaType}; charset=utf-8` };
+		}
+
+		addArchiveFile(archive, file);
+	}
+
+	archive.end();
+
+	const projectSlug = string.slug(project.name, { lower: true }).slice(0, MAX_FILENAME_LENGTH - ZIP_EXTENSION.length);
+	const filename = projectSlug || `project-${project.id}`;
+
+	return {
+		body: Buffer.concat(chunks),
+		filename: `${filename}${ZIP_EXTENSION}`,
+		contentType: EXPORT_ARCHIVE_MEDIA_TYPE,
+	};
 }
 
 @inject()
 export class ExportService {
-	constructor(private sourceItemQuery: SourceItemQuery) {}
+	constructor(private exportQuery: ExportQuery) {}
 
 	async download(project: Project, selection: ExportSelection) {
 		const languages = [...new Set(selection.languages)].toSorted(compareText);
 		const namespaces = [...new Set(selection.namespaces.map((namespace) => namespace ?? ''))].toSorted(compareText);
-		const availableNamespaces = await this.sourceItemQuery.exportNamespaces(project);
 
 		if (languages.some((code) => project.languages.every((language) => language.languageCode !== code))) {
 			invalid('languages', 'Select enabled languages from this project.');
 		}
 
-		if (namespaces.some((namespace) => availableNamespaces.every((item) => item.namespace !== namespace))) {
-			invalid('namespaces', 'Select namespaces containing active keys in this project.');
-		}
+		return this.exportQuery.read(
+			project,
+			{ namespaces, languages, states: selection.states },
+			async (availableNamespaces, documents) => {
+				if (namespaces.some((namespace) => availableNamespaces.every((item) => item.namespace !== namespace))) {
+					invalid('namespaces', 'Select namespaces containing active keys in this project.');
+				}
 
-		const keys = await this.sourceItemQuery.exportKeys(project, namespaces, languages);
-		const isJson = selection.format.endsWith('json');
-		const files = buildExportFiles(keys, selection, namespaces, languages, isJson);
-
-		const paths = Object.keys(files);
-
-		if (paths.length === 0) {
-			invalid('states', 'No translations match your selection.');
-		}
-
-		const isSingle = paths.length === 1 && !paths[0].includes('/');
-		const contentType = isJson ? 'application/json; charset=utf-8' : 'application/yaml; charset=utf-8';
-
-		return {
-			body: Buffer.from(isSingle ? files[paths[0]] : zipSync(files)),
-			filename: isSingle ? paths[0] : `${project.slug}-translations.zip`,
-			contentType: isSingle ? contentType : 'application/zip',
-		};
+				return packageExport(project, selection.format, documents);
+			},
+		);
 	}
 }

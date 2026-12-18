@@ -15,7 +15,10 @@ export const inviteMemberValidator = vine.create({
 	...grantFields,
 });
 
-export const updateMembershipValidator = vine.create(grantFields);
+export const updateMembershipValidator = vine.create({
+	...grantFields,
+	permissions: vine.array(vine.string().trim()).optional(),
+});
 
 export const registerForInvitationValidator = vine.create({
 	name: vine.string().trim().minLength(2).maxLength(120),

@@ -1,12 +1,13 @@
 import { inject } from '@adonisjs/core';
 import type { HttpContext } from '@adonisjs/core/http';
+import { ValidationError } from '@vinejs/vine';
 import { readFile } from 'node:fs/promises';
 
-import { ProjectQuery } from '#projects/queries/project_query';
+import { projectForRequest } from '#permissions/middleware/project_scope';
 import ProjectTransformer from '#projects/transformers/project_transformer';
 
-import { SourceItemQuery } from '../queries/source_item_query.ts';
-import { IMPORT_LIMITS } from '../services/import_parser.ts';
+import { IMPORT_LIMITS, uploadBudgetError } from '../lib/import_files.ts';
+import { ExportQuery } from '../queries/export_query.ts';
 import {
 	ImportService,
 	ImportBlockedError,
@@ -16,23 +17,26 @@ import {
 	type ImportRequest,
 } from '../services/import_service.ts';
 import ExportNamespaceTransformer from '../transformers/export_namespace_transformer.ts';
-import { invalid } from '../utils.ts';
 import { importSettingsValidator, importUploadValidator } from '../validators/import.ts';
+
+function invalid(field: string, message: string): never {
+	throw new ValidationError([{ field, message, rule: 'import' }]);
+}
 
 @inject()
 export default class ImportsController {
 	constructor(
-		private projectQuery: ProjectQuery,
-		private sourceItemQuery: SourceItemQuery,
+		private exportQuery: ExportQuery,
 		private importService: ImportService,
 	) {}
 
-	async create({ params, inertia, breadcrumbs }: HttpContext) {
-		const project = await this.projectQuery.findBySlug(params.slug);
-		const namespaces = await this.sourceItemQuery.exportNamespaces(project);
+	async create(context: HttpContext) {
+		const { inertia, breadcrumbs } = context;
+		const project = await projectForRequest(context);
+		const namespaces = await this.exportQuery.namespaces(project);
 
-		breadcrumbs.add(project.name, `/projects/${project.slug}`);
-		breadcrumbs.add('Import', `/projects/${project.slug}/import`);
+		breadcrumbs.add(project.name, `/projects/${project.id}`);
+		breadcrumbs.add('Import', `/projects/${project.id}/import`);
 
 		return inertia.render('projects/import', {
 			project: ProjectTransformer.transform(project),
@@ -47,23 +51,25 @@ export default class ImportsController {
 		});
 	}
 
-	async preview({ params, request, auth }: HttpContext) {
+	async preview(context: HttpContext) {
+		const { request, auth } = context;
 		const { importRequest } = await this.readRequest(request);
-		const project = await this.projectQuery.findBySlug(params.slug);
+		const project = await projectForRequest(context);
 
 		return this.importService.preview(project, auth.getUserOrFail(), importRequest);
 	}
 
-	async store({ params, request, response, auth }: HttpContext) {
+	async store(context: HttpContext) {
+		const { request, response, auth } = context;
 		const { importRequest, token } = await this.readRequest(request);
-		const project = await this.projectQuery.findBySlug(params.slug);
+		const project = await projectForRequest(context);
 
 		if (!token) {
 			invalid('token', 'Preview the import before applying it.');
 		}
 
 		try {
-			return await this.importService.apply(project, auth.getUserOrFail(), importRequest, token);
+			return await this.importService.apply({ project, actor: auth.getUserOrFail(), request: importRequest, token });
 		} catch (error) {
 			if (error instanceof ImportStaleError) {
 				return response.conflict({ message: error.message, preview: error.preview });
@@ -83,6 +89,15 @@ export default class ImportsController {
 
 	private async readRequest(request: HttpContext['request']) {
 		const { files, settings, token } = await request.validateUsing(importUploadValidator);
+		const budgetError = uploadBudgetError(
+			files.length,
+			files.reduce((total, file) => total + file.size, 0),
+		);
+
+		if (budgetError) {
+			invalid('files', budgetError);
+		}
+
 		let raw: unknown;
 
 		try {
@@ -91,7 +106,7 @@ export default class ImportsController {
 			invalid('settings', 'Import settings are malformed.');
 		}
 
-		const { mode, mappings, decisions } = await importSettingsValidator.validate(raw);
+		const { mode, mappings, decisions, reviewToken } = await importSettingsValidator.validate(raw);
 		const uploads = await Promise.all(
 			files.map(async (file) => {
 				if (!file.tmpPath) {
@@ -101,7 +116,7 @@ export default class ImportsController {
 				return { name: file.clientName, bytes: await readFile(file.tmpPath) };
 			}),
 		);
-		const importRequest: ImportRequest = { uploads, mode, mappings, decisions };
+		const importRequest: ImportRequest = { uploads, mode, mappings, decisions, reviewToken };
 
 		return { importRequest, token };
 	}

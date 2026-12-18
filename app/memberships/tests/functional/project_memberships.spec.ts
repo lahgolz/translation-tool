@@ -1,12 +1,11 @@
 import app from '@adonisjs/core/services/app';
-import testUtils from '@adonisjs/core/services/test_utils';
 import { Acl } from '@holoyan/adonisjs-permissions';
 import { test } from '@japa/runner';
 
 import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
 import type Project from '#projects/models/project';
-import { createUserWithGrants, grantMembership } from '#test-helpers/grants';
+import { createUserWithGrants, grantMembership, grantRole } from '#test-helpers/grants';
 import { createRole } from '#test-helpers/roles';
 
 import Invitation from '../../models/invitation.ts';
@@ -21,16 +20,14 @@ async function createProjectManager(project: Project) {
 	return createUserWithGrants(['members.manage'], project);
 }
 
-test.group('Project memberships', (group) => {
-	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
-
+test.group('Project memberships', () => {
 	test('shows the members tab data on project settings for a project-scoped manager', async ({ client }) => {
 		const project = await ProjectFactory.create();
 		const manager = await createProjectManager(project);
 
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
 
-		const response = await client.get(`/projects/${project.slug}/settings`).loginAs(manager).withInertia();
+		const response = await client.get(`/projects/${project.id}/settings`).loginAs(manager).withInertia();
 
 		response.assertStatus(200);
 		response.assertInertiaPropsContains({
@@ -49,19 +46,11 @@ test.group('Project memberships', (group) => {
 		const viewerRole = await createRole('viewer', 'Viewer');
 		const projectMember = await UserFactory.create();
 
-		await membershipService.create(projectMember, project, {
-			roleId: Number(viewerRole.id),
-			permissionIds: [],
-			languages: [],
-		});
+		await grantRole({ user: projectMember, role: viewerRole, project });
 
 		const globalMember = await UserFactory.create();
 
-		await membershipService.create(globalMember, null, {
-			roleId: Number(viewerRole.id),
-			permissionIds: [],
-			languages: [],
-		});
+		await grantRole({ user: globalMember, role: viewerRole });
 
 		const invitation = await invitationService.create({
 			email: 'private-invitee@example.com',
@@ -70,7 +59,8 @@ test.group('Project memberships', (group) => {
 			invitedBy: settingsManager,
 		});
 
-		const response = await client.get(`/projects/${project.slug}/settings`).loginAs(settingsManager).withInertia();
+		const response = await client.get(`/projects/${project.id}/settings`).loginAs(settingsManager).withInertia();
+
 		const props = response.inertiaProps as {
 			memberships: unknown[];
 			globalMemberships: unknown[];
@@ -88,6 +78,7 @@ test.group('Project memberships', (group) => {
 		assert.deepEqual(props.permissionOptions, []);
 
 		const serializedProps = JSON.stringify(props);
+
 		assert.notInclude(serializedProps, invitation.token);
 		assert.notInclude(serializedProps, invitation.email);
 		assert.notInclude(serializedProps, projectMember.email);
@@ -98,9 +89,10 @@ test.group('Project memberships', (group) => {
 		const project = await ProjectFactory.create();
 		const user = await UserFactory.create();
 
-		const response = await client.get(`/projects/${project.slug}/settings`).loginAs(user);
+		const response = await client.get(`/projects/${project.id}/settings`).loginAs(user).redirects(0);
 
-		response.assertStatus(403);
+		response.assertStatus(302);
+		response.assertHeader('location', `/projects/${project.id}`);
 	});
 
 	test('lists project members and invitations, plus global members read-only', async ({ client, assert }) => {
@@ -110,13 +102,9 @@ test.group('Project memberships', (group) => {
 		const globalMember = await createUserWithGrants(['project.view']);
 
 		const projectMember = await UserFactory.create();
-		const membership = await membershipService.create(projectMember, project, {
-			roleId: Number(viewerRole.id),
-			permissionIds: [],
-			languages: [],
-		});
+		const membership = await grantRole({ user: projectMember, role: viewerRole, project });
 
-		const response = await client.get(`/projects/${project.slug}/settings`).loginAs(manager).withInertia();
+		const response = await client.get(`/projects/${project.id}/settings`).loginAs(manager).withInertia();
 
 		const props = response.inertiaProps as {
 			memberships: { id: number; isGlobal: boolean }[];
@@ -135,7 +123,7 @@ test.group('Project memberships', (group) => {
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
 
 		const response = await client
-			.post(`/projects/${project.slug}/invitations`)
+			.post(`/projects/${project.id}/invitations`)
 			.loginAs(manager)
 			.redirects(0)
 			.withCsrfToken()
@@ -169,7 +157,7 @@ test.group('Project memberships', (group) => {
 		await project.related('languages').create({ languageCode: 'en' });
 
 		const response = await client
-			.post(`/projects/${project.slug}/invitations`)
+			.post(`/projects/${project.id}/invitations`)
 			.loginAs(manager)
 			.redirects(0)
 			.withCsrfToken()
@@ -187,7 +175,7 @@ test.group('Project memberships', (group) => {
 		await project.related('languages').create({ languageCode: 'en' });
 
 		const response = await client
-			.post(`/projects/${project.slug}/invitations`)
+			.post(`/projects/${project.id}/invitations`)
 			.loginAs(manager)
 			.redirects(0)
 			.withCsrfToken()
@@ -209,7 +197,7 @@ test.group('Project memberships', (group) => {
 		const viewerRole = await createRole('viewer', 'Viewer');
 
 		const response = await client
-			.post(`/projects/${project.slug}/invitations`)
+			.post(`/projects/${project.id}/invitations`)
 			.loginAs(manager)
 			.redirects(0)
 			.withCsrfToken()
@@ -224,7 +212,7 @@ test.group('Project memberships', (group) => {
 		const viewerRole = await createRole('viewer', 'Viewer');
 
 		const response = await client
-			.post(`/projects/${project.slug}/invitations`)
+			.post(`/projects/${project.id}/invitations`)
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken()
@@ -242,7 +230,7 @@ test.group('Project memberships', (group) => {
 		await grantMembership(user, ['members.manage']);
 
 		const response = await client
-			.post(`/projects/${project.slug}/invitations`)
+			.post(`/projects/${project.id}/invitations`)
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken()
@@ -263,7 +251,7 @@ test.group('Project memberships', (group) => {
 		const viewerRole = await createRole('viewer', 'Viewer');
 
 		const response = await client
-			.post(`/projects/${otherProject.slug}/invitations`)
+			.post(`/projects/${otherProject.id}/invitations`)
 			.loginAs(manager)
 			.redirects(0)
 			.withCsrfToken()
@@ -279,14 +267,10 @@ test.group('Project memberships', (group) => {
 		const viewerRole = await createRole('viewer', 'Viewer');
 		const existingMember = await UserFactory.create();
 
-		await membershipService.create(existingMember, project, {
-			roleId: Number(viewerRole.id),
-			permissionIds: [],
-			languages: [],
-		});
+		await grantRole({ user: existingMember, role: viewerRole, project });
 
 		const response = await client
-			.post(`/projects/${project.slug}/invitations`)
+			.post(`/projects/${project.id}/invitations`)
 			.loginAs(manager)
 			.redirects(0)
 			.withCsrfToken()
@@ -303,7 +287,7 @@ test.group('Project memberships', (group) => {
 		const globalMember = await createUserWithGrants(['project.view']);
 
 		const response = await client
-			.post(`/projects/${project.slug}/invitations`)
+			.post(`/projects/${project.id}/invitations`)
 			.loginAs(manager)
 			.redirects(0)
 			.withCsrfToken()
@@ -319,25 +303,23 @@ test.group('Project memberships', (group) => {
 		const viewerRole = await createRole('viewer', 'Viewer');
 		const developerRole = await createRole('developer', 'Developer');
 		const member = await UserFactory.create();
-		const membership = await membershipService.create(member, project, {
-			roleId: Number(viewerRole.id),
-			permissionIds: [],
-			languages: [],
-		});
+		const membership = await grantRole({ user: member, role: viewerRole, project });
 
 		const updateResponse = await client
-			.put(`/projects/${project.slug}/memberships/${membership.id}`)
+			.put(`/projects/${project.id}/memberships/${membership.id}`)
 			.loginAs(manager)
 			.redirects(0)
 			.withCsrfToken()
 			.form({ mode: 'role', roleId: String(developerRole.id) });
 
 		updateResponse.assertStatus(302);
+
 		await membership.refresh();
+
 		assert.equal(String(membership.roleId), String(developerRole.id));
 
 		const destroyResponse = await client
-			.delete(`/projects/${project.slug}/memberships/${membership.id}`)
+			.delete(`/projects/${project.id}/memberships/${membership.id}`)
 			.loginAs(manager)
 			.redirects(0)
 			.withCsrfToken();
@@ -353,7 +335,7 @@ test.group('Project memberships', (group) => {
 		const developerRole = await createRole('developer', 'Developer');
 
 		await client
-			.post(`/projects/${project.slug}/invitations`)
+			.post(`/projects/${project.id}/invitations`)
 			.loginAs(manager)
 			.withCsrfToken()
 			.form({ email: 'sibling@example.com', delivery: 'link', mode: 'role', roleId: String(developerRole.id) });
@@ -361,7 +343,7 @@ test.group('Project memberships', (group) => {
 		const firstInvitation = await Invitation.findByOrFail('email', 'sibling@example.com');
 
 		await client
-			.post(`/projects/${project.slug}/invitations`)
+			.post(`/projects/${project.id}/invitations`)
 			.loginAs(manager)
 			.withCsrfToken()
 			.form({ email: 'sibling@example.com', delivery: 'link', mode: 'role', roleId: String(viewerRole.id) });
@@ -369,6 +351,7 @@ test.group('Project memberships', (group) => {
 		assert.isNull(await Invitation.findBy('id', firstInvitation.id));
 
 		const pending = await Invitation.query().where('email', 'sibling@example.com').whereNull('acceptedAt');
+
 		assert.lengthOf(pending, 1);
 		assert.equal(String(pending[0].roleId), String(viewerRole.id));
 	});
@@ -380,7 +363,7 @@ test.group('Project memberships', (group) => {
 		await Acl.permission().create({ slug: 'project.manage', title: 'Manage projects' });
 
 		const response = await client
-			.post(`/projects/${project.slug}/invitations`)
+			.post(`/projects/${project.id}/invitations`)
 			.loginAs(manager)
 			.redirects(0)
 			.withCsrfToken()
@@ -395,6 +378,7 @@ test.group('Project memberships', (group) => {
 		response.assertFlashMessage('error', 'You cannot grant permissions you do not have');
 
 		const invitation = await Invitation.findBy('email', 'accomplice@example.com');
+
 		assert.isNull(invitation);
 	});
 
@@ -409,7 +393,7 @@ test.group('Project memberships', (group) => {
 		await Acl.permission().create({ slug: 'project.manage', title: 'Manage projects' });
 
 		const response = await client
-			.put(`/projects/${project.slug}/memberships/${membership.id}`)
+			.put(`/projects/${project.id}/memberships/${membership.id}`)
 			.loginAs(manager)
 			.redirects(0)
 			.withCsrfToken()
@@ -431,14 +415,18 @@ test.group('Project memberships', (group) => {
 		const project = await ProjectFactory.create();
 		const manager = await createProjectManager(project);
 		const member = await UserFactory.create();
-		const membership = await membershipService.create(member, project, {
-			roleId: null,
-			permissionIds: [],
-			languages: [],
+		const membership = await membershipService.create({
+			user: member,
+			project,
+			grant: {
+				roleId: null,
+				permissionIds: [],
+				languages: [],
+			},
 		});
 
 		const response = await client
-			.put(`/projects/${project.slug}/memberships/${membership.id}`)
+			.put(`/projects/${project.id}/memberships/${membership.id}`)
 			.loginAs(manager)
 			.redirects(0)
 			.withCsrfToken()
@@ -455,19 +443,108 @@ test.group('Project memberships', (group) => {
 		);
 	});
 
+	test('offers and delegates only languages covered by the actor’s effective permissions', async ({
+		client,
+		assert,
+	}) => {
+		const project = await ProjectFactory.create();
+
+		await project.related('languages').createMany([{ languageCode: 'fr' }, { languageCode: 'de' }]);
+
+		const manager = await createUserWithGrants(['members.manage']);
+		const translator = await createRole('translator', 'Translator');
+		const unrestricted = await createRole('unrestricted-editor', 'Unrestricted editor');
+		const canView = await Acl.permission().create({ slug: 'project.view', title: 'View projects' });
+		const canTranslate = await Acl.permission().create({ slug: 'translation.update', title: 'Edit translations' });
+
+		await Acl.role(translator).sync([canView.slug, canTranslate.slug]);
+		await Acl.role(unrestricted).sync([canTranslate.slug]);
+		await grantRole({ user: manager, role: translator, project, languages: ['fr'] });
+
+		const settings = await client.get(`/projects/${project.id}/settings`).loginAs(manager).withInertia();
+
+		settings.assertInertiaPropsContains({
+			roleOptions: [{ id: translator.id, allowedLanguages: ['fr'] }],
+			permissionOptions: [{ slug: 'project.view' }, { slug: 'members.manage' }],
+		});
+
+		const invite = async (email: string, assignment: Record<string, string | string[]>) =>
+			client
+				.post(`/projects/${project.id}/invitations`)
+				.loginAs(manager)
+				.redirects(0)
+				.withCsrfToken()
+				.form({ email, delivery: 'link', ...assignment });
+		const french = await invite('french@example.com', {
+			mode: 'role',
+			roleId: String(translator.id),
+			'languages[]': ['fr'],
+		});
+
+		french.assertFlashMessage('success', 'Invitation created. Copy the link to share it.');
+
+		const german = await invite('german@example.com', {
+			mode: 'role',
+			roleId: String(translator.id),
+			'languages[]': ['de'],
+		});
+
+		german.assertFlashMessage('error', 'You cannot grant access to languages outside your own assignments');
+
+		const custom = await invite('custom@example.com', { mode: 'permissions', 'permissions[]': [canTranslate.slug] });
+
+		custom.assertFlashMessage('error', 'You cannot grant permissions you do not have');
+
+		const broadRole = await invite('role@example.com', { mode: 'role', roleId: String(unrestricted.id) });
+
+		broadRole.assertFlashMessage('error', 'You cannot grant permissions you do not have');
+
+		const member = await UserFactory.create();
+		const membership = await grantRole({ user: member, role: translator, project, languages: ['fr'] });
+
+		const edit = await client
+			.put(`/projects/${project.id}/memberships/${membership.id}`)
+			.loginAs(manager)
+			.redirects(0)
+			.withCsrfToken()
+			.form({ mode: 'role', roleId: String(translator.id), 'languages[]': ['de'] });
+
+		edit.assertFlashMessage('error', 'You cannot grant access to languages outside your own assignments');
+
+		await membership.load('languages');
+
+		assert.deepEqual(
+			membership.languages.map(({ languageCode }) => languageCode),
+			['fr'],
+		);
+
+		const global = await membershipService.findFor(manager, null);
+		const manage = await Acl.permission().create({ slug: 'members.manage', title: 'Manage members' });
+
+		if (!global) {
+			throw new Error('Missing global membership fixture');
+		}
+
+		await global.related('permissions').sync([Number(manage.id), Number(canTranslate.id)]);
+
+		const widened = await invite('global-rights@example.com', {
+			mode: 'permissions',
+			'permissions[]': [canTranslate.slug],
+		});
+
+		widened.assertFlashMessage('success', 'Invitation created. Copy the link to share it.');
+		assert.lengthOf(await invitationService.listFor(project), 2);
+	});
+
 	test('returns 404 when trying to manage a global membership through a project route', async ({ client }) => {
 		const project = await ProjectFactory.create();
 		const manager = await createProjectManager(project);
 		const viewerRole = await createRole('viewer', 'Viewer');
 		const globalMember = await UserFactory.create();
-		const membership = await membershipService.create(globalMember, null, {
-			roleId: Number(viewerRole.id),
-			permissionIds: [],
-			languages: [],
-		});
+		const membership = await grantRole({ user: globalMember, role: viewerRole });
 
 		const response = await client
-			.delete(`/projects/${project.slug}/memberships/${membership.id}`)
+			.delete(`/projects/${project.id}/memberships/${membership.id}`)
 			.loginAs(manager)
 			.withCsrfToken();
 

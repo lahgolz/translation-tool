@@ -1,18 +1,20 @@
 import { inject } from '@adonisjs/core';
 import type { HttpContext } from '@adonisjs/core/http';
+import { urlFor } from '@adonisjs/core/services/url_builder';
 
-import { ProjectQuery } from '#projects/queries/project_query';
+import { projectForRequest } from '#permissions/middleware/project_scope';
 import ProjectTransformer from '#projects/transformers/project_transformer';
 
+import { EDITOR_CHANGED_KEY, editorLocation, editorSaved, TRANSLATION_EDITOR_ROUTE } from '../lib/editor_location.ts';
+import { EditorRejection } from '../lib/editor_rejection.ts';
+import { requireEditorVersion } from '../lib/editor_source.ts';
+import { encodeEditorKeyPosition } from '../lib/key_order.ts';
 import { KeyPolicy } from '../policies/key_policy.ts';
-import { SourceItemQuery } from '../queries/source_item_query.ts';
-import { SourceItemService } from '../services/source_item_service.ts';
-import { TranslationService } from '../services/translation_service.ts';
-import KeyTransformer from '../transformers/key_transformer.ts';
-import KeyTranslationsTransformer from '../transformers/key_translations_transformer.ts';
-import TranslationTransformer from '../transformers/translation_transformer.ts';
+import { EditorWrites } from '../services/editor_writes.ts';
+import { TranslationEditor } from '../services/translation_editor.ts';
 import {
-	indexTranslationsValidator,
+	editorCursorValidator,
+	editorVersionValidator,
 	updateSourceTextValidator,
 	updateTranslationValidator,
 } from '../validators/translations.ts';
@@ -20,124 +22,114 @@ import {
 @inject()
 export default class TranslationsController {
 	constructor(
-		private projectQuery: ProjectQuery,
-		private sourceItemService: SourceItemService,
-		private translationService: TranslationService,
+		private writes: EditorWrites,
 		private keyPolicy: KeyPolicy,
-		private sourceItemQuery: SourceItemQuery,
+		private editor: TranslationEditor,
 	) {}
 
-	async index({ params, request, auth, inertia, breadcrumbs }: HttpContext) {
+	async index(context: HttpContext) {
+		const { request, auth, inertia, breadcrumbs, session } = context;
 		const user = auth.getUserOrFail();
-		const { languages, state = 'active' } = await request.validateUsing(indexTranslationsValidator);
-		const project = await this.projectQuery.findBySlug(params.slug);
-		const languageCodes = this.sourceItemQuery.languageCodes(project, languages);
-		const keys = await this.sourceItemQuery.listKeys(project, state, languageCodes);
-		const permissions = await this.keyPolicy.indexPermissions(user, project);
+		const project = await projectForRequest(context);
+		const location = await editorLocation(project, request);
+		const indexPath = urlFor(TRANSLATION_EDITOR_ROUTE, location.backdrop.params);
+		const { before, editorContext } = inertia.requestInfo().onlyProps?.includes('keys')
+			? await editorCursorValidator.validate(request.qs())
+			: {};
 
-		breadcrumbs.add(project.name, `/projects/${project.slug}`);
-		breadcrumbs.add('Translations', `/projects/${project.slug}/translations`);
+		breadcrumbs.add(project.name, `/projects/${project.id}`);
+		breadcrumbs.add('Translations', indexPath);
 
 		return inertia.render('projects/translations/index', {
 			project: ProjectTransformer.transform(project),
-			languages: languageCodes,
-			keys: KeyTranslationsTransformer.transform(keys),
-			state,
+			languages: location.languageCodes,
+			editorContext: location.windowContext,
+			filters: location.filters,
+			keys: inertia
+				.scroll(
+					async () =>
+						before !== undefined && editorContext !== undefined && editorContext !== location.windowContext
+							? { context: location.windowContext, data: [], nextPosition: null }
+							: this.editor.window({ project, user, location, before }),
+					(window) => ({
+						pageName: 'before',
+						currentPage: before ? encodeEditorKeyPosition(before) : 'initial',
+						nextPage: window.nextPosition ? encodeEditorKeyPosition(window.nextPosition) : null,
+						previousPage: null,
+					}),
+				)
+				.matchOn('id'),
+			state: location.state,
 			breadcrumbs: breadcrumbs.get(),
-			canCreate: permissions.canCreate,
-			canTrash: permissions.canTrash,
-			canRestore: permissions.canArchive || permissions.canTrash,
-			canEditSource: permissions.canEditSource,
-			editableLanguageCodes:
-				permissions.editableLanguageCodes ?? project.languages.map((language) => language.languageCode),
-			reviewableLanguageCodes:
-				permissions.reviewableLanguageCodes ?? project.languages.map((language) => language.languageCode),
-			approvableLanguageCodes:
-				permissions.approvableLanguageCodes ?? project.languages.map((language) => language.languageCode),
+			canCreate: async () => this.keyPolicy.canCreate(user, project),
+			editorChange: inertia.optional(async () => {
+				const id: unknown = session.flashMessages.get(EDITOR_CHANGED_KEY);
+
+				return typeof id === 'number' ? this.editor.changedKey({ project, user, location, id }) : null;
+			}),
+			...(request.url() === indexPath && { modal: null }),
 		});
 	}
 
-	async edit({ params, request, auth, inertia }: HttpContext) {
+	async edit(context: HttpContext) {
+		const { params, request, auth, inertia } = context;
 		const user = auth.getUserOrFail();
-		const project = await this.projectQuery.findBySlug(params.slug);
-		const item = await this.sourceItemQuery.findKey(project, params.id);
-		const isSourceMode = params.language === project.defaultLanguage;
-		const filters = await request.validateUsing(indexTranslationsValidator);
-		const translation = isSourceMode
-			? (item.translations.at(0) ?? null)
-			: await this.sourceItemQuery.findTranslation(item.id, params.language);
-		const canEdit = isSourceMode
-			? await this.keyPolicy.canEditSource(user, project)
-			: await this.keyPolicy.canEditTranslation(user, project, params.language);
-		const canReview = await this.keyPolicy.canReviewTranslation(user, project, params.language);
-		const canApprove = await this.keyPolicy.canApproveTranslation(user, project, params.language);
+		const project = await projectForRequest(context);
+		const location = await editorLocation(project, request);
+		const detail = await this.editor.translation({ project, user, id: params.id, language: params.language });
 
-		return inertia.modal(
-			'projects/translations/edit',
-			{
-				project: ProjectTransformer.transform(project),
-				keyItem: KeyTransformer.transform(item),
-				translation: TranslationTransformer.transform(translation),
-				languageCode: params.language,
-				filters,
-				readOnly: item.lifecycleState !== 'active',
-				sourceMode: isSourceMode,
-				canEdit,
-				canReview,
-				canApprove,
-			},
-			{
-				route: 'projects.translations.index',
-				params: { slug: project.slug },
-				qs: filters,
-			},
-		);
+		return inertia
+			.modal(
+				'projects/translations/edit',
+				{ project: ProjectTransformer.transform(project), filters: location.filters, ...detail },
+				location.backdrop,
+			)
+			.forceBase();
 	}
 
-	async update({ params, request, auth, response, session }: HttpContext) {
+	async update(context: HttpContext) {
+		const { params, request, auth, response, session } = context;
 		const user = auth.getUserOrFail();
-		const project = await this.projectQuery.findBySlug(params.slug);
-		const item = await this.sourceItemQuery.findKey(project, params.id);
-		const isSourceMode = params.language === project.defaultLanguage;
-		const canEdit = isSourceMode
-			? await this.keyPolicy.canEditSource(user, project)
-			: await this.keyPolicy.canEditTranslation(user, project, params.language);
-
-		if (!canEdit) {
-			session.flash(
-				'error',
-				isSourceMode
-					? "You don't have permission to edit source text."
-					: "You don't have permission to edit this language.",
-			);
-
-			return response.redirect().back();
-		}
+		const project = await projectForRequest(context);
+		const location = await editorLocation(project, request);
 
 		try {
-			if (isSourceMode) {
-				const { text, minorChange } = await request.validateUsing(updateSourceTextValidator);
+			const version = requireEditorVersion(
+				project.defaultLanguage,
+				await request.validateUsing(editorVersionValidator),
+			);
+			const input =
+				params.language === project.defaultLanguage
+					? await request.validateUsing(updateSourceTextValidator)
+					: await request.validateUsing(updateTranslationValidator);
+			const { id, isSource } = await this.writes.submit({
+				project,
+				itemId: params.id,
+				language: params.language,
+				actor: user,
+				version,
+				write: {
+					kind: 'edit',
+					...input,
+					text: input.text ?? '',
+				},
+			});
 
-				if (text !== (item.translations.at(0)?.text ?? '')) {
-					await this.sourceItemService.updateSourceText(project, item, text, user, {
-						minorChange: minorChange ?? false,
-					});
-				}
-			} else {
-				const { text } = await request.validateUsing(updateTranslationValidator);
-
-				await this.translationService.update(project, item, params.language, text ?? '', user);
-			}
+			return editorSaved({
+				response,
+				session,
+				location,
+				id,
+				message: isSource ? 'Source text updated' : 'Translation updated',
+			});
 		} catch (error) {
-			const fallback = isSourceMode ? 'Could not update source text' : 'Could not update translation';
+			if (!(error instanceof EditorRejection)) {
+				throw error;
+			}
 
-			session.flash('error', error instanceof Error ? error.message : fallback);
+			session.flash('error', error.message);
 
 			return response.redirect().back();
 		}
-
-		session.flash('success', isSourceMode ? 'Source text updated' : 'Translation updated');
-
-		return response.redirect().toRoute('projects.translations.index', { slug: project.slug });
 	}
 }

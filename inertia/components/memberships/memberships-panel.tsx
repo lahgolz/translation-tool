@@ -12,12 +12,11 @@ import { membershipUrls, type MembershipScope } from '~/lib/memberships/membersh
 
 interface MembershipsPanelProps {
 	scope: MembershipScope;
-	projectSlug?: string;
+	projectId?: number;
 	memberships: Data.Memberships.Membership[];
 	invitations: Data.Memberships.Invitation[];
 	roleOptions: Data.Memberships.AssignableRole[];
 	permissionOptions: Data.Permissions.Permission[];
-	projectLanguages: string[] | null;
 	readOnlyMemberships?: Data.Memberships.Membership[];
 }
 
@@ -25,16 +24,15 @@ const NO_READ_ONLY_MEMBERSHIPS: Data.Memberships.Membership[] = [];
 
 export function MembershipsPanel({
 	scope,
-	projectSlug,
+	projectId,
 	memberships,
 	invitations,
 	roleOptions,
 	permissionOptions,
-	projectLanguages,
 	readOnlyMemberships = NO_READ_ONLY_MEMBERSHIPS,
 }: MembershipsPanelProps) {
 	const { inviteUrl, resendInvitationUrl, destroyInvitationUrl, updateMembershipUrl, destroyMembershipUrl } =
-		membershipUrls(scope, projectSlug);
+		membershipUrls(scope, projectId);
 
 	const hasMembers = memberships.length > 0 || readOnlyMemberships.length > 0;
 
@@ -42,10 +40,10 @@ export function MembershipsPanel({
 		<div className="flex flex-col gap-4">
 			<div className="flex justify-end">
 				<InviteMemberDialog
+					scope={scope}
 					inviteUrl={inviteUrl}
 					roleOptions={roleOptions}
 					permissionOptions={permissionOptions}
-					projectLanguages={projectLanguages}
 				/>
 			</div>
 
@@ -77,7 +75,6 @@ export function MembershipsPanel({
 										membership={membership}
 										roleOptions={roleOptions}
 										permissionOptions={permissionOptions}
-										projectLanguages={null}
 									/>
 								))}
 
@@ -87,7 +84,6 @@ export function MembershipsPanel({
 										membership={membership}
 										roleOptions={roleOptions}
 										permissionOptions={permissionOptions}
-										projectLanguages={projectLanguages}
 										updateUrl={updateMembershipUrl(membership.id)}
 										destroyUrl={destroyMembershipUrl(membership.id)}
 									/>

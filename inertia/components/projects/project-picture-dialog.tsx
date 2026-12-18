@@ -126,16 +126,21 @@ export function ProjectPictureDialog({ project }: { project: Data.Projects.Proje
 			formData.append('picture', blob, 'picture.png');
 
 			router.visit(
-				{ route: 'projects.picture.store', routeParams: { slug: project.slug } },
+				{ route: 'projects.picture.store', routeParams: { projectId: project.id } },
 				{
 					data: formData,
 					forceFormData: true,
 					preserveScroll: true,
-					onSuccess: () => handleOpenChange(false),
-					onError: () => {
-						setError('Could not upload the picture. Please try a different image.');
-						setProcessing(false);
+					preserveState: true,
+					onSuccess: (page) => {
+						if (page.flash.success) {
+							handleOpenChange(false);
+						}
 					},
+					onError: (errors) =>
+						setError(
+							typeof errors.picture === 'string' ? errors.picture : 'Could not upload the picture. Please try again.',
+						),
 					onFinish: () => setProcessing(false),
 				},
 			);
@@ -149,10 +154,19 @@ export function ProjectPictureDialog({ project }: { project: Data.Projects.Proje
 		setProcessing(true);
 
 		router.visit(
-			{ route: 'projects.picture.destroy', routeParams: { slug: project.slug } },
+			{ route: 'projects.picture.destroy', routeParams: { projectId: project.id } },
 			{
 				preserveScroll: true,
-				onSuccess: () => handleOpenChange(false),
+				preserveState: true,
+				onSuccess: (page) => {
+					if (page.flash.success) {
+						handleOpenChange(false);
+					}
+				},
+				onError: (errors) =>
+					setError(
+						typeof errors.picture === 'string' ? errors.picture : 'Could not remove the picture. Please try again.',
+					),
 				onFinish: () => setProcessing(false),
 			},
 		);

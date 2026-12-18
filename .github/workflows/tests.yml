@@ -30,23 +30,45 @@ jobs:
       - name: Check out repository code
         uses: actions/checkout@v7
 
-      - name: Install pnpm
-        uses: pnpm/action-setup@v6
+      - uses: ./.github/actions/setup-node
+
+      - uses: ./.github/actions/test-env
         with:
-          run_install: false
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm i --frozen-lockfile
-
-      - name: Create .env file
-        run: |
-          echo "${{ vars.ENV_TEST }}" > .env
-          echo "DB_FILENAME=${{ matrix.test-mode }}.sqlite3" >> .env
+          dotenv: ${{ vars.ENV_TEST }}
 
       - name: Run tests
         run: pnpm test:${{ matrix.test-mode }}
+
+  postgres:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: translation_test
+          POSTGRES_USER: translation_test
+          POSTGRES_PASSWORD: translation_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U translation_test -d translation_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-node
+      - uses: ./.github/actions/test-env
+        with:
+          dotenv: ${{ vars.ENV_TEST }}
+
+      - name: Verify concurrent writes on PostgreSQL
+        run: pnpm test:postgres
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: translation_test
+          DB_USER: translation_test
+          DB_PASSWORD: translation_test

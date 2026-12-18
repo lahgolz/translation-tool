@@ -1,11 +1,13 @@
 import { inject } from '@adonisjs/core';
-import database from '@adonisjs/lucid/services/db';
 import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database';
 
+import { scopeEligiblePermissions } from '#permissions/queries/permission_query';
+import { lockAssignedRole, RoleUnavailable } from '#permissions/services/role_writes';
+import { InactiveProjectLanguages, lockLanguageScope } from '#projects/lib/project_language_scope';
 import type Project from '#projects/models/project';
 import User from '#users/models/user';
 
-import Invitation from '../models/invitation.ts';
+import { lockMembershipRecipient, unacceptedInvitations, withMembershipRecipient } from '../lib/recipient_writes.ts';
 import Membership from '../models/membership.ts';
 import { GrantService, type GrantInput, type ResolvedGrant } from './grant_service.ts';
 
@@ -17,7 +19,7 @@ export class MembershipService {
 		const query = Membership.query()
 			.preload('user')
 			.preload('role')
-			.preload('permissions')
+			.preload('permissions', scopeEligiblePermissions)
 			.preload('languages')
 			.orderBy('createdAt', 'desc');
 
@@ -42,17 +44,86 @@ export class MembershipService {
 		return project ? Boolean(await this.findFor(user, project, client)) : false;
 	}
 
-	async create(
-		user: User,
-		project: Project | null,
-		grant: ResolvedGrant,
-		transaction?: TransactionClientContract,
-	): Promise<Membership> {
+	async create({
+		user,
+		project,
+		grant,
+		transaction,
+	}: {
+		user: User;
+		project: Project | null;
+		grant: ResolvedGrant;
+		transaction?: TransactionClientContract;
+	}): Promise<Membership> {
 		if (!transaction) {
-			return database.transaction(async (databaseTransaction) =>
-				this.create(user, project, grant, databaseTransaction),
+			return withMembershipRecipient(user.email, async (client) =>
+				this.insert({ user, project, grant, transaction: client }),
 			);
 		}
+
+		await lockMembershipRecipient(user.email, transaction);
+
+		return this.insert({ user, project, grant, transaction });
+	}
+
+	async updateFromInput({
+		membership,
+		project,
+		data,
+		actor,
+	}: {
+		membership: Membership;
+		project: Project | null;
+		data: GrantInput;
+		actor: User;
+	}) {
+		try {
+			if (data.mode === 'permissions') {
+				return await this.updateCustomGrant({ membership, project, data, actor });
+			}
+
+			const result = await this.grantService.resolve({ project, input: data, actor });
+
+			if (result.success) {
+				await this.update(membership, result.grant);
+			}
+
+			return result;
+		} catch (error) {
+			if (error instanceof InactiveProjectLanguages || error instanceof RoleUnavailable) {
+				return { success: false as const, error: error.message };
+			}
+
+			throw error;
+		}
+	}
+
+	async remove(membership: Membership) {
+		const user = await User.findOrFail(membership.userId);
+
+		await withMembershipRecipient(user.email, async (transaction) => {
+			await lockLanguageScope(membership.projectId, [], transaction);
+
+			const current = await Membership.findOrFail(membership.id, { client: transaction });
+
+			await unacceptedInvitations(user.email, current.projectId, transaction).delete();
+			await current.delete();
+		});
+	}
+
+	private async insert({
+		user,
+		project,
+		grant,
+		transaction,
+	}: {
+		user: User;
+		project: Project | null;
+		grant: ResolvedGrant;
+		transaction: TransactionClientContract;
+	}) {
+		await lockLanguageScope(project?.id ?? null, grant.languages, transaction);
+		await lockAssignedRole(grant.roleId, transaction);
 
 		const membership = await Membership.create(
 			{ userId: user.id, projectId: project?.id ?? null, roleId: grant.roleId },
@@ -64,71 +135,79 @@ export class MembershipService {
 		return membership;
 	}
 
-	async update(
-		membership: Membership,
-		grant: ResolvedGrant,
-		transaction?: TransactionClientContract,
-	): Promise<Membership> {
-		if (!transaction) {
-			return database.transaction(async (databaseTransaction) => this.update(membership, grant, databaseTransaction));
-		}
+	private async update(membership: Membership, grant: ResolvedGrant) {
+		const user = await User.findOrFail(membership.userId);
 
-		membership.useTransaction(transaction);
+		return withMembershipRecipient(user.email, async (transaction) => {
+			await lockLanguageScope(membership.projectId, grant.languages, transaction);
+			await lockAssignedRole(grant.roleId, transaction);
+
+			const current = await Membership.query({ client: transaction })
+				.where('id', membership.id)
+				.forUpdate()
+				.firstOrFail();
+
+			return this.saveGrant({ membership: current, grant, email: user.email, transaction });
+		});
+	}
+
+	private async updateCustomGrant({
+		membership,
+		project,
+		data,
+		actor,
+	}: {
+		membership: Membership;
+		project: Project | null;
+		data: GrantInput;
+		actor: User;
+	}) {
+		const user = await User.findOrFail(membership.userId);
+
+		return withMembershipRecipient(user.email, async (client) => {
+			await lockLanguageScope(membership.projectId, [], client);
+
+			const current = await Membership.query({ client })
+				.where('id', membership.id)
+				.forUpdate()
+				.preload('permissions')
+				.firstOrFail();
+			const result = await this.grantService.resolve({
+				project,
+				input: data,
+				actor,
+				options: {
+					client,
+					currentPermissions: current.roleId === null ? current.permissions : [],
+				},
+			});
+
+			if (result.success) {
+				await this.saveGrant({ membership: current, grant: result.grant, email: user.email, transaction: client });
+			}
+
+			return result;
+		});
+	}
+
+	private async saveGrant({
+		membership,
+		grant,
+		email,
+		transaction,
+	}: {
+		membership: Membership;
+		grant: ResolvedGrant;
+		email: string;
+		transaction: TransactionClientContract;
+	}) {
 		membership.roleId = grant.roleId;
 
 		await membership.save();
 		await this.syncGrant(membership, grant);
-		await this.revokeStaleInvitations(membership, transaction);
+		await unacceptedInvitations(email, membership.projectId, transaction).delete();
 
 		return membership;
-	}
-
-	async updateFromInput(membership: Membership, project: Project | null, data: GrantInput, actor: User) {
-		const result = await this.grantService.resolve(project, data, actor);
-
-		if (result.success) {
-			await this.update(membership, result.grant);
-		}
-
-		return result;
-	}
-
-	async createOrUpdate(
-		user: User,
-		project: Project | null,
-		grant: ResolvedGrant,
-		transaction?: TransactionClientContract,
-	): Promise<Membership> {
-		if (!transaction) {
-			return database.transaction(async (databaseTransaction) =>
-				this.createOrUpdate(user, project, grant, databaseTransaction),
-			);
-		}
-
-		await User.query({ client: transaction }).where('id', user.id).forUpdate().firstOrFail();
-
-		const existing = await this.findFor(user, project, transaction);
-
-		return existing ? this.update(existing, grant, transaction) : this.create(user, project, grant, transaction);
-	}
-
-	async remove(membership: Membership) {
-		await database.transaction(async (databaseTransaction) => {
-			membership.useTransaction(databaseTransaction);
-
-			await this.revokeStaleInvitations(membership, databaseTransaction);
-			await membership.delete();
-		});
-	}
-
-	private async revokeStaleInvitations(membership: Membership, transaction: TransactionClientContract) {
-		const user = await User.query({ client: transaction }).where('id', membership.userId).firstOrFail();
-		const query = Invitation.query({ client: transaction }).where('email', user.email).whereNull('acceptedAt');
-		const staleInvitation = membership.projectId
-			? query.where('projectId', membership.projectId)
-			: query.whereNull('projectId');
-
-		await staleInvitation.delete();
 	}
 
 	private async syncGrant(membership: Membership, grant: ResolvedGrant) {

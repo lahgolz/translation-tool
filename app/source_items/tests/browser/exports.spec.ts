@@ -1,7 +1,6 @@
 // oxlint-disable unbound-method
 
 import app from '@adonisjs/core/services/app';
-import testUtils from '@adonisjs/core/services/test_utils';
 import { test } from '@japa/runner';
 import { strFromU8, unzipSync } from 'fflate';
 import { readFile } from 'node:fs/promises';
@@ -28,9 +27,7 @@ async function setupExport() {
 	return { project, actor, user };
 }
 
-test.group('Translation export (browser)', (group) => {
-	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
-
+test.group('Translation export (browser)', () => {
 	test('opens with defaults through Inertia and downloads namespace files in all four formats', async ({
 		visit,
 		route,
@@ -39,12 +36,14 @@ test.group('Translation export (browser)', (group) => {
 	}) => {
 		const { project, actor, user } = await setupExport();
 
+		await project.merge({ name: 'Marketing Site' }).save();
+
 		for (const namespace of ['', 'billing/invoices']) {
-			const key = await sourceItemService.createKey(
+			const key = await sourceItemService.createKey({
 				project,
-				{ keyName: 'auth.title', namespace, sourceText: 'Sign in' },
+				data: { keyName: 'auth.title', namespace, sourceText: 'Sign in' },
 				actor,
-			);
+			});
 
 			await createFRTranslation(key, { state: 'reviewed' });
 			await Translation.query().where('sourceItemId', key.id).where('languageCode', 'en').update({ state: 'approved' });
@@ -53,7 +52,8 @@ test.group('Translation export (browser)', (group) => {
 		await visit(route('home'));
 		await browserContext.loginAs(user);
 
-		const page = await visit(route('projects.show', { slug: project.slug }));
+		const page = await visit(route('projects.show', { projectId: project.id }));
+
 		await page.evaluate("document.documentElement.dataset.exportNavigation = 'preserved'");
 		await page.getByRole('button', { name: 'Export', exact: true }).click();
 
@@ -64,6 +64,7 @@ test.group('Translation export (browser)', (group) => {
 		assert.equal(await page.getByText('Files with matching entries will be included.', { exact: false }).count(), 0);
 
 		const languages = page.getByRole('combobox', { name: 'Languages', exact: true });
+
 		await languages.click();
 
 		assert.equal(
@@ -84,6 +85,7 @@ test.group('Translation export (browser)', (group) => {
 		await languages.press('Escape');
 
 		const states = page.getByRole('combobox', { name: 'Review states', exact: true });
+
 		await states.click();
 
 		for (const state of ['Reviewed', 'Approved']) {
@@ -97,6 +99,7 @@ test.group('Translation export (browser)', (group) => {
 		await states.press('Escape');
 
 		const namespaces = page.getByRole('combobox', { name: 'Namespaces', exact: true });
+
 		await namespaces.click();
 
 		assert.equal(
@@ -115,10 +118,12 @@ test.group('Translation export (browser)', (group) => {
 			await page.getByRole('option', { name: format, exact: true }).click();
 
 			const pending = page.waitForEvent('download');
+
 			await page.getByRole('button', { name: 'Download export', exact: true }).click();
+
 			const download = await pending;
 
-			assert.equal(download.suggestedFilename(), `${project.slug}-translations.zip`);
+			assert.equal(download.suggestedFilename(), 'marketing-site.zip');
 
 			const files = unzipSync(await readFile(await download.path()));
 			const extension = format.endsWith('JSON') ? 'json' : 'yaml';
@@ -138,6 +143,7 @@ test.group('Translation export (browser)', (group) => {
 		await languages.press('Escape');
 
 		const pending = page.waitForEvent('download');
+
 		await page.getByRole('button', { name: 'Download export', exact: true }).click();
 
 		const download = await pending;
@@ -158,19 +164,25 @@ test.group('Translation export (browser)', (group) => {
 		assert,
 	}) => {
 		const { project, actor, user } = await setupExport();
-		const key = await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Sign in' }, actor);
+		const key = await sourceItemService.createKey({
+			project,
+			data: { keyName: 'title', sourceText: 'Sign in' },
+			actor,
+		});
 
 		await createFRTranslation(key, { state: 'translated', text: 'Connexion' });
 		await visit(route('home'));
 		await browserContext.loginAs(user);
 
-		const page = await visit(route('projects.show', { slug: project.slug }));
+		const page = await visit(route('projects.show', { projectId: project.id }));
+
 		await page.getByRole('button', { name: 'Export', exact: true }).click();
 		await page.getByRole('button', { name: 'Download export', exact: true }).click();
 
 		await page.assertTextContains('[data-slot="dialog-content"]', 'No translations match your selection.');
 
 		const languages = page.getByRole('combobox', { name: 'Languages', exact: true });
+
 		await languages.click();
 
 		assert.equal(
@@ -181,6 +193,7 @@ test.group('Translation export (browser)', (group) => {
 		await languages.press('Escape');
 
 		const states = page.getByRole('combobox', { name: 'Review states', exact: true });
+
 		await states.click();
 		await page.getByRole('option', { name: 'Translated', exact: true }).click();
 		await states.press('Escape');
@@ -189,6 +202,7 @@ test.group('Translation export (browser)', (group) => {
 		await languages.press('Escape');
 
 		const namespaces = page.getByRole('combobox', { name: 'Namespaces', exact: true });
+
 		await namespaces.click();
 		await page.getByRole('checkbox', { name: 'Select all namespaces', exact: true }).uncheck();
 		await namespaces.press('Escape');
@@ -199,16 +213,47 @@ test.group('Translation export (browser)', (group) => {
 		await namespaces.click();
 		await page.getByRole('checkbox', { name: 'Select all namespaces', exact: true }).check();
 		await namespaces.press('Escape');
-		await page.route(`**/projects/${project.slug}/export`, async (request) => request.abort(), { times: 1 });
+		await page.route(`**/projects/${project.id}/export`, async (request) => request.abort(), { times: 1 });
 		await page.getByRole('button', { name: 'Download export', exact: true }).click();
 
 		await page.assertVisible(page.getByRole('alert'));
 
-		const pending = page.waitForEvent('download');
+		await page.route(
+			`**/projects/${project.id}/export`,
+			async (request) =>
+				request.fulfill({
+					contentType: 'text/html',
+					body: '<p>Sign in</p>',
+					headers: { 'Content-Disposition': 'attachment; filename="fr.json"' },
+				}),
+			{ times: 1 },
+		);
 		await page.getByRole('button', { name: 'Download export', exact: true }).click();
+
+		await page.assertVisible(page.getByText('Your session may have expired.', { exact: false }));
+
+		await page.route(
+			`**/projects/${project.id}/export`,
+			async (request) =>
+				request.fulfill({
+					contentType: 'application/yaml',
+					body: 'title: Connexion',
+					headers: { 'Content-Disposition': 'attachment; filename="fr.yaml"' },
+				}),
+			{ times: 1 },
+		);
+		await page.getByRole('button', { name: 'Download export', exact: true }).click();
+
+		await page.assertVisible(page.getByText('Your session may have expired.', { exact: false }));
+
+		const pending = page.waitForEvent('download');
+
+		await page.getByRole('button', { name: 'Download export', exact: true }).click();
+
 		const download = await pending;
 
 		assert.equal(download.suggestedFilename(), 'fr.json');
+
 		const text = await readFile(await download.path(), 'utf8');
 
 		assert.deepEqual(JSON.parse(text), { title: 'Connexion' });
@@ -223,7 +268,7 @@ test.group('Translation export (browser)', (group) => {
 		const { project, actor, user } = await setupExport();
 
 		for (const keyName of ['auth', 'auth.test', 'test.test1', 'test.test2']) {
-			const key = await sourceItemService.createKey(project, { keyName, sourceText: 'Source' }, actor);
+			const key = await sourceItemService.createKey({ project, data: { keyName, sourceText: 'Source' }, actor });
 
 			await createFRTranslation(key, { state: 'approved', text: keyName });
 		}
@@ -231,17 +276,21 @@ test.group('Translation export (browser)', (group) => {
 		await visit(route('home'));
 		await browserContext.loginAs(user);
 
-		const page = await visit(route('projects.show', { slug: project.slug }));
+		const page = await visit(route('projects.show', { projectId: project.id }));
+
 		await page.getByRole('button', { name: 'Export', exact: true }).click();
 
 		await page.getByLabel('Format', { exact: true }).click();
 		await page.getByRole('option', { name: 'Structured JSON', exact: true }).click();
 
 		const pending = page.waitForEvent('download');
+
 		await page.getByRole('button', { name: 'Download export', exact: true }).click();
+
 		const download = await pending;
 
 		assert.equal(download.suggestedFilename(), 'fr.json');
+
 		const text = await readFile(await download.path(), 'utf8');
 
 		assert.deepEqual(JSON.parse(text), {

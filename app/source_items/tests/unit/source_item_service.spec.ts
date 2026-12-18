@@ -1,5 +1,4 @@
 import app from '@adonisjs/core/services/app';
-import testUtils from '@adonisjs/core/services/test_utils';
 import { test } from '@japa/runner';
 import { DateTime } from 'luxon';
 
@@ -18,34 +17,35 @@ import { SourceItemService } from '../../services/source_item_service.ts';
 const projectService = await app.container.make(ProjectService);
 const sourceItemService = await app.container.make(SourceItemService);
 
-test.group('SourceItemService', (group) => {
-	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
-
+test.group('SourceItemService', () => {
 	test('creates exactly one source item, one key metadata row, and a source translation', async ({ assert }) => {
 		const project = await ProjectFactory.create();
 		const actor = await UserFactory.create();
 
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			data: { keyName: 'auth.title', sourceText: 'Sign in' },
 			actor,
-		);
+		});
 
 		assert.equal(sourceItem.type, 'key');
 		assert.equal(sourceItem.lifecycleState, 'active');
 		assert.equal(sourceItem.projectId, project.id);
 
 		const keyMetadataRows = await KeyMetadata.query().where('sourceItemId', sourceItem.id);
+
 		assert.lengthOf(keyMetadataRows, 1);
 		assert.equal(keyMetadataRows[0]?.keyName, 'auth.title');
 
 		const sourceItemRows = await SourceItem.query().where('id', sourceItem.id);
+
 		assert.lengthOf(sourceItemRows, 1);
 
 		const sourceTranslation = await Translation.query()
 			.where('sourceItemId', sourceItem.id)
 			.andWhere('languageCode', project.defaultLanguage)
 			.firstOrFail();
+
 		assert.equal(sourceTranslation.text, 'Sign in');
 		assert.equal(sourceTranslation.state, 'translated');
 	});
@@ -54,10 +54,10 @@ test.group('SourceItemService', (group) => {
 		const project = await ProjectFactory.create();
 		const actor = await UserFactory.create();
 
-		await sourceItemService.createKey(project, { keyName: 'auth.title', sourceText: 'Sign in' }, actor);
+		await sourceItemService.createKey({ project, data: { keyName: 'auth.title', sourceText: 'Sign in' }, actor });
 
 		await assert.rejects(async () =>
-			sourceItemService.createKey(project, { keyName: 'auth.title', sourceText: 'Sign in again' }, actor),
+			sourceItemService.createKey({ project, data: { keyName: 'auth.title', sourceText: 'Sign in again' }, actor }),
 		);
 	});
 
@@ -65,13 +65,17 @@ test.group('SourceItemService', (group) => {
 		const project = await ProjectFactory.create();
 		const actor = await UserFactory.create();
 
-		await sourceItemService.createKey(project, { keyName: 'title', namespace: 'auth', sourceText: 'Sign in' }, actor);
-
-		const second = await sourceItemService.createKey(
+		await sourceItemService.createKey({
 			project,
-			{ keyName: 'title', namespace: 'checkout', sourceText: 'Buy now' },
+			data: { keyName: 'title', namespace: 'auth', sourceText: 'Sign in' },
 			actor,
-		);
+		});
+
+		const second = await sourceItemService.createKey({
+			project,
+			data: { keyName: 'title', namespace: 'checkout', sourceText: 'Buy now' },
+			actor,
+		});
 
 		assert.exists(second.id);
 	});
@@ -80,14 +84,14 @@ test.group('SourceItemService', (group) => {
 		const project = await ProjectFactory.create();
 		const actor = await UserFactory.create();
 
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			data: { keyName: 'auth.title', sourceText: 'Sign in' },
 			actor,
-		);
+		});
 		const translation = await TranslationFactory.merge({ sourceItemId: sourceItem.id, languageCode: 'fr' }).create();
 
-		const keyMetadata = await sourceItemService.renameKey(sourceItem, 'auth.heading', actor);
+		const keyMetadata = await sourceItemService.renameKey({ sourceItem, newKeyName: 'auth.heading', actor });
 
 		assert.equal(keyMetadata.sourceItemId, sourceItem.id);
 		assert.equal(keyMetadata.keyName, 'auth.heading');
@@ -97,6 +101,7 @@ test.group('SourceItemService', (group) => {
 		assert.equal(translation.sourceItemId, sourceItem.id);
 
 		const sourceItemRows = await SourceItem.query().where('projectId', project.id);
+
 		assert.lengthOf(sourceItemRows, 1);
 	});
 
@@ -104,14 +109,74 @@ test.group('SourceItemService', (group) => {
 		const project = await ProjectFactory.create();
 		const actor = await UserFactory.create();
 
-		await sourceItemService.createKey(project, { keyName: 'auth.title', sourceText: 'Sign in' }, actor);
-		const second = await sourceItemService.createKey(
+		await sourceItemService.createKey({ project, data: { keyName: 'auth.title', sourceText: 'Sign in' }, actor });
+
+		const second = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.subtitle', sourceText: 'Welcome back' },
+			data: { keyName: 'auth.subtitle', sourceText: 'Welcome back' },
 			actor,
+		});
+
+		await assert.rejects(async () =>
+			sourceItemService.renameKey({ sourceItem: second, newKeyName: 'auth.title', actor }),
+		);
+	});
+
+	test('records the source edit actor and rejects duplicate source changes before writing', async ({ assert }) => {
+		const project = await ProjectFactory.create();
+		const actor = await UserFactory.create();
+		const editor = await UserFactory.create();
+		const item = await sourceItemService.createKey({
+			project,
+			data: { keyName: 'title', sourceText: 'Sign in' },
+			actor,
+		});
+
+		await assert.rejects(
+			async () =>
+				sourceItemService.updateSourceTexts({
+					project,
+					inputs: [
+						{ sourceItemId: item.id, text: 'First', minorChange: false },
+						{ sourceItemId: item.id, text: 'Second', minorChange: false },
+					],
+					actor: editor,
+				}),
+			/only once/,
 		);
 
-		await assert.rejects(async () => sourceItemService.renameKey(second, 'auth.title', actor));
+		const unchanged = await sourceItemService.updateSourceText({
+			project,
+			sourceItem: item,
+			newText: 'Sign in',
+			actor: editor,
+			options: {
+				minorChange: false,
+			},
+		});
+
+		assert.equal(unchanged.versionNumber, 1);
+		assert.equal(unchanged.updatedBy, actor.id);
+
+		const updated = await sourceItemService.updateSourceText({
+			project,
+			sourceItem: item,
+			newText: 'Log in',
+			actor: editor,
+			options: { minorChange: false },
+		});
+
+		assert.equal(updated.updatedBy, editor.id);
+
+		const versions = await TranslationVersion.query().where('translationId', updated.id).orderBy('versionNumber');
+
+		assert.deepEqual(
+			versions.map((version) => [version.versionNumber, version.textAfter, version.changedBy]),
+			[
+				[1, 'Sign in', actor.id],
+				[2, 'Log in', editor.id],
+			],
+		);
 	});
 
 	test('non-minor source text change flags reviewed and approved translations, leaves others alone', async ({
@@ -120,11 +185,11 @@ test.group('SourceItemService', (group) => {
 		const project = await ProjectFactory.create();
 		const actor = await UserFactory.create();
 
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			data: { keyName: 'auth.title', sourceText: 'Sign in' },
 			actor,
-		);
+		});
 		const reviewed = await TranslationFactory.merge({
 			sourceItemId: sourceItem.id,
 			languageCode: 'fr',
@@ -141,7 +206,13 @@ test.group('SourceItemService', (group) => {
 			state: 'untranslated',
 		}).create();
 
-		await sourceItemService.updateSourceText(project, sourceItem, 'Log in', actor, { minorChange: false });
+		await sourceItemService.updateSourceText({
+			project,
+			sourceItem,
+			newText: 'Log in',
+			actor,
+			options: { minorChange: false },
+		});
 
 		await reviewed.refresh();
 		await approved.refresh();
@@ -152,21 +223,25 @@ test.group('SourceItemService', (group) => {
 		assert.equal(untranslated.state, 'untranslated');
 
 		const version = await TranslationVersion.query().where('translationId', reviewed.id).firstOrFail();
+
 		assert.equal(version.stateBefore, 'reviewed');
 		assert.equal(version.stateAfter, 'outdated');
 		assert.equal(version.changeSource, 'source_change');
 
 		const outdatedEvents = await DomainEvent.query().where('eventType', 'translation.outdated').orderBy('id', 'asc');
+
 		assert.lengthOf(outdatedEvents, 2);
 		assert.equal(outdatedEvents[0]?.metadata.newState, 'outdated');
 
 		const untouchedVersions = await TranslationVersion.query().where('translationId', untranslated.id);
+
 		assert.lengthOf(untouchedVersions, 0);
 
 		const sourceTranslation = await Translation.query()
 			.where('sourceItemId', sourceItem.id)
 			.andWhere('languageCode', project.defaultLanguage)
 			.firstOrFail();
+
 		assert.equal(sourceTranslation.text, 'Log in');
 		assert.equal(sourceTranslation.state, 'translated');
 	});
@@ -175,24 +250,30 @@ test.group('SourceItemService', (group) => {
 		const project = await ProjectFactory.create();
 		const actor = await UserFactory.create();
 
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			data: { keyName: 'auth.title', sourceText: 'Sign in' },
 			actor,
-		);
+		});
 		const reviewed = await TranslationFactory.merge({
 			sourceItemId: sourceItem.id,
 			languageCode: 'fr',
 			state: 'reviewed',
 		}).create();
 
-		await sourceItemService.updateSourceText(project, sourceItem, 'Sign in.', actor, { minorChange: true });
-
+		await sourceItemService.updateSourceText({
+			project,
+			sourceItem,
+			newText: 'Sign in.',
+			actor,
+			options: { minorChange: true },
+		});
 		await reviewed.refresh();
 
 		assert.equal(reviewed.state, 'reviewed');
 
 		const versions = await TranslationVersion.query().where('translationId', reviewed.id);
+
 		assert.lengthOf(versions, 0);
 	});
 
@@ -200,22 +281,28 @@ test.group('SourceItemService', (group) => {
 		const project = await ProjectFactory.create();
 		const actor = await UserFactory.create();
 
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			data: { keyName: 'auth.title', sourceText: 'Sign in' },
 			actor,
-		);
+		});
 		const sourceTranslation = await Translation.query()
 			.where('sourceItemId', sourceItem.id)
 			.andWhere('languageCode', project.defaultLanguage)
 			.firstOrFail();
 
 		sourceTranslation.state = 'approved';
+
 		await sourceTranslation.save();
-
-		await sourceItemService.updateSourceText(project, sourceItem, 'Log in', actor, { minorChange: false });
-
+		await sourceItemService.updateSourceText({
+			project,
+			sourceItem,
+			newText: 'Log in',
+			actor,
+			options: { minorChange: false },
+		});
 		await sourceTranslation.refresh();
+
 		assert.equal(sourceTranslation.state, 'translated');
 	});
 
@@ -224,11 +311,11 @@ test.group('SourceItemService', (group) => {
 	}) => {
 		const project = await ProjectFactory.create();
 		const actor = await UserFactory.create();
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			data: { keyName: 'auth.title', sourceText: 'Sign in' },
 			actor,
-		);
+		});
 		const sourceTranslation = await Translation.query()
 			.where('sourceItemId', sourceItem.id)
 			.andWhere('languageCode', project.defaultLanguage)
@@ -239,9 +326,15 @@ test.group('SourceItemService', (group) => {
 		sourceTranslation.reviewedAt = DateTime.now();
 		sourceTranslation.approvedBy = actor.id;
 		sourceTranslation.approvedAt = DateTime.now();
-		await sourceTranslation.save();
 
-		await sourceItemService.updateSourceText(project, sourceItem, 'Sign in.', actor, { minorChange: true });
+		await sourceTranslation.save();
+		await sourceItemService.updateSourceText({
+			project,
+			sourceItem,
+			newText: 'Sign in.',
+			actor,
+			options: { minorChange: true },
+		});
 		await sourceTranslation.refresh();
 
 		assert.equal(sourceTranslation.state, 'translated');
@@ -254,6 +347,7 @@ test.group('SourceItemService', (group) => {
 			.where('translationId', sourceTranslation.id)
 			.andWhere('versionNumber', sourceTranslation.versionNumber)
 			.firstOrFail();
+
 		assert.equal(version.stateBefore, 'approved');
 		assert.equal(version.stateAfter, 'translated');
 	});
@@ -261,13 +355,14 @@ test.group('SourceItemService', (group) => {
 	test('changing the project default language derives a new source with no data mutation', async ({ assert }) => {
 		const project = await ProjectFactory.create();
 		const actor = await UserFactory.create();
+
 		await project.related('languages').create({ languageCode: 'fr' });
 
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			data: { keyName: 'auth.title', sourceText: 'Sign in' },
 			actor,
-		);
+		});
 
 		await projectService.setDefaultLanguage(project, 'fr');
 
@@ -275,31 +370,40 @@ test.group('SourceItemService', (group) => {
 			.where('sourceItemId', sourceItem.id)
 			.andWhere('languageCode', 'fr')
 			.first();
+
 		assert.isNull(frTranslation);
 
 		const enTranslation = await Translation.query()
 			.where('sourceItemId', sourceItem.id)
 			.andWhere('languageCode', 'en')
 			.firstOrFail();
+
 		assert.equal(enTranslation.text, 'Sign in');
 	});
 
 	test('creates the new source translation when updating after a default language change', async ({ assert }) => {
 		const project = await ProjectFactory.create();
 		const actor = await UserFactory.create();
+
 		await project.related('languages').create({ languageCode: 'fr' });
 
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			data: { keyName: 'auth.title', sourceText: 'Sign in' },
 			actor,
-		);
+		});
 
 		await projectService.setDefaultLanguage(project, 'fr');
 		await project.refresh();
 
-		const sourceTranslation = await sourceItemService.updateSourceText(project, sourceItem, 'Log in', actor, {
-			minorChange: false,
+		const sourceTranslation = await sourceItemService.updateSourceText({
+			project,
+			sourceItem,
+			newText: 'Log in',
+			actor,
+			options: {
+				minorChange: false,
+			},
 		});
 
 		assert.equal(sourceTranslation.languageCode, 'fr');
@@ -313,13 +417,15 @@ test.group('SourceItemService', (group) => {
 	}) => {
 		const project = await ProjectFactory.create();
 		const actor = await UserFactory.create();
+
 		await project.related('languages').create({ languageCode: 'fr' });
 
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			data: { keyName: 'auth.title', sourceText: 'Sign in' },
 			actor,
-		);
+		});
+
 		await TranslationFactory.merge({
 			sourceItemId: sourceItem.id,
 			languageCode: 'fr',
@@ -334,6 +440,7 @@ test.group('SourceItemService', (group) => {
 			.where('sourceItemId', sourceItem.id)
 			.andWhere('languageCode', project.defaultLanguage)
 			.firstOrFail();
+
 		assert.equal(source.languageCode, 'fr');
 		assert.equal(source.text, 'Se connecter');
 	});
@@ -342,21 +449,28 @@ test.group('SourceItemService', (group) => {
 		const project = await ProjectFactory.create();
 		const actor = await UserFactory.create();
 
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			data: { keyName: 'auth.title', sourceText: 'Sign in' },
 			actor,
-		);
+		});
 
-		const archived = await sourceItemService.archiveKey(sourceItem, 'No longer used', actor);
+		const archived = await sourceItemService.archiveKey({ sourceItem, reason: 'No longer used', actor });
+
 		assert.equal(archived.lifecycleState, 'archived');
 
 		const keyMetadata = await KeyMetadata.query().where('sourceItemId', sourceItem.id).firstOrFail();
+
 		assert.equal(keyMetadata.archiveReason, 'No longer used');
 		assert.exists(keyMetadata.archivedAt);
 		assert.equal(keyMetadata.archivedBy, actor.id);
 
-		const restored = await sourceItemService.restore(archived, actor);
+		const restored = await sourceItemService.restore({
+			sourceItem: archived,
+			actor,
+			permissions: { canArchive: true, canTrash: false },
+		});
+
 		assert.equal(restored.lifecycleState, 'active');
 	});
 
@@ -364,30 +478,71 @@ test.group('SourceItemService', (group) => {
 		const project = await ProjectFactory.create();
 		const actor = await UserFactory.create();
 
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			data: { keyName: 'auth.title', sourceText: 'Sign in' },
 			actor,
-		);
+		});
 
 		const trashed = await sourceItemService.trashKey(sourceItem, actor);
+
 		assert.equal(trashed.lifecycleState, 'trashed');
 
-		const restored = await sourceItemService.restore(trashed, actor);
+		const restored = await sourceItemService.restore({
+			sourceItem: trashed,
+			actor,
+			permissions: { canArchive: false, canTrash: true },
+		});
+
 		assert.equal(restored.lifecycleState, 'active');
+	});
+
+	test('records real lifecycle changes once and rejects a different inactive transition', async ({ assert }) => {
+		const project = await ProjectFactory.create();
+		const actor = await UserFactory.create();
+		const item = await sourceItemService.createKey({
+			project,
+			data: { keyName: 'title', sourceText: 'Sign in' },
+			actor,
+		});
+
+		await sourceItemService.archiveKey({ sourceItem: item, reason: 'First reason', actor });
+		await sourceItemService.archiveKey({ sourceItem: item, reason: 'Retried reason', actor });
+
+		await assert.rejects(async () => sourceItemService.trashKey(item, actor), /from archived to trashed/);
+
+		const metadata = await KeyMetadata.findByOrFail('sourceItemId', item.id);
+
+		assert.equal(metadata.archiveReason, 'First reason');
+
+		const permissions = { canArchive: true, canTrash: false };
+
+		await sourceItemService.restore({ sourceItem: item, actor, permissions });
+		await sourceItemService.restore({ sourceItem: item, actor, permissions });
+
+		const events = await DomainEvent.query()
+			.where('entityId', item.id)
+			.where('entityType', 'source_item')
+			.orderBy('id');
+
+		assert.deepEqual(
+			events.map((event) => event.eventType),
+			['source_item.created', 'source_item.archived', 'source_item.restored'],
+		);
 	});
 
 	test('creates a key with a character limit', async ({ assert }) => {
 		const project = await ProjectFactory.create();
 		const actor = await UserFactory.create();
 
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in', characterLimit: 40 },
+			data: { keyName: 'auth.title', sourceText: 'Sign in', characterLimit: 40 },
 			actor,
-		);
+		});
 
 		const keyMetadata = await KeyMetadata.query().where('sourceItemId', sourceItem.id).firstOrFail();
+
 		assert.equal(keyMetadata.characterLimit, 40);
 	});
 
@@ -395,13 +550,14 @@ test.group('SourceItemService', (group) => {
 		const project = await ProjectFactory.create();
 		const actor = await UserFactory.create();
 
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			data: { keyName: 'auth.title', sourceText: 'Sign in' },
 			actor,
-		);
+		});
 
 		const keyMetadata = await KeyMetadata.query().where('sourceItemId', sourceItem.id).firstOrFail();
+
 		assert.isNull(keyMetadata.characterLimit);
 	});
 
@@ -409,15 +565,16 @@ test.group('SourceItemService', (group) => {
 		const project = await ProjectFactory.create();
 		const actor = await UserFactory.create();
 
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			data: { keyName: 'auth.title', sourceText: 'Sign in' },
 			actor,
-		);
+		});
 
-		await sourceItemService.updateMetadata(sourceItem, { characterLimit: 80 }, actor);
+		await sourceItemService.updateMetadata({ sourceItem, data: { characterLimit: 80 }, actor });
 
 		const keyMetadata = await KeyMetadata.query().where('sourceItemId', sourceItem.id).firstOrFail();
+
 		assert.equal(keyMetadata.characterLimit, 80);
 	});
 
@@ -425,15 +582,16 @@ test.group('SourceItemService', (group) => {
 		const project = await ProjectFactory.create();
 		const actor = await UserFactory.create();
 
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in', characterLimit: 40 },
+			data: { keyName: 'auth.title', sourceText: 'Sign in', characterLimit: 40 },
 			actor,
-		);
+		});
 
-		await sourceItemService.updateMetadata(sourceItem, { characterLimit: null }, actor);
+		await sourceItemService.updateMetadata({ sourceItem, data: { characterLimit: null }, actor });
 
 		const keyMetadata = await KeyMetadata.query().where('sourceItemId', sourceItem.id).firstOrFail();
+
 		assert.isNull(keyMetadata.characterLimit);
 	});
 
@@ -441,11 +599,11 @@ test.group('SourceItemService', (group) => {
 		const project = await ProjectFactory.create();
 		const actor = await UserFactory.create();
 
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			data: { keyName: 'auth.title', sourceText: 'Sign in' },
 			actor,
-		);
+		});
 
 		await sourceItemService.trashKey(sourceItem, actor);
 
@@ -453,6 +611,7 @@ test.group('SourceItemService', (group) => {
 			.where('entityId', sourceItem.id)
 			.andWhere('eventType', 'source_item.trashed')
 			.first();
+
 		assert.exists(event);
 	});
 
@@ -460,17 +619,22 @@ test.group('SourceItemService', (group) => {
 		const project = await ProjectFactory.create();
 		const actor = await UserFactory.create();
 
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			data: { keyName: 'auth.title', sourceText: 'Sign in' },
 			actor,
-		);
-		await sourceItemService.renameKey(sourceItem, 'auth.heading', actor);
-		await sourceItemService.updateMetadata(sourceItem, { description: 'Login screen title' }, actor);
+		});
 
-		const archived = await sourceItemService.archiveKey(sourceItem, 'Cleanup', actor);
+		await sourceItemService.renameKey({ sourceItem, newKeyName: 'auth.heading', actor });
+		await sourceItemService.updateMetadata({ sourceItem, data: { description: 'Login screen title' }, actor });
 
-		await sourceItemService.restore(archived, actor);
+		const archived = await sourceItemService.archiveKey({ sourceItem, reason: 'Cleanup', actor });
+
+		await sourceItemService.restore({
+			sourceItem: archived,
+			actor,
+			permissions: { canArchive: true, canTrash: false },
+		});
 
 		const events = await DomainEvent.query().where('entityId', sourceItem.id).orderBy('id', 'asc');
 		const eventTypes = events.map((event) => event.eventType);
@@ -487,9 +651,9 @@ test.group('SourceItemService', (group) => {
 	test('normalizes optional metadata', async ({ assert }) => {
 		const project = await ProjectFactory.create();
 		const actor = await UserFactory.create();
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{
+			data: {
 				keyName: 'auth.title',
 				sourceText: 'Sign in',
 				description: 'Login title',
@@ -497,7 +661,7 @@ test.group('SourceItemService', (group) => {
 				characterLimit: 40,
 			},
 			actor,
-		);
+		});
 		const metadata = await KeyMetadata.findByOrFail('sourceItemId', sourceItem.id);
 
 		assert.equal(metadata.namespace, '');
@@ -509,31 +673,40 @@ test.group('SourceItemService', (group) => {
 	test('defaults missing tags to an empty array', async ({ assert }) => {
 		const project = await ProjectFactory.create();
 		const actor = await UserFactory.create();
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			data: { keyName: 'auth.title', sourceText: 'Sign in' },
 			actor,
-		);
+		});
 		const metadata = await KeyMetadata.findByOrFail('sourceItemId', sourceItem.id);
 
 		assert.deepEqual(metadata.tags, []);
 	});
 
-	test('rejects updates to inactive keys before starting a transaction', async ({ assert }) => {
+	test('rejects key updates when a stale model still says the key is active', async ({ assert }) => {
 		const project = await ProjectFactory.create();
 		const actor = await UserFactory.create();
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			data: { keyName: 'auth.title', sourceText: 'Sign in' },
 			actor,
-		);
-		sourceItem.lifecycleState = 'archived';
+		});
+
+		await sourceItemService.archiveKey({ sourceItem, reason: 'No longer in use', actor });
+
+		assert.equal(sourceItem.lifecycleState, 'active');
 
 		await assert.rejects(
 			async () =>
-				sourceItemService.updateKey(project, sourceItem, { keyName: 'auth.heading' }, actor, {
-					canRename: true,
-					canEditMetadata: true,
+				sourceItemService.updateKey({
+					project,
+					sourceItem,
+					data: { keyName: 'auth.heading' },
+					actor,
+					permissions: {
+						canRename: true,
+						canEditMetadata: true,
+					},
 				}),
 			/Only active keys can be updated\./,
 		);
@@ -542,18 +715,19 @@ test.group('SourceItemService', (group) => {
 	test('allows renaming without changing metadata or source text', async ({ assert }) => {
 		const project = await ProjectFactory.create();
 		const actor = await UserFactory.create();
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			data: { keyName: 'auth.title', sourceText: 'Sign in' },
 			actor,
-		);
+		});
+
 		await sourceItem.load('keyMetadata');
 		await sourceItem.load('translations');
 
-		await sourceItemService.updateKey(
+		await sourceItemService.updateKey({
 			project,
 			sourceItem,
-			{
+			data: {
 				keyName: 'auth.heading',
 				namespace: 'checkout',
 				sourceText: 'Log in',
@@ -562,8 +736,8 @@ test.group('SourceItemService', (group) => {
 				characterLimit: 80,
 			},
 			actor,
-			{ canRename: true, canEditMetadata: false },
-		);
+			permissions: { canRename: true, canEditMetadata: false },
+		});
 
 		const metadata = await KeyMetadata.findByOrFail('sourceItemId', sourceItem.id);
 		const sourceTranslation = await Translation.query()
@@ -582,18 +756,19 @@ test.group('SourceItemService', (group) => {
 	test('normalizes metadata and forwards minor source changes', async ({ assert }) => {
 		const project = await ProjectFactory.create();
 		const actor = await UserFactory.create();
-		const sourceItem = await sourceItemService.createKey(
+		const sourceItem = await sourceItemService.createKey({
 			project,
-			{ keyName: 'auth.title', sourceText: 'Sign in' },
+			data: { keyName: 'auth.title', sourceText: 'Sign in' },
 			actor,
-		);
+		});
+
 		await sourceItem.load('keyMetadata');
 		await sourceItem.load('translations');
 
-		await sourceItemService.updateKey(
+		await sourceItemService.updateKey({
 			project,
 			sourceItem,
-			{
+			data: {
 				keyName: 'auth.title',
 				namespace: null,
 				sourceText: 'Sign in.',
@@ -603,8 +778,8 @@ test.group('SourceItemService', (group) => {
 				minorChange: true,
 			},
 			actor,
-			{ canRename: false, canEditMetadata: true },
-		);
+			permissions: { canRename: false, canEditMetadata: true },
+		});
 
 		const metadata = await KeyMetadata.findByOrFail('sourceItemId', sourceItem.id);
 		const sourceTranslation = await Translation.query()

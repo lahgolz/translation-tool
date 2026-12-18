@@ -1,46 +1,47 @@
 import router from '@adonisjs/core/services/router';
 
 import { controllers } from '#generated/controllers';
+import { PERMISSION } from '#permissions/lib/catalogue';
 import { middleware } from '#start/kernel';
 
-const viewKeys = { permission: 'project.view', scope: 'project', redirectTo: 'projects.show' } as const;
+const viewKeys = { permission: PERMISSION.ViewProject, scope: 'project', redirectTo: 'projects.show' } as const;
 const createKeyAcl = {
-	permission: 'key.create',
+	permission: PERMISSION.CreateKey,
 	scope: 'project',
 	redirectTo: 'projects.translations.index',
 } as const;
 const editKeyAcl = {
-	permission: ['key.rename', 'source_item.update'],
+	permission: [PERMISSION.RenameKey, PERMISSION.UpdateSourceItem],
 	scope: 'project' as const,
 	redirectTo: 'projects.translations.index',
 };
 const archiveKeyAcl = {
-	permission: 'source_item.archive',
+	permission: PERMISSION.ArchiveSourceItem,
 	scope: 'project',
 	redirectTo: 'projects.translations.index',
 } as const;
 const trashKeyAcl = {
-	permission: 'source_item.delete',
+	permission: PERMISSION.DeleteSourceItem,
 	scope: 'project',
 	redirectTo: 'projects.translations.index',
 } as const;
 const restoreKeyAcl = {
-	permission: ['source_item.archive', 'source_item.delete'],
+	permission: [PERMISSION.ArchiveSourceItem, PERMISSION.DeleteSourceItem],
 	scope: 'project' as const,
 	redirectTo: 'projects.translations.index',
 };
 const updateTranslationAcl = {
-	permission: ['translation.update', 'source_item.update'],
+	permission: [PERMISSION.UpdateTranslation, PERMISSION.UpdateSourceItem],
 	scope: 'project' as const,
 	redirectTo: 'projects.translations.index',
 };
 const reviewTranslationAcl = {
-	permission: 'translation.review',
+	permission: PERMISSION.ReviewTranslation,
 	scope: 'project' as const,
 	redirectTo: 'projects.translations.index',
 };
 const approveTranslationAcl = {
-	permission: 'translation.approve',
+	permission: PERMISSION.ApproveTranslation,
 	scope: 'project' as const,
 	redirectTo: 'projects.translations.index',
 };
@@ -52,10 +53,10 @@ router
 				router.get('/', [controllers.sourceItems.Exports, 'create']).as('create');
 				router.post('/', [controllers.sourceItems.Exports, 'store']).as('store');
 			})
-			.prefix(':slug/export')
+			.prefix(':projectId/export')
 			.as('export')
-			.use(middleware.acl({ permission: 'project.view', scope: 'project' }))
-			.use(middleware.acl({ permission: 'translation.export', scope: 'project' }));
+			.use(middleware.acl({ permission: PERMISSION.ViewProject, scope: 'project' }))
+			.use(middleware.acl({ permission: PERMISSION.ExportTranslations, scope: 'project' }));
 
 		router
 			.group(() => {
@@ -63,10 +64,10 @@ router
 				router.post('/preview', [controllers.sourceItems.Imports, 'preview']).as('preview');
 				router.post('/', [controllers.sourceItems.Imports, 'store']).as('store');
 			})
-			.prefix(':slug/import')
+			.prefix(':projectId/import')
 			.as('import')
-			.use(middleware.acl({ permission: 'project.view', scope: 'project' }))
-			.use(middleware.acl({ permission: 'translation.import', scope: 'project' }));
+			.use(middleware.acl({ permission: PERMISSION.ViewProject, scope: 'project' }))
+			.use(middleware.acl({ permission: PERMISSION.ImportTranslations, scope: 'project' }));
 
 		router
 			.group(() => {
@@ -118,14 +119,14 @@ router
 					.as('restore')
 					.use(middleware.acl(restoreKeyAcl));
 			})
-			.prefix(':slug/keys')
+			.prefix(':projectId/keys')
 			.as('keys');
 
 		router
 			.group(() => {
 				router.get('/', [controllers.sourceItems.Translations, 'index']).as('index').use(middleware.acl(viewKeys));
 			})
-			.prefix(':slug/translations')
+			.prefix(':projectId/translations')
 			.as('translations');
 	})
 	.prefix('projects')

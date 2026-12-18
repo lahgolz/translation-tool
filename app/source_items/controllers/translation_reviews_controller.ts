@@ -1,21 +1,18 @@
 import { inject } from '@adonisjs/core';
 import type { HttpContext } from '@adonisjs/core/http';
 
-import { ProjectQuery } from '#projects/queries/project_query';
+import { projectForRequest } from '#permissions/middleware/project_scope';
 
-import { KeyPolicy } from '../policies/key_policy.ts';
-import { SourceItemQuery } from '../queries/source_item_query.ts';
-import { TranslationService, type ReviewDecision } from '../services/translation_service.ts';
-import { reviewTranslationValidator } from '../validators/translations.ts';
+import { editorLocation, editorSaved } from '../lib/editor_location.ts';
+import { EditorRejection } from '../lib/editor_rejection.ts';
+import { requireEditorVersion } from '../lib/editor_source.ts';
+import type { ReviewDecision } from '../lib/translation_review.ts';
+import { EditorWrites } from '../services/editor_writes.ts';
+import { editorVersionValidator, reviewTranslationValidator } from '../validators/translations.ts';
 
 @inject()
 export default class TranslationReviewsController {
-	constructor(
-		private projectQuery: ProjectQuery,
-		private sourceItemQuery: SourceItemQuery,
-		private keyPolicy: KeyPolicy,
-		private translationService: TranslationService,
-	) {}
+	constructor(private writes: EditorWrites) {}
 
 	async review(context: HttpContext) {
 		return this.handle(context, 'review');
@@ -29,40 +26,46 @@ export default class TranslationReviewsController {
 		return this.handle(context, 'request_changes');
 	}
 
-	private async handle({ params, request, auth, response, session }: HttpContext, decision: ReviewDecision) {
+	private async handle(context: HttpContext, decision: ReviewDecision) {
+		const { params, request, auth, response, session } = context;
 		const user = auth.getUserOrFail();
-		const project = await this.projectQuery.findBySlug(params.slug);
-		const sourceItem = await this.sourceItemQuery.findKey(project, params.id);
-		const languageCode = params.language;
-		const canReview = await this.keyPolicy.canReviewTranslation(user, project, languageCode);
-		const canApprove = await this.keyPolicy.canApproveTranslation(user, project, languageCode);
-
-		if ((decision === 'approve' && !canApprove) || (decision !== 'approve' && !canReview)) {
-			session.flash('error', "You don't have permission to review this language.");
-
-			return response.redirect().back();
-		}
+		const project = await projectForRequest(context);
+		const location = await editorLocation(project, request);
 
 		try {
+			const version = requireEditorVersion(
+				project.defaultLanguage,
+				await request.validateUsing(editorVersionValidator),
+			);
 			const { reason } = decision === 'request_changes' ? await request.validateUsing(reviewTranslationValidator) : {};
+			const { id, isSource } = await this.writes.submit({
+				project,
+				itemId: params.id,
+				language: params.language,
+				actor: user,
+				version,
+				write: {
+					kind: 'review',
+					decision,
+					reason,
+				},
+			});
+			const subject = isSource ? 'Source text' : 'Translation';
+			const messages = {
+				approve: `${subject} approved`,
+				request_changes: 'Changes requested',
+				review: `${subject} marked as reviewed`,
+			};
 
-			await this.translationService.reviewDecision(project, sourceItem, languageCode, decision, user, reason);
+			return editorSaved({ response, session, location, id, message: messages[decision] });
 		} catch (error) {
-			session.flash('error', error instanceof Error ? error.message : 'Could not update translation review state.');
+			if (!(error instanceof EditorRejection)) {
+				throw error;
+			}
+
+			session.flash('error', error.message);
 
 			return response.redirect().back();
 		}
-
-		const subject = languageCode === project.defaultLanguage ? 'Source text' : 'Translation';
-
-		const messages = {
-			approve: `${subject} approved`,
-			request_changes: 'Changes requested',
-			review: `${subject} marked as reviewed`,
-		};
-
-		session.flash('success', messages[decision]);
-
-		return response.redirect().toRoute('projects.translations.index', { slug: project.slug });
 	}
 }

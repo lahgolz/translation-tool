@@ -86,7 +86,7 @@ export default function ProjectsSettings({
 							<CardContent className="flex flex-col gap-6">
 								<ProjectPictureDialog project={project} />
 
-								<Form route="projects.update" routeParams={{ slug: project.slug }}>
+								<Form route="projects.update" routeParams={{ projectId: project.id }}>
 									{({ errors, processing }: { errors: FormErrors; processing: boolean }) => (
 										<FieldGroup>
 											<Field data-invalid={errors.name ? true : undefined}>
@@ -140,13 +140,12 @@ export default function ProjectsSettings({
 							<CardContent>
 								<MembershipsPanel
 									scope="project"
-									projectSlug={project.slug}
+									projectId={project.id}
 									memberships={memberships}
 									readOnlyMemberships={globalMemberships}
 									invitations={invitations}
 									roleOptions={roleOptions}
 									permissionOptions={permissionOptions}
-									projectLanguages={project.languages}
 								/>
 							</CardContent>
 						</Card>

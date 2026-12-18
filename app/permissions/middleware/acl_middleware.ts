@@ -7,9 +7,11 @@ import { PermissionResolver } from '#memberships/services/permission_resolver';
 import { ProjectQuery } from '#projects/queries/project_query';
 import type User from '#users/models/user';
 
+import { recognizedProject, rememberProjectScope } from './project_scope.ts';
+
 const HTTP_FORBIDDEN = 403;
 
-export type AclScope = 'global' | 'project' | 'any';
+export type AclScope = 'global' | 'project';
 export type AclOptions = string | { permission: string | string[]; scope: AclScope; redirectTo?: string };
 
 @inject()
@@ -24,7 +26,7 @@ export default class AclMiddleware {
 			typeof options === 'string' ? { permission: options, scope: 'global' } : options;
 
 		const user = context.auth.user;
-		const isAllowed = user && (await this.isAllowed(context, user, permission, scope));
+		const isAllowed = user && (await this.isAllowed({ context, user, permission, scope }));
 
 		if (!isAllowed) {
 			if (redirectTo) {
@@ -41,21 +43,40 @@ export default class AclMiddleware {
 		return next();
 	}
 
-	private async isAllowed(context: HttpContext, user: User, permission: string | string[], scope: AclScope) {
-		if (scope === 'any') {
-			return this.permissionResolver.canInAnyScope(user, permission);
-		}
-
+	private async isAllowed({
+		context,
+		user,
+		permission,
+		scope,
+	}: {
+		context: HttpContext;
+		user: User;
+		permission: string | string[];
+		scope: AclScope;
+	}) {
 		if (scope === 'project') {
-			const project = await this.projectQuery.findOptionalBySlug(context.params.slug);
+			const project =
+				recognizedProject(context) ?? (await this.projectQuery.findOptionalById(context.params.projectId));
 
 			if (!project) {
 				return false;
 			}
 
-			return this.permissionResolver.can(user, permission, project);
+			const isAllowed = await this.permissionResolver.can(user, permission, project);
+
+			if (isAllowed) {
+				rememberProjectScope(context, project);
+			}
+
+			return isAllowed;
 		}
 
-		return this.permissionResolver.can(user, permission);
+		const isAllowed = await this.permissionResolver.can(user, permission);
+
+		if (isAllowed) {
+			rememberProjectScope(context, null);
+		}
+
+		return isAllowed;
 	}
 }

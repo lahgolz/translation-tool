@@ -15,21 +15,6 @@ export interface ApiDefinition {
     update: typeof routes['password_resets.update']
   }
   projects: {
-    index: typeof routes['projects.index']
-    store: typeof routes['projects.store']
-    create: typeof routes['projects.create']
-    show: typeof routes['projects.show']
-    update: typeof routes['projects.update']
-    settings: typeof routes['projects.settings']
-    picture: {
-      store: typeof routes['projects.picture.store']
-      destroy: typeof routes['projects.picture.destroy']
-    }
-    languages: {
-      store: typeof routes['projects.languages.store']
-      destroy: typeof routes['projects.languages.destroy']
-      default: typeof routes['projects.languages.default']
-    }
     export: {
       create: typeof routes['projects.export.create']
       store: typeof routes['projects.export.store']
@@ -66,6 +51,21 @@ export interface ApiDefinition {
     memberships: {
       update: typeof routes['projects.memberships.update']
       destroy: typeof routes['projects.memberships.destroy']
+    }
+    index: typeof routes['projects.index']
+    store: typeof routes['projects.store']
+    create: typeof routes['projects.create']
+    show: typeof routes['projects.show']
+    update: typeof routes['projects.update']
+    settings: typeof routes['projects.settings']
+    picture: {
+      store: typeof routes['projects.picture.store']
+      destroy: typeof routes['projects.picture.destroy']
+    }
+    languages: {
+      store: typeof routes['projects.languages.store']
+      destroy: typeof routes['projects.languages.destroy']
+      default: typeof routes['projects.languages.default']
     }
   }
   admin: {

@@ -1,0 +1,13 @@
+name: Set up test environment
+description: Write the shared test environment to the workspace
+inputs:
+  dotenv:
+    description: Environment file content for tests
+    required: true
+runs:
+  using: composite
+  steps:
+    - run: printf '%s\n' "$TEST_DOTENV" > .env
+      shell: bash
+      env:
+        TEST_DOTENV: ${{ inputs.dotenv }}

@@ -1,27 +1,44 @@
-import type { ImportDecision, ImportMode, ImportPreview, ImportSummary } from '#source_items/types';
-
 import { urlFor } from '~/client';
 
+import { fieldErrors, postFileRequest, readJsonResponse } from './file-request';
+import {
+	parseImportSummary,
+	parsePreview,
+	parseStalePreview,
+	type ImportDecision,
+	type ImportMode,
+	type ImportPreview,
+} from './import-response';
+
 const HTTP_CONFLICT = 409;
+const INVALID_RESPONSE = 'The server returned an unexpected import response. Try again.';
+export type { ImportPreview, ImportMode, ImportCounts, ImportPreviewRow, ImportDecision } from './import-response';
 
 export interface ImportSettings {
 	mode: ImportMode;
 	mappings?: { file: string; language: string | null; namespace: string }[];
 	decisions?: { entry: string; decision: ImportDecision }[];
+	reviewToken?: string;
 }
 
-export type ImportResponse =
-	| { kind: 'preview'; preview: ImportPreview }
-	| { kind: 'applied'; summary: ImportSummary }
-	| { kind: 'stale'; message: string; preview: ImportPreview }
-	| { kind: 'error'; message: string };
+export type ImportRequestError = { kind: 'error'; message: string };
 
-async function send(url: string, files: File[], settings: ImportSettings, token?: string) {
-	const xsrf = document.cookie
-		.split(';')
-		.map((cookie) => cookie.trim())
-		.find((cookie) => cookie.startsWith('XSRF-TOKEN='))
-		?.slice('XSRF-TOKEN='.length);
+type PreviewResult = { kind: 'preview'; preview: ImportPreview };
+type ApplyResult = { kind: 'applied' } | { kind: 'stale'; message: string; preview: ImportPreview };
+
+export type ImportResult = PreviewResult | ApplyResult;
+
+async function send({
+	url,
+	files,
+	settings,
+	token,
+}: {
+	url: string;
+	files: File[];
+	settings: ImportSettings;
+	token?: string;
+}) {
 	const body = new FormData();
 
 	for (const file of files) {
@@ -34,53 +51,59 @@ async function send(url: string, files: File[], settings: ImportSettings, token?
 		body.append('token', token);
 	}
 
-	const response = await fetch(url, {
-		method: 'POST',
-		credentials: 'same-origin',
-		headers: { Accept: 'application/json', ...(xsrf && { 'X-XSRF-TOKEN': xsrf }) },
-		body,
-	});
+	const response = await postFileRequest(url, body);
 
-	try {
-		const data = (await response.json()) as {
-			message?: string;
-			errors?: { message: string }[];
-			preview?: ImportPreview;
-		} | null;
-
-		return { response, data };
-	} catch {
-		return { response, data: null };
-	}
+	return { response, data: await readJsonResponse(response) };
 }
 
-function errorMessage(data: { message?: string; errors?: { message: string }[] } | null) {
-	return data?.errors?.[0]?.message ?? data?.message ?? 'Something went wrong. Check your connection and try again.';
+function requestError(response: Response, data: Record<string, unknown> | null): ImportRequestError {
+	const errors = Object.values(fieldErrors(data));
+	const fallback = response.ok ? INVALID_RESPONSE : 'Could not import translations. Try again.';
+	const message = typeof data?.message === 'string' ? data.message : fallback;
+
+	return { kind: 'error', message: errors.length > 0 ? errors[0] : message };
 }
 
-export async function previewImport(slug: string, files: File[], settings: ImportSettings): Promise<ImportResponse> {
-	const { response, data } = await send(urlFor('projects.import.preview', { slug }), files, settings);
-
-	return response.ok
-		? { kind: 'preview', preview: data as ImportPreview }
-		: { kind: 'error', message: errorMessage(data) };
-}
-
-export async function applyImport(
-	slug: string,
+export async function previewImport(
+	projectId: number,
 	files: File[],
 	settings: ImportSettings,
-	token: string,
-): Promise<ImportResponse> {
-	const { response, data } = await send(urlFor('projects.import.store', { slug }), files, settings, token);
+): Promise<PreviewResult | ImportRequestError> {
+	const { response, data } = await send({ url: urlFor('projects.import.preview', { projectId }), files, settings });
 
-	if (response.ok) {
-		return { kind: 'applied', summary: data as unknown as ImportSummary };
+	const preview = response.ok ? await parsePreview(data) : null;
+
+	return preview ? { kind: 'preview', preview } : requestError(response, data);
+}
+
+export async function applyImport({
+	projectId,
+	files,
+	settings,
+	token,
+}: {
+	projectId: number;
+	files: File[];
+	settings: ImportSettings;
+	token: string;
+}): Promise<ApplyResult | ImportRequestError> {
+	const { response, data } = await send({
+		url: urlFor('projects.import.store', { projectId }),
+		files,
+		settings,
+		token,
+	});
+
+	if (response.ok && (await parseImportSummary(data))) {
+		return { kind: 'applied' };
 	}
 
-	if (response.status === HTTP_CONFLICT && data?.preview) {
-		return { kind: 'stale', message: errorMessage(data), preview: data.preview };
+	if (response.status === HTTP_CONFLICT) {
+		const stale = await parseStalePreview(data);
+		if (stale) {
+			return { kind: 'stale', message: stale.message, preview: stale.preview };
+		}
 	}
 
-	return { kind: 'error', message: errorMessage(data) };
+	return requestError(response, data);
 }

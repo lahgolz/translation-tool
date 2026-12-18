@@ -102,6 +102,11 @@ export default defineConfig({
 	tests: {
 		suites: [
 			{
+				files: ['app/**/tests/pure/**/*.spec.{ts,js}'],
+				name: 'pure',
+				timeout: 2000,
+			},
+			{
 				files: ['app/**/tests/unit/**/*.spec.{ts,js}'],
 				name: 'unit',
 				timeout: 2000,
@@ -109,6 +114,11 @@ export default defineConfig({
 			{
 				files: ['app/**/tests/functional/**/*.spec.{ts,js}'],
 				name: 'functional',
+				timeout: 30_000,
+			},
+			{
+				files: ['app/**/tests/concurrency/**/*.spec.{ts,js}'],
+				name: 'concurrency',
 				timeout: 30_000,
 			},
 			{

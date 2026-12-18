@@ -2,6 +2,7 @@ import { HeadlessModal } from 'adonis-inertia-modal/react';
 import { useState } from 'react';
 
 import type { Data } from '#generated/data';
+import type { ExportFormatOption } from '#source_items/lib/translation_file_format';
 
 import { ExportSelectionField } from '~/components/source-items/export-selection-field';
 import { Button } from '~/components/ui/button';
@@ -16,7 +17,7 @@ import {
 } from '~/components/ui/dialog';
 import { Field, FieldError, FieldGroup, FieldLabel, FieldSet } from '~/components/ui/field';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select';
-import { findLanguage, formatLanguageLabel, sortProjectLanguages } from '~/lib/languages';
+import { languageChoice, formatLanguageLabel, sortProjectLanguages } from '~/lib/languages';
 import { downloadExport, type ExportSelection } from '~/lib/source-items/download-export';
 import { translationStateLabel } from '~/lib/source-items/translation-state';
 import type { InertiaProps } from '~/types';
@@ -25,36 +26,56 @@ type PageProps = InertiaProps<{
 	project: Data.Projects.Project;
 	languages: string[];
 	namespaces: Data.SourceItems.ExportNamespace[];
+	stateOptions: ExportSelection['states'];
+	defaultStates: ExportSelection['states'];
+	formatOptions: ExportFormatOption[];
+	defaultFormat: ExportSelection['format'];
+	archiveMediaType: string;
 }>;
 
-const STATES: ExportSelection['states'] = ['untranslated', 'translated', 'reviewed', 'approved', 'outdated'];
-const FORMATS: { value: ExportSelection['format']; label: string }[] = [
-	{ value: 'flat-json', label: 'Flat JSON' },
-	{ value: 'structured-json', label: 'Structured JSON' },
-	{ value: 'flat-yaml', label: 'Flat YAML' },
-	{ value: 'structured-yaml', label: 'Structured YAML' },
-];
-
-export default function ExportsCreate({ project, languages, namespaces }: PageProps) {
+export default function ExportsCreate({
+	project,
+	languages,
+	namespaces,
+	stateOptions,
+	defaultStates,
+	formatOptions,
+	defaultFormat,
+	archiveMediaType,
+}: PageProps) {
 	const [selectedLanguages, setLanguages] = useState(languages);
-	const [states, setStates] = useState<string[]>(['reviewed', 'approved']);
+
+	const [states, setStates] = useState<string[]>([...defaultStates]);
 	const [selectedNamespaces, setNamespaces] = useState(namespaces.map((namespace) => namespace.value ?? ''));
-	const [format, setFormat] = useState<ExportSelection['format']>('flat-json');
+	const [format, setFormat] = useState<ExportSelection['format']>(defaultFormat);
 	const [processing, setProcessing] = useState(false);
 	const [errors, setErrors] = useState<Record<string, string>>({});
 
 	const download = async (event: React.SubmitEvent<HTMLFormElement>) => {
 		event.preventDefault();
 
+		const selectedFormat = formatOptions.find((option) => option.value === format);
+
+		if (!selectedFormat) {
+			setErrors({ format: 'Choose a supported export format.' });
+
+			return;
+		}
+
 		setProcessing(true);
 		setErrors({});
 
 		try {
-			const result = await downloadExport(project.slug, {
-				languages: selectedLanguages,
-				states: states as ExportSelection['states'],
-				namespaces: selectedNamespaces.map((namespace) => namespace || null),
-				format,
+			const result = await downloadExport({
+				projectId: project.id,
+				selection: {
+					languages: selectedLanguages,
+					states: states as ExportSelection['states'],
+					namespaces: selectedNamespaces.map((namespace) => namespace || null),
+					format,
+				},
+				format: selectedFormat,
+				archiveMediaType,
 			});
 
 			setErrors(result);
@@ -66,11 +87,11 @@ export default function ExportsCreate({ project, languages, namespaces }: PagePr
 	};
 
 	const languageChoices = sortProjectLanguages(project.languages, project.defaultLanguage).map((code) => {
-		const language = findLanguage(code);
+		const language = languageChoice(code);
 
-		return { value: code, label: language ? formatLanguageLabel(language) : code };
+		return { value: code, label: formatLanguageLabel(language) };
 	});
-	const stateChoices = STATES.map((state) => ({ value: state, label: translationStateLabel(state) }));
+	const stateChoices = stateOptions.map((state) => ({ value: state, label: translationStateLabel(state) }));
 	const namespaceChoices = namespaces.map((namespace) => ({
 		value: namespace.value ?? '',
 		label: namespace.value ?? 'No namespace',
@@ -121,14 +142,14 @@ export default function ExportsCreate({ project, languages, namespaces }: PagePr
 
 									<Field data-invalid={errors.format ? true : undefined}>
 										<FieldLabel htmlFor="export-format">Format</FieldLabel>
-										<Select value={format} onValueChange={(value) => value && setFormat(value)} items={FORMATS}>
+										<Select value={format} onValueChange={(value) => value && setFormat(value)} items={formatOptions}>
 											<SelectTrigger id="export-format" aria-invalid={Boolean(errors.format)}>
 												<SelectValue />
 											</SelectTrigger>
 
 											<SelectContent>
 												<SelectGroup>
-													{FORMATS.map((choice) => (
+													{formatOptions.map((choice) => (
 														<SelectItem key={choice.value} value={choice.value}>
 															{choice.label}
 														</SelectItem>

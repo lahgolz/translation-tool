@@ -34,7 +34,12 @@ export function RoleCard({ role }: { role: Data.Permissions.Role }) {
 			{
 				method: 'delete',
 				preserveScroll: true,
-				onSuccess: () => setDeleteOpen(false),
+				preserveState: true,
+				onSuccess: (page) => {
+					if (page.flash.success) {
+						setDeleteOpen(false);
+					}
+				},
 				onFinish: () => setDeleting(false),
 			},
 		);
@@ -52,7 +57,7 @@ export function RoleCard({ role }: { role: Data.Permissions.Role }) {
 				{role.description && <CardDescription>{role.description}</CardDescription>}
 
 				<CardAction className="flex items-center gap-2">
-					{!role.isSystem && (
+					{role.canDelete && (
 						<AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
 							<AlertDialogTrigger render={<Button variant="ghost" size="icon-sm" />}>
 								<Trash2Icon />
@@ -63,7 +68,7 @@ export function RoleCard({ role }: { role: Data.Permissions.Role }) {
 								<AlertDialogHeader>
 									<AlertDialogTitle>Delete {role.title}?</AlertDialogTitle>
 									<AlertDialogDescription>
-										This removes the role from anyone it's assigned to. This can't be undone.
+										Reassign memberships and revoke pending invitations using this role before deleting it.
 									</AlertDialogDescription>
 								</AlertDialogHeader>
 

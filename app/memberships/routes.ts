@@ -1,11 +1,20 @@
 import router from '@adonisjs/core/services/router';
 
 import { controllers } from '#generated/controllers';
+import { PERMISSION } from '#permissions/lib/catalogue';
 import { middleware } from '#start/kernel';
 import { throttle } from '#start/limiter';
 
-const manageGlobalMembers = { permission: 'members.manage', scope: 'global', redirectTo: 'projects.index' } as const;
-const manageProjectMembers = { permission: 'members.manage', scope: 'project', redirectTo: 'projects.index' } as const;
+const manageGlobalMembers = {
+	permission: PERMISSION.ManageMembers,
+	scope: 'global',
+	redirectTo: 'projects.index',
+} as const;
+const manageProjectMembers = {
+	permission: PERMISSION.ManageMembers,
+	scope: 'project',
+	redirectTo: 'projects.index',
+} as const;
 
 router
 	.group(() => {
@@ -51,7 +60,7 @@ router
 
 				router.delete('/:id', [controllers.memberships.Invitations, 'destroy']).as('destroy');
 			})
-			.prefix(':slug/invitations')
+			.prefix(':projectId/invitations')
 			.as('invitations')
 			.use(middleware.acl(manageProjectMembers));
 
@@ -61,7 +70,7 @@ router
 
 				router.delete('/:id', [controllers.memberships.Memberships, 'destroy']).as('destroy');
 			})
-			.prefix(':slug/memberships')
+			.prefix(':projectId/memberships')
 			.as('memberships')
 			.use(middleware.acl(manageProjectMembers));
 	})
