@@ -3,8 +3,11 @@ import { Acl } from '@holoyan/adonisjs-permissions';
 import { ApiRequest } from '@japa/api-client';
 import { test } from '@japa/runner';
 import { strFromU8, unzipSync } from 'fflate';
+import { mock } from 'node:test';
 import { parse, parseDocument } from 'yaml';
 
+import DomainEvent from '#common/models/domain_event';
+import { DomainEventService } from '#common/services/domain_event_service';
 import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
 import Membership from '#memberships/models/membership';
@@ -123,6 +126,22 @@ test.group('Translation export', (group) => {
 			);
 			response.assertHeader('cache-control', 'no-store');
 
+			const event = await DomainEvent.query()
+				.where('eventType', 'export.generated')
+				.where('projectId', project.id)
+				.firstOrFail();
+
+			assert.equal(event.actorId, user.id);
+			assert.equal(event.entityType, 'project');
+			assert.equal(event.entityId, project.id);
+			assert.deepEqual(event.metadata, {
+				languages: ['fr'],
+				namespaces: [''],
+				states: ['approved', 'untranslated'],
+				format,
+				fileCount: 1,
+			});
+
 			const data = format.endsWith('json')
 				? response.body()
 				: parse(Buffer.isBuffer(response.body()) ? response.body().toString() : response.text());
@@ -143,12 +162,16 @@ test.group('Translation export', (group) => {
 
 			await createFRTranslation(key, { state: 'approved', text: 'safe' });
 
-			const archive = await exportService.download(project, {
-				languages: ['fr'],
-				states: ['approved'],
-				namespaces: ['safe'],
-				format,
-			});
+			const archive = await exportService.download(
+				project,
+				{
+					languages: ['fr'],
+					states: ['approved'],
+					namespaces: ['safe'],
+					format,
+				},
+				actor,
+			);
 			const files = unzipSync(archive.body);
 
 			assert.equal(archive.contentType, 'application/zip');
@@ -240,6 +263,18 @@ test.group('Translation export', (group) => {
 		assert.deepEqual(JSON.parse(strFromU8(files['auth/fr.json'])), { title: 'Texte auth' });
 		assert.deepEqual(JSON.parse(strFromU8(files['en.json'])), { title: 'Source' });
 		assert.lengthOf(await KeyMetadata.query().where('projectId', project.id).whereNotNull('lastExportedAt'), 0);
+
+		const events = await DomainEvent.query().where('eventType', 'export.generated').where('projectId', project.id);
+
+		assert.lengthOf(events, 1);
+		assert.equal(events[0].actorId, user.id);
+		assert.deepEqual(events[0].metadata, {
+			languages: ['en', 'fr'],
+			namespaces: ['', '../billing/é', 'auth'],
+			states: ['approved', 'reviewed'],
+			format: 'flat-json',
+			fileCount: 6,
+		});
 	});
 
 	test('keeps a single namespaced file in its ZIP folder', async ({ client, assert }) => {
@@ -308,7 +343,7 @@ test.group('Translation export', (group) => {
 		response.assertHeader('content-disposition', `attachment; filename="${prefix}.zip"`);
 	});
 
-	test('returns an actionable error when nothing matches', async ({ client }) => {
+	test('returns an actionable error when nothing matches', async ({ client, assert }) => {
 		const { project, actor, user } = await setupExport();
 
 		await sourceItemService.createKey({ project, data: { keyName: 'title', sourceText: 'Source' }, actor });
@@ -323,6 +358,43 @@ test.group('Translation export', (group) => {
 		response.assertStatus(422);
 		response.assertBodyContains({ errors: [{ field: 'states', message: 'No translations match your selection.' }] });
 		response.assertHeaderMissing('content-disposition');
+		assert.isEmpty(await DomainEvent.query().where('eventType', 'export.generated'));
+	});
+
+	test('rolls back export recording when an audit write fails', async ({ client, assert, cleanup }) => {
+		const { project, actor, user } = await setupExport();
+		const key = await sourceItemService.createKey({
+			project,
+			data: { keyName: 'title', sourceText: 'Title' },
+			actor,
+		});
+
+		await createFRTranslation(key, { state: 'approved' });
+
+		// oxlint-disable-next-line unbound-method
+		const record = DomainEventService.prototype.record;
+		const failEvent = mock.method(
+			DomainEventService.prototype,
+			'record',
+			async function (this: DomainEventService, ...[event, transaction]: Parameters<DomainEventService['record']>) {
+				await record.call(this, event, transaction);
+
+				throw new Error('Audit recording failed');
+			},
+		);
+
+		cleanup(() => failEvent.mock.restore());
+
+		const response = await client
+			.post(`/projects/${project.id}/export`)
+			.loginAs(user)
+			.withCsrfToken()
+			.header('Accept', 'application/json')
+			.json(selection);
+
+		response.assertStatus(500);
+		response.assertHeaderMissing('content-disposition');
+		assert.isEmpty(await DomainEvent.query().where('eventType', 'export.generated'));
 	});
 
 	for (const state of ['untranslated', 'translated', 'reviewed', 'approved', 'outdated'] as const) {
@@ -390,7 +462,7 @@ test.group('Translation export', (group) => {
 		});
 	}
 
-	test('returns the validation error when a later archive document is invalid', async ({ client }) => {
+	test('returns the validation error when a later archive document is invalid', async ({ client, assert }) => {
 		const { project, actor, user } = await setupExport();
 		const first = await sourceItemService.createKey({
 			project,
@@ -416,6 +488,7 @@ test.group('Translation export', (group) => {
 		response.assertStatus(422);
 		response.assertTextIncludes('auth..title');
 		response.assertHeaderMissing('content-disposition');
+		assert.isEmpty(await DomainEvent.query().where('eventType', 'export.generated'));
 	});
 
 	test('keeps conflicting key paths flat and structures unrelated keys', async ({ client, assert }) => {
@@ -663,12 +736,16 @@ test.group('Translation export', (group) => {
 
 		await createFRTranslation(otherKey, { state: 'reviewed', text: 'Other' });
 
-		const download = await exportService.download(project, {
-			languages: ['fr'],
-			states: ['reviewed'],
-			namespaces: [null],
-			format: 'flat-json',
-		});
+		const download = await exportService.download(
+			project,
+			{
+				languages: ['fr'],
+				states: ['reviewed'],
+				namespaces: [null],
+				format: 'flat-json',
+			},
+			actor,
+		);
 
 		assert.deepEqual(JSON.parse(download.body.toString()), { title: 'Current' });
 	});

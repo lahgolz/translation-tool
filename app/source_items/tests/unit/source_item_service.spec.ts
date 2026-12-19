@@ -2,12 +2,12 @@ import app from '@adonisjs/core/services/app';
 import { test } from '@japa/runner';
 import { DateTime } from 'luxon';
 
+import DomainEvent from '#common/models/domain_event';
 import { ProjectFactory } from '#database/factories/project_factory';
 import { TranslationFactory } from '#database/factories/translation_factory';
 import { UserFactory } from '#database/factories/user_factory';
 import { ProjectService } from '#projects/services/project_service';
 
-import DomainEvent from '../../models/domain_event.ts';
 import KeyMetadata from '../../models/key_metadata.ts';
 import SourceItem from '../../models/source_item.ts';
 import Translation from '../../models/translation.ts';

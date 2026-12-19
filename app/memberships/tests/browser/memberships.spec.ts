@@ -448,7 +448,7 @@ test.group('Memberships (browser)', () => {
 			value: { writeText: async (value) => { window.copiedInvitationLink = value; } },
 		})`);
 
-		await invitationService.remove(invitation);
+		await invitationService.remove(invitation, manager);
 		await page
 			.getByRole('row')
 			.filter({ hasText: invitation.email })

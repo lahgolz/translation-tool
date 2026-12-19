@@ -69,11 +69,11 @@ export default class InvitationsController {
 	}
 
 	async resend(context: HttpContext) {
-		const { params, response, session } = context;
+		const { params, auth, response, session } = context;
 		const project = membershipProject(context);
 		const invitation = await this.invitationQuery.findInScope(params.id, project);
 
-		const status = await this.invitationService.resend(invitation);
+		const status = await this.invitationService.resend(invitation, auth.getUserOrFail());
 
 		switch (status) {
 			case 'queued': {
@@ -97,11 +97,12 @@ export default class InvitationsController {
 	}
 
 	async destroy(context: HttpContext) {
-		const { params, response, session } = context;
+		const { params, auth, response, session } = context;
 		const project = membershipProject(context);
 		const invitation = await this.invitationQuery.findInScope(params.id, project);
+		const user = auth.getUserOrFail();
 
-		if (await this.invitationService.remove(invitation)) {
+		if (await this.invitationService.remove(invitation, user)) {
 			session.flash('success', 'Invitation removed');
 		} else {
 			session.flash('error', 'This invitation can no longer be removed.');

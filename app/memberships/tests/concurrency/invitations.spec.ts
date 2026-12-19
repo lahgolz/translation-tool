@@ -2,6 +2,7 @@ import app from '@adonisjs/core/services/app';
 import { Acl } from '@holoyan/adonisjs-permissions';
 import { test } from '@japa/runner';
 
+import DomainEvent from '#common/models/domain_event';
 import { UserFactory } from '#database/factories/user_factory';
 import { createViewerRole } from '#test-helpers/roles';
 import User from '#users/models/user';
@@ -84,22 +85,36 @@ test.group('Concurrent invitation transitions', () => {
 
 		assert.lengthOf(accounts, 1);
 		assert.lengthOf(await Membership.query().where('userId', accounts[0].id), 1);
+
+		const events = await DomainEvent.query().where('eventType', 'membership.accepted');
+
+		assert.lengthOf(events, 1);
+		assert.equal(events[0].actorId, accounts[0].id);
 	});
 
 	test('serializes invitation revocation against registration and grant transfer', async ({ assert }) => {
 		const role = await createViewerRole();
+		const inviter = await UserFactory.create();
 		const invitation = await invitationService.create({
 			email: 'competing-revocation@example.test',
 			project: null,
 			grant: { roleId: Number(role.id), permissionIds: [], languages: [] },
-			invitedBy: await UserFactory.create(),
+			invitedBy: inviter,
 		});
 		const [accepted, revoked] = await Promise.all([
 			invitationService.accept(invitation.token, { name: 'New Member', password: 'secret123' }),
-			invitationService.remove(invitation),
+			invitationService.remove(invitation, inviter),
 		]);
 
 		assert.equal(accepted.success, !revoked);
+
+		const events = await DomainEvent.query().whereIn('eventType', [
+			'membership.accepted',
+			'membership.invitation_revoked',
+		]);
+
+		assert.lengthOf(events, 1);
+		assert.equal(events[0].eventType, accepted.success ? 'membership.accepted' : 'membership.invitation_revoked');
 
 		if (accepted.success) {
 			assert.isNotNull(accepted.invitation.acceptedAt);

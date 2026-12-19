@@ -3,6 +3,7 @@ import { Exception } from '@adonisjs/core/exceptions';
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database';
 import { DateTime } from 'luxon';
 
+import { DomainEventService, type RecordDomainEventInput } from '#common/services/domain_event_service';
 import type Project from '#projects/models/project';
 import User from '#users/models/user';
 
@@ -17,7 +18,6 @@ import KeyMetadata from '../models/key_metadata.ts';
 import SourceItem from '../models/source_item.ts';
 import Translation from '../models/translation.ts';
 import type { KeyPermissions } from '../policies/key_policy.ts';
-import { DomainEventService, type RecordDomainEventInput } from './domain_event_service.ts';
 import {
 	CLEARED_REVIEW,
 	requireDistinctTranslations,

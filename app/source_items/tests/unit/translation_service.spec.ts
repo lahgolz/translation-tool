@@ -3,11 +3,11 @@ import database from '@adonisjs/lucid/services/db';
 import { test } from '@japa/runner';
 import { DateTime } from 'luxon';
 
+import DomainEvent from '#common/models/domain_event';
 import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
 import { createFRTranslation } from '#test-helpers/translations';
 
-import DomainEvent from '../../models/domain_event.ts';
 import Translation from '../../models/translation.ts';
 import TranslationVersion from '../../models/translation_version.ts';
 import { SourceItemService } from '../../services/source_item_service.ts';

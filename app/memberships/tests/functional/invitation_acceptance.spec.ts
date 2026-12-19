@@ -5,6 +5,8 @@ import { DateTime } from 'luxon';
 import { mock } from 'node:test';
 
 import { PasswordResetService } from '#auth/services/password_reset_service';
+import DomainEvent from '#common/models/domain_event';
+import { DomainEventService } from '#common/services/domain_event_service';
 import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
 import { createViewerRole } from '#test-helpers/roles';
@@ -308,7 +310,7 @@ test.group('Invitation acceptance', () => {
 			) {
 				const invitation = await Invitation.findByOrFail('token', token);
 
-				await this.removeInvitation(invitation);
+				await this.removeInvitation(invitation, inviter);
 
 				return accept.call(this, token, recipient);
 			},
@@ -451,9 +453,17 @@ test.group('Invitation acceptance', () => {
 			invitedByUserId: inviter.id,
 		});
 
-		await membershipService.remove(membership);
+		await membershipService.remove(membership, inviter);
 
 		assert.isNull(await Invitation.findBy('id', staleInvitation.id));
+
+		const event = await DomainEvent.query()
+			.where('eventType', 'membership.invitation_revoked')
+			.where('entityId', staleInvitation.id)
+			.firstOrFail();
+
+		assert.equal(event.actorId, inviter.id);
+		assert.deepInclude(event.metadata, { reason: 'membership_removed', recipientUserId: user.id });
 
 		const result = await invitationService.accept(staleInvitation.token, user);
 
@@ -461,7 +471,7 @@ test.group('Invitation acceptance', () => {
 		assert.equal(!result.success && result.failure, 'not_found');
 	});
 
-	test('rejects accepting an already used invitation link a second time', async ({ client }) => {
+	test('rejects accepting an already used invitation link a second time', async ({ client, assert }) => {
 		const role = await createViewerRole();
 		const invitation = await invitationService.create({
 			email: 'once-only@example.com',
@@ -483,5 +493,59 @@ test.group('Invitation acceptance', () => {
 
 		response.assertHeader('location', `/invitations/${invitation.token}`);
 		response.assertFlashMessage('error', 'This invitation has already been used.');
+
+		const account = await User.findByOrFail('email', invitation.email);
+		const membership = await Membership.findByOrFail('userId', account.id);
+		const events = await DomainEvent.query().where('eventType', 'membership.accepted');
+
+		assert.lengthOf(events, 1);
+		assert.equal(events[0].entityId, membership.id);
+		assert.equal(events[0].actorId, account.id);
+		assert.isNull(events[0].projectId);
+		assert.deepInclude(events[0].metadata, {
+			invitationId: invitation.id,
+			userId: account.id,
+			email: invitation.email,
+		});
+		assert.notInclude(JSON.stringify(events), invitation.token);
+	});
+	test('rolls back invitation acceptance when recording the domain event fails', async ({ assert, cleanup }) => {
+		const role = await createViewerRole();
+		const inviter = await UserFactory.create();
+		const invitation = await invitationService.create({
+			email: 'rollback-acceptance@example.com',
+			project: null,
+			grant: { roleId: Number(role.id), permissionIds: [], languages: [] },
+			invitedBy: inviter,
+		});
+
+		// oxlint-disable-next-line unbound-method
+		const record = DomainEventService.prototype.record;
+		const failEvent = mock.method(
+			DomainEventService.prototype,
+			'record',
+			async function (this: DomainEventService, ...[input, transaction]: Parameters<DomainEventService['record']>) {
+				await record.call(this, input, transaction);
+
+				throw new Error('Audit recording failed');
+			},
+		);
+
+		cleanup(() => failEvent.mock.restore());
+
+		await assert.rejects(
+			async () =>
+				invitationService.accept(invitation.token, {
+					name: 'Rollback Member',
+					password: 'secret123',
+				}),
+			/Audit recording failed/,
+		);
+
+		await invitation.refresh();
+
+		assert.isTrue(invitation.isPending);
+		assert.isNull(await User.findBy('email', invitation.email));
+		assert.isEmpty(await DomainEvent.query().where('eventType', 'membership.accepted'));
 	});
 });

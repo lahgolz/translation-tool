@@ -4,7 +4,9 @@ import { ValidationError } from '@vinejs/vine';
 import type { Infer } from '@vinejs/vine/types';
 import { Zip, ZipDeflate } from 'fflate';
 
+import { DomainEventService } from '#common/services/domain_event_service';
 import type Project from '#projects/models/project';
+import type User from '#users/models/user';
 
 import {
 	EXPORT_FORMATS,
@@ -92,9 +94,12 @@ async function packageExport(project: Project, format: ExportFormat, documents: 
 
 @inject()
 export class ExportService {
-	constructor(private exportQuery: ExportQuery) {}
+	constructor(
+		private exportQuery: ExportQuery,
+		private domainEvents: DomainEventService,
+	) {}
 
-	async download(project: Project, selection: ExportSelection) {
+	async download(project: Project, selection: ExportSelection, actor: User) {
 		const languages = [...new Set(selection.languages)].toSorted(compareText);
 		const namespaces = [...new Set(selection.namespaces.map((namespace) => namespace ?? ''))].toSorted(compareText);
 
@@ -105,12 +110,33 @@ export class ExportService {
 		return this.exportQuery.read(
 			project,
 			{ namespaces, languages, states: selection.states },
-			async (availableNamespaces, documents) => {
+			async (availableNamespaces, documents, transaction) => {
 				if (namespaces.some((namespace) => availableNamespaces.every((item) => item.namespace !== namespace))) {
 					invalid('namespaces', 'Select namespaces containing active keys in this project.');
 				}
 
-				return packageExport(project, selection.format, documents);
+				const download = await packageExport(project, selection.format, documents);
+
+				await this.domainEvents.record(
+					{
+						projectId: project.id,
+						actorId: actor.id,
+						eventType: 'export.generated',
+						entityType: 'project',
+						entityId: project.id,
+						summary: 'Translation export generated',
+						metadata: {
+							languages,
+							namespaces,
+							states: [...new Set(selection.states)].toSorted(compareText),
+							format: selection.format,
+							fileCount: documents.count,
+						},
+					},
+					transaction,
+				);
+
+				return download;
 			},
 		);
 	}

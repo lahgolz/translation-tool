@@ -5,6 +5,8 @@ import { test } from '@japa/runner';
 import { DateTime } from 'luxon';
 import { mock } from 'node:test';
 
+import DomainEvent from '#common/models/domain_event';
+import { DomainEventService } from '#common/services/domain_event_service';
 import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
 import { createUserWithGrants } from '#test-helpers/grants';
@@ -191,6 +193,73 @@ test.group('Admin memberships', () => {
 			url: invitationService.linkFor(replacement),
 		});
 		fake.mails.assertNoneQueued();
+
+		const events = await DomainEvent.query().where('entityType', 'invitation').orderBy('id');
+
+		assert.deepEqual(
+			events.map(({ eventType, entityId, actorId, projectId }) => ({
+				eventType,
+				entityId,
+				actorId,
+				projectId,
+			})),
+			[
+				{ eventType: 'membership.invited', entityId: original.id, actorId: manager.id, projectId: null },
+				{ eventType: 'membership.invitation_revoked', entityId: original.id, actorId: manager.id, projectId: null },
+				{ eventType: 'membership.invited', entityId: replacement.id, actorId: manager.id, projectId: null },
+			],
+		);
+		assert.deepInclude(events[1].metadata, { email: original.email, reason: 'superseded' });
+		assert.deepInclude(events[2].metadata, {
+			email: replacement.email,
+			grant: {
+				roleId: Number(role.id),
+				permissionIds: [],
+				languages: [],
+			},
+		});
+		assert.notInclude(JSON.stringify(events), original.token);
+		assert.notInclude(JSON.stringify(events), replacement.token);
+	});
+
+	test('rolls back replacement and revocation when invitation recording fails', async ({ assert, cleanup }) => {
+		const manager = await createManager();
+		const role = await createRole('viewer', 'Viewer');
+		const input = {
+			email: 'rollback-replacement@example.com',
+			project: null,
+			grant: { roleId: Number(role.id), permissionIds: [], languages: [] },
+			invitedBy: manager,
+		};
+		const original = await invitationService.create(input);
+
+		// oxlint-disable-next-line unbound-method
+		const record = DomainEventService.prototype.record;
+		const failEvent = mock.method(
+			DomainEventService.prototype,
+			'record',
+			async function (this: DomainEventService, ...[event, transaction]: Parameters<DomainEventService['record']>) {
+				await record.call(this, event, transaction);
+
+				throw new Error('Audit recording failed');
+			},
+		);
+
+		cleanup(() => failEvent.mock.restore());
+
+		await assert.rejects(async () => invitationService.create(input), /Audit recording failed/);
+
+		const invitations = await Invitation.query().where('email', input.email);
+
+		assert.lengthOf(invitations, 1);
+		assert.equal(invitations[0].id, original.id);
+		assert.isTrue(invitations[0].isPending);
+
+		const events = await DomainEvent.query().where('entityType', 'invitation');
+
+		assert.lengthOf(events, 1);
+		assert.equal(events[0].eventType, 'membership.invited');
+		assert.equal(events[0].entityId, original.id);
 	});
 
 	test('rejects an invite without a role or specific permissions', async ({ client }) => {
@@ -281,6 +350,21 @@ test.group('Admin memberships', () => {
 				url: invitationService.linkFor(invitation),
 			});
 			assert.isTrue(invitation.isPending);
+
+			const failedRetry = await client
+				.post(`/admin/invitations/${invitation.id}/resend`)
+				.loginAs(manager)
+				.redirects(0)
+				.withCsrfToken();
+
+			failedRetry.assertFlashMessage('error', 'Invitation email could not be queued. You can copy the link or retry.');
+
+			const events = await DomainEvent.query().where('entityType', 'invitation').where('entityId', invitation.id);
+
+			assert.deepEqual(
+				events.map(({ eventType }) => eventType),
+				['membership.invited'],
+			);
 		} finally {
 			failure.mock.restore();
 		}
@@ -306,6 +390,19 @@ test.group('Admin memberships', () => {
 
 		assert.deepInclude(invitation, { token, projectId, roleId });
 		assert.equal(invitation.expiresAt.toMillis(), expiresAt.toMillis());
+
+		const events = await DomainEvent.query()
+			.where('entityType', 'invitation')
+			.where('entityId', invitation.id)
+			.orderBy('id');
+
+		assert.deepEqual(
+			events.map(({ eventType }) => eventType),
+			['membership.invited', 'membership.invitation_resent'],
+		);
+		assert.equal(events[1].actorId, manager.id);
+		assert.deepInclude(events[1].metadata, { email, delivery: 'queued' });
+		assert.notInclude(JSON.stringify(events), token);
 	});
 
 	test('returns an active invitation link only through the authorized copy action', async ({ client, assert }) => {
@@ -443,6 +540,17 @@ test.group('Admin memberships', () => {
 		const found = await invitationService.findByToken(invitation.token);
 
 		assert.isNull(found);
+
+		const revoked = await DomainEvent.query()
+			.where('eventType', 'membership.invitation_revoked')
+			.where('entityId', invitation.id)
+			.firstOrFail();
+
+		assert.equal(revoked.actorId, manager.id);
+		assert.isNull(revoked.projectId);
+		assert.deepInclude(revoked.metadata, { email: invitation.email, reason: 'removed' });
+		assert.isFalse(await invitationService.remove(invitation, manager));
+		assert.lengthOf(await DomainEvent.query().where('eventType', 'membership.invitation_revoked'), 1);
 	});
 
 	test("updates a member's role", async ({ client, assert }) => {

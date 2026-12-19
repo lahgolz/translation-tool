@@ -34,11 +34,12 @@ export default class MembershipsController {
 	}
 
 	async destroy(context: HttpContext) {
-		const { params, response, session } = context;
+		const { params, auth, response, session } = context;
 		const project = membershipProject(context);
 		const membership = await this.membershipQuery.findInScope(params.id, project);
+		const user = auth.getUserOrFail();
 
-		await this.membershipService.remove(membership);
+		await this.membershipService.remove(membership, user);
 
 		session.flash('success', 'Membership removed');
 

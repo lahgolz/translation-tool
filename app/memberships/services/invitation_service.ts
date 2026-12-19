@@ -4,11 +4,13 @@ import { urlFor } from '@adonisjs/core/services/url_builder';
 import type { QueryClientContract } from '@adonisjs/lucid/types/database';
 import mail from '@adonisjs/mail/services/main';
 
+import { DomainEventService } from '#common/services/domain_event_service';
 import { scopeEligiblePermissions } from '#permissions/queries/permission_query';
 import type Project from '#projects/models/project';
 import env from '#start/env';
 import type User from '#users/models/user';
 
+import { invitationEvent, storedGrant } from '../lib/membership_events.ts';
 import { withMembershipRecipients } from '../lib/recipient_writes.ts';
 import InvitationNotification from '../mails/invitation_notification.ts';
 import Invitation from '../models/invitation.ts';
@@ -35,6 +37,7 @@ export class InvitationService {
 	constructor(
 		private membershipService: MembershipService,
 		private invitationQuery: InvitationQuery,
+		private domainEvents: DomainEventService,
 	) {}
 
 	listFor(project: Project | null) {
@@ -82,8 +85,8 @@ export class InvitationService {
 		return delivery?.status === 'link' ? delivery.url : null;
 	}
 
-	async resend(invitation: Invitation) {
-		const delivery = await this.deliver(invitation, 'email');
+	async resend(invitation: Invitation, actor: User) {
+		const delivery = await this.deliver(invitation, 'email', actor);
 
 		return delivery?.status === 'queued' || delivery?.status === 'queue_failed' ? delivery.status : 'inactive';
 	}
@@ -100,11 +103,15 @@ export class InvitationService {
 		return this.membershipService.acceptInvitation(token, recipient);
 	}
 
-	async remove(invitation: Invitation) {
-		return this.membershipService.removeInvitation(invitation);
+	async remove(invitation: Invitation, actor: User) {
+		return this.membershipService.removeInvitation(invitation, actor);
 	}
 
-	private async deliver(invitation: Invitation, method: 'email' | 'link'): Promise<InvitationDelivery | null> {
+	private async deliver(
+		invitation: Invitation,
+		method: 'email' | 'link',
+		resendActor?: User,
+	): Promise<InvitationDelivery | null> {
 		return withMembershipRecipients([invitation.email], async (transaction) => {
 			const current = await Invitation.findBy('id', invitation.id, { client: transaction });
 
@@ -120,6 +127,21 @@ export class InvitationService {
 			}
 
 			const status = await this.queueEmail(current, url);
+
+			if (status === 'queued' && resendActor) {
+				await current.load('permissions');
+				await current.load('languages');
+				await this.domainEvents.record(
+					invitationEvent(current, {
+						actorId: resendActor.id,
+						eventType: 'membership.invitation_resent',
+						summary: 'Invitation email queued again',
+						grant: storedGrant(current),
+						delivery: 'queued',
+					}),
+					transaction,
+				);
+			}
 
 			return status === 'queued' ? { invitationId, status } : { invitationId, status, url };
 		});

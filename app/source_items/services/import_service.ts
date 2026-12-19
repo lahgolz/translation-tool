@@ -3,6 +3,7 @@ import encryption from '@adonisjs/core/services/encryption';
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database';
 import { createHash } from 'node:crypto';
 
+import { DomainEventService } from '#common/services/domain_event_service';
 import { PermissionResolver } from '#memberships/services/permission_resolver';
 import { PERMISSION } from '#permissions/lib/catalogue';
 import type Project from '#projects/models/project';
@@ -15,7 +16,6 @@ import { compareText } from '../lib/utils.ts';
 import KeyMetadata from '../models/key_metadata.ts';
 import SourceItem from '../models/source_item.ts';
 import Translation from '../models/translation.ts';
-import { DomainEventService } from './domain_event_service.ts';
 import {
 	IMPORT_LIMITS,
 	type ImportFileError,

@@ -3,6 +3,7 @@ import mail from '@adonisjs/mail/services/main';
 import { Acl } from '@holoyan/adonisjs-permissions';
 import { test } from '@japa/runner';
 
+import DomainEvent from '#common/models/domain_event';
 import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
 import type Project from '#projects/models/project';
@@ -323,6 +324,15 @@ test.group('Project memberships', () => {
 
 		assert.equal(String(membership.roleId), String(developerRole.id));
 
+		const retry = await client
+			.put(`/projects/${project.id}/memberships/${membership.id}`)
+			.loginAs(manager)
+			.redirects(0)
+			.withCsrfToken()
+			.form({ mode: 'role', roleId: String(developerRole.id) });
+
+		retry.assertStatus(302);
+
 		const destroyResponse = await client
 			.delete(`/projects/${project.id}/memberships/${membership.id}`)
 			.loginAs(manager)
@@ -331,6 +341,25 @@ test.group('Project memberships', () => {
 
 		destroyResponse.assertStatus(302);
 		assert.isNull(await Membership.findBy('id', membership.id));
+
+		const events = await DomainEvent.query()
+			.where('entityType', 'membership')
+			.where('entityId', membership.id)
+			.orderBy('id');
+
+		assert.deepEqual(
+			events.map(({ eventType, projectId, actorId }) => ({ eventType, projectId, actorId })),
+			[
+				{ eventType: 'membership.changed', projectId: project.id, actorId: manager.id },
+				{ eventType: 'membership.removed', projectId: project.id, actorId: manager.id },
+			],
+		);
+
+		const previousGrant = { roleId: Number(viewerRole.id), permissionIds: [], languages: [] };
+		const grant = { roleId: Number(developerRole.id), permissionIds: [], languages: [] };
+
+		assert.deepEqual(events[0].metadata, { userId: member.id, email: member.email, previousGrant, grant });
+		assert.deepEqual(events[1].metadata, { userId: member.id, email: member.email, grant });
 	});
 
 	test('supersedes a pending sibling invitation for the same recipient and scope', async ({ client, assert }) => {

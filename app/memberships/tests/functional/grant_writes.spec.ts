@@ -138,7 +138,7 @@ test.group('Grant writes', () => {
 			throw new Error('Expected the inviter membership.');
 		}
 
-		await memberships.remove(actorMembership);
+		await memberships.remove(actorMembership, actor);
 
 		const accepted = await invitations.accept(invitation.token, { name: 'Reviewer', password: 'secret123' });
 

@@ -1,5 +1,5 @@
 import database from '@adonisjs/lucid/services/db';
-import type { QueryClientContract } from '@adonisjs/lucid/types/database';
+import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database';
 
 import type Project from '#projects/models/project';
 
@@ -20,7 +20,11 @@ export class ExportQuery {
 	async read<T>(
 		project: Project,
 		selection: Selection,
-		consume: (availableNamespaces: { namespace: string }[], documents: ExportDocuments) => Promise<T>,
+		consume: (
+			availableNamespaces: { namespace: string }[],
+			documents: ExportDocuments,
+			transaction: TransactionClientContract,
+		) => Promise<T>,
 	): Promise<T> {
 		const options =
 			database.connection().dialect.name === 'postgres' ? { isolationLevel: 'repeatable read' as const } : undefined;
@@ -32,11 +36,15 @@ export class ExportQuery {
 				'translations.language_code as languageCode',
 			);
 
-			return consume(namespaces, {
-				count: groups.length,
-				isSingleRoot: groups.length === 1 && groups[0].namespace === '',
-				files: this.documents({ project, selection, client, groups }),
-			});
+			return consume(
+				namespaces,
+				{
+					count: groups.length,
+					isSingleRoot: groups.length === 1 && groups[0].namespace === '',
+					files: this.documents({ project, selection, client, groups }),
+				},
+				client,
+			);
 		}, options);
 	}
 

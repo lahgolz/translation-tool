@@ -4,6 +4,8 @@ import type { ApiRequest } from '@japa/api-client';
 import { test } from '@japa/runner';
 import { unzipSync } from 'fflate';
 
+import DomainEvent from '#common/models/domain_event';
+import { DomainEventService } from '#common/services/domain_event_service';
 import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
 import Membership from '#memberships/models/membership';
@@ -15,12 +17,10 @@ import type User from '#users/models/user';
 import { IMPORT_LIMITS } from '../../lib/import_files.ts';
 import type { ImportPreview } from '../../lib/types.ts';
 import { compareText } from '../../lib/utils.ts';
-import DomainEvent from '../../models/domain_event.ts';
 import KeyMetadata from '../../models/key_metadata.ts';
 import SourceItem from '../../models/source_item.ts';
 import Translation from '../../models/translation.ts';
 import TranslationVersion from '../../models/translation_version.ts';
-import { DomainEventService } from '../../services/domain_event_service.ts';
 import { ExportService } from '../../services/export_service.ts';
 import {
 	ImportService,
@@ -947,11 +947,11 @@ test.group('Translation import', () => {
 				namespaces: [null, 'billing/invoices', 'é space'],
 				format,
 			};
-			const exported = await exportService.download(project, selection);
+			const exported = await exportService.download(project, selection, actor);
 
 			await importFiles({ project: target.project, user: target.user, files: { [exported.filename]: exported.body } });
 
-			const reexported = await exportService.download(target.project, selection);
+			const reexported = await exportService.download(target.project, selection, target.user);
 			const original = unzipSync(exported.body);
 			const copy = unzipSync(reexported.body);
 

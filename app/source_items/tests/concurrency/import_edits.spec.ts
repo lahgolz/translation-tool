@@ -3,11 +3,11 @@ import database from '@adonisjs/lucid/services/db';
 import { test } from '@japa/runner';
 import { setTimeout as delay } from 'node:timers/promises';
 
+import DomainEvent from '#common/models/domain_event';
 import { ProjectFactory } from '#database/factories/project_factory';
 import { createUserWithGrants } from '#test-helpers/grants';
 
 import type { ImportSummary } from '../../lib/types.ts';
-import DomainEvent from '../../models/domain_event.ts';
 import type Translation from '../../models/translation.ts';
 import TranslationVersion from '../../models/translation_version.ts';
 import { ImportService, ImportStaleError, type ImportRequest } from '../../services/import_service.ts';

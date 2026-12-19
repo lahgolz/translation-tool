@@ -50,10 +50,11 @@ export default class ExportsController {
 	}
 
 	async store(context: HttpContext) {
-		const { request, response } = context;
+		const { request, auth, response } = context;
 		const selection = await request.validateUsing(exportTranslationsValidator);
 		const project = await projectForRequest(context);
-		const download = await this.exportService.download(project, selection);
+		const user = auth.getUserOrFail();
+		const download = await this.exportService.download(project, selection, user);
 
 		return response
 			.header('Content-Type', download.contentType)

@@ -3,6 +3,8 @@ import { Acl } from '@holoyan/adonisjs-permissions';
 import { test } from '@japa/runner';
 import { mock } from 'node:test';
 
+import DomainEvent from '#common/models/domain_event';
+import { DomainEventService } from '#common/services/domain_event_service';
 import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
 import { ProjectService } from '#projects/services/project_service';
@@ -10,10 +12,8 @@ import { editorVersion } from '#test-helpers/editor';
 import { createUserWithGrants, grantRole } from '#test-helpers/grants';
 import { createFRTranslation } from '#test-helpers/translations';
 
-import DomainEvent from '../../models/domain_event.ts';
 import Translation from '../../models/translation.ts';
 import TranslationVersion from '../../models/translation_version.ts';
-import { DomainEventService } from '../../services/domain_event_service.ts';
 import { SourceItemService } from '../../services/source_item_service.ts';
 import { TranslationService } from '../../services/translation_service.ts';
 

@@ -2,11 +2,14 @@ import { inject } from '@adonisjs/core';
 import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database';
 import { DateTime } from 'luxon';
 import { randomBytes } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 
+import { DomainEventService } from '#common/services/domain_event_service';
 import { scopeEligiblePermissions } from '#permissions/queries/permission_query';
 import type Project from '#projects/models/project';
 import User from '#users/models/user';
 
+import { invitationEvent, normalizeGrant, storedGrant } from '../lib/membership_events.ts';
 import { lockGrantScope, unacceptedInvitations, withMembershipRecipients } from '../lib/recipient_writes.ts';
 import Invitation from '../models/invitation.ts';
 import Membership from '../models/membership.ts';
@@ -38,10 +41,12 @@ type InvitationEligibility =
 
 @inject()
 export class MembershipService {
+	// oxlint-disable-next-line max-params
 	constructor(
 		private grantService: GrantService,
 		private invitationQuery: InvitationQuery,
 		private permissionResolver: PermissionResolver,
+		private domainEvents: DomainEventService,
 	) {}
 
 	listFor(project: Project | null) {
@@ -93,6 +98,7 @@ export class MembershipService {
 				.where('id', membership.id)
 				.forUpdate()
 				.preload('permissions')
+				.preload('languages')
 				.firstOrFail();
 			const result = await this.grantService.resolve({
 				project,
@@ -105,27 +111,80 @@ export class MembershipService {
 			});
 
 			if (result.success) {
-				current.roleId = result.grant.roleId;
+				const previousGrant = storedGrant(current);
+				const grant = normalizeGrant(result.grant);
+
+				current.roleId = grant.roleId;
 
 				await current.save();
 				await this.syncGrant(current.related('permissions'), current.related('languages'), result.grant);
-				await unacceptedInvitations(user.email, current.projectId, transaction).delete();
+				await this.revokeInvitations(
+					{
+						email: user.email,
+						projectId: current.projectId,
+						actorId: actor.id,
+						recipientUserId: user.id,
+						reason: 'membership_changed',
+					},
+					transaction,
+				);
+
+				if (!isDeepStrictEqual(previousGrant, grant)) {
+					await this.domainEvents.record(
+						{
+							projectId: current.projectId,
+							actorId: actor.id,
+							eventType: 'membership.changed',
+							entityType: 'membership',
+							entityId: current.id,
+							summary: 'Membership changed',
+							metadata: { userId: user.id, email: user.email, previousGrant, grant },
+						},
+						transaction,
+					);
+				}
 			}
 
 			return result;
 		});
 	}
 
-	async remove(membership: Membership) {
+	async remove(membership: Membership, actor: User) {
 		const user = await User.findOrFail(membership.userId);
 
 		await withMembershipRecipients([user.email], async (transaction) => {
 			await lockGrantScope(membership.projectId, transaction);
 
-			const current = await Membership.findOrFail(membership.id, { client: transaction });
+			const current = await Membership.query({ client: transaction })
+				.where('id', membership.id)
+				.preload('permissions')
+				.preload('languages')
+				.firstOrFail();
+			const grant = storedGrant(current);
 
-			await unacceptedInvitations(user.email, current.projectId, transaction).delete();
+			await this.revokeInvitations(
+				{
+					email: user.email,
+					projectId: current.projectId,
+					actorId: actor.id,
+					recipientUserId: user.id,
+					reason: 'membership_removed',
+				},
+				transaction,
+			);
 			await current.delete();
+			await this.domainEvents.record(
+				{
+					projectId: current.projectId,
+					actorId: actor.id,
+					eventType: 'membership.removed',
+					entityType: 'membership',
+					entityId: current.id,
+					summary: 'Membership removed',
+					metadata: { userId: user.id, email: user.email, grant },
+				},
+				transaction,
+			);
 		});
 	}
 
@@ -228,6 +287,25 @@ export class MembershipService {
 				transaction,
 			});
 
+			await this.domainEvents.record(
+				{
+					projectId: membership.projectId,
+					actorId: account.id,
+					eventType: 'membership.accepted',
+					entityType: 'membership',
+					entityId: membership.id,
+					summary: 'Invitation accepted',
+					metadata: {
+						userId: account.id,
+						email: invitation.email,
+						invitationId: invitation.id,
+						invitedByUserId: invitation.invitedByUserId,
+						grant: normalizeGrant(result.grant),
+					},
+				},
+				transaction,
+			);
+
 			return { success: true, invitation, membership, user: account };
 		});
 
@@ -238,15 +316,81 @@ export class MembershipService {
 		return accepted;
 	}
 
-	async removeInvitation(invitation: Invitation) {
-		return withMembershipRecipients([invitation.email], async (transaction) => {
-			const removed = await unacceptedInvitations(invitation.email, invitation.projectId, transaction)
-				.where('id', invitation.id)
-				.delete()
-				.returning('id');
+	async removeInvitation(invitation: Invitation, actor: User) {
+		return withMembershipRecipients([invitation.email], async (transaction) =>
+			this.revokeInvitations(
+				{
+					email: invitation.email,
+					projectId: invitation.projectId,
+					invitationId: invitation.id,
+					actorId: actor.id,
+					reason: 'removed',
+				},
+				transaction,
+			),
+		);
+	}
 
-			return removed.length > 0;
-		});
+	private async revokeInvitations(
+		{
+			email,
+			projectId,
+			invitationId,
+			actorId,
+			recipientUserId,
+			reason,
+		}: {
+			email: string;
+			projectId: number | null;
+			invitationId?: number;
+			actorId: number;
+			recipientUserId?: number;
+			reason: 'superseded' | 'membership_changed' | 'membership_removed' | 'removed';
+		},
+		transaction: TransactionClientContract,
+	) {
+		const query = unacceptedInvitations(email, projectId, transaction);
+
+		if (invitationId !== undefined) {
+			query.where('id', invitationId);
+		}
+
+		const invitations = await query.forUpdate().preload('permissions').preload('languages');
+
+		if (invitations.length === 0) {
+			return false;
+		}
+
+		const removed = await transaction
+			.knexQuery()
+			.table('invitations')
+			.whereIn(
+				'id',
+				invitations.map(({ id }) => id),
+			)
+			.whereNull('accepted_at')
+			.delete();
+
+		if (removed !== invitations.length) {
+			throw new Error('Invitations changed during revocation.');
+		}
+
+		await this.domainEvents.recordMany(
+			invitations.map((invitation) =>
+				invitationEvent(invitation, {
+					actorId,
+					eventType: 'membership.invitation_revoked',
+					summary: 'Invitation revoked',
+					grant: storedGrant(invitation),
+					recipientUserId,
+					reason,
+					wasExpired: invitation.isExpired,
+				}),
+			),
+			transaction,
+		);
+
+		return true;
 	}
 
 	private async evaluateInvitation(
@@ -289,7 +433,16 @@ export class MembershipService {
 			throw new RecipientAlreadyMember(project);
 		}
 
-		await unacceptedInvitations(email, project?.id ?? null, transaction).delete();
+		await this.revokeInvitations(
+			{
+				email,
+				projectId: project?.id ?? null,
+				actorId: invitedBy.id,
+				recipientUserId: invitedUser?.id,
+				reason: 'superseded',
+			},
+			transaction,
+		);
 
 		const invitation = await Invitation.create(
 			{
@@ -304,6 +457,16 @@ export class MembershipService {
 		);
 
 		await this.syncGrant(invitation.related('permissions'), invitation.related('languages'), grant);
+		await this.domainEvents.record(
+			invitationEvent(invitation, {
+				actorId: invitedBy.id,
+				eventType: 'membership.invited',
+				summary: 'Member invited',
+				grant,
+				recipientUserId: invitedUser?.id,
+			}),
+			transaction,
+		);
 
 		return invitation;
 	}
