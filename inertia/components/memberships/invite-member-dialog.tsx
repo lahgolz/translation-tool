@@ -80,7 +80,7 @@ export function InviteMemberDialog({ scope, inviteUrl, roleOptions, permissionOp
 					<DialogTitle>{createdUrl ? 'Invitation link created' : 'Invite user'}</DialogTitle>
 					{!createdUrl && (
 						<DialogDescription>
-							{scope === 'global'
+							{scope.kind === 'global'
 								? 'This invitation grants access to all current and future projects.'
 								: 'This invitation grants access to this project only.'}
 						</DialogDescription>

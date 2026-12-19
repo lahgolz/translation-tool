@@ -95,10 +95,11 @@ test.group('GrantService', () => {
 
 	test('deduplicates known custom permissions and ignores unknown slugs', async ({ assert }) => {
 		const actor = await UserFactory.create();
-		const permission = await Acl.permission().create({ slug: 'project.view', title: 'View projects' });
-		const membership = await grantMembership(actor, [], null);
+		const membership = await grantMembership(actor, ['project.view']);
 
-		await membership.related('permissions').sync([Number(permission.id)]);
+		await membership.load('permissions');
+
+		const [permission] = membership.permissions;
 
 		const result = await grantService.resolve({
 			project: null,

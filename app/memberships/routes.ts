@@ -16,6 +16,25 @@ const manageProjectMembers = {
 	redirectTo: 'projects.index',
 } as const;
 
+function registerMembershipActions() {
+	router
+		.group(() => {
+			router.post('/', [controllers.memberships.Invitations, 'store']).as('store');
+			router.post('/:id/resend', [controllers.memberships.Invitations, 'resend']).as('resend');
+			router.delete('/:id', [controllers.memberships.Invitations, 'destroy']).as('destroy');
+		})
+		.prefix('invitations')
+		.as('invitations');
+
+	router
+		.group(() => {
+			router.put('/:id', [controllers.memberships.Memberships, 'update']).as('update');
+			router.delete('/:id', [controllers.memberships.Memberships, 'destroy']).as('destroy');
+		})
+		.prefix('memberships')
+		.as('memberships');
+}
+
 router
 	.group(() => {
 		router
@@ -24,27 +43,7 @@ router
 			.title('Admin')
 			.use(middleware.acl(manageGlobalMembers));
 
-		router
-			.group(() => {
-				router.post('/', [controllers.memberships.Invitations, 'store']).as('store');
-
-				router.post('/:id/resend', [controllers.memberships.Invitations, 'resend']).as('resend');
-
-				router.delete('/:id', [controllers.memberships.Invitations, 'destroy']).as('destroy');
-			})
-			.prefix('invitations')
-			.as('invitations')
-			.use(middleware.acl(manageGlobalMembers));
-
-		router
-			.group(() => {
-				router.put('/:id', [controllers.memberships.Memberships, 'update']).as('update');
-
-				router.delete('/:id', [controllers.memberships.Memberships, 'destroy']).as('destroy');
-			})
-			.prefix('memberships')
-			.as('memberships')
-			.use(middleware.acl(manageGlobalMembers));
+		router.group(registerMembershipActions).use(middleware.acl(manageGlobalMembers));
 	})
 	.prefix('admin')
 	.use(middleware.auth())
@@ -52,27 +51,7 @@ router
 
 router
 	.group(() => {
-		router
-			.group(() => {
-				router.post('/', [controllers.memberships.Invitations, 'store']).as('store');
-
-				router.post('/:id/resend', [controllers.memberships.Invitations, 'resend']).as('resend');
-
-				router.delete('/:id', [controllers.memberships.Invitations, 'destroy']).as('destroy');
-			})
-			.prefix(':projectId/invitations')
-			.as('invitations')
-			.use(middleware.acl(manageProjectMembers));
-
-		router
-			.group(() => {
-				router.put('/:id', [controllers.memberships.Memberships, 'update']).as('update');
-
-				router.delete('/:id', [controllers.memberships.Memberships, 'destroy']).as('destroy');
-			})
-			.prefix(':projectId/memberships')
-			.as('memberships')
-			.use(middleware.acl(manageProjectMembers));
+		router.group(registerMembershipActions).prefix(':projectId').use(middleware.acl(manageProjectMembers));
 	})
 	.prefix('projects')
 	.use(middleware.auth())

@@ -6,6 +6,7 @@ import { UserFactory } from '#database/factories/user_factory';
 import { MembershipService } from '#memberships/services/membership_service';
 import Project from '#projects/models/project';
 import { ProjectService } from '#projects/services/project_service';
+import { createRole } from '#test-helpers/roles';
 
 const projectService = await app.container.make(ProjectService);
 
@@ -49,8 +50,13 @@ test.group('Concurrent project language changes', () => {
 
 		const user = await UserFactory.create();
 		const membershipService = await app.container.make(MembershipService);
+		const role = await createRole('translator', 'Translator');
 		const [assignment, removal] = await Promise.allSettled([
-			membershipService.create({ user, project, grant: { roleId: null, permissionIds: [], languages: ['fr'] } }),
+			membershipService.create({
+				user,
+				project,
+				grant: { roleId: Number(role.id), permissionIds: [], languages: ['fr'] },
+			}),
 			projectService.removeLanguage(project, 'fr'),
 		]);
 		const language = await project.related('languages').query().where('languageCode', 'fr').first();

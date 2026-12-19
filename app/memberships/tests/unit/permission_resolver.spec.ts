@@ -105,7 +105,7 @@ test.group('PermissionResolver', () => {
 			entityId: 1,
 		});
 		const ids = [valid, blocked, scoped, entity, specific, denied].map(({ id }) => Number(id));
-		const membership = await grantMembership(actor, []);
+		const membership = await Membership.create({ userId: actor.id, projectId: null });
 
 		await membership.related('permissions').sync(ids);
 

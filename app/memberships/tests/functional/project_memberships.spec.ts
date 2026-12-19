@@ -1,4 +1,5 @@
 import app from '@adonisjs/core/services/app';
+import mail from '@adonisjs/mail/services/main';
 import { Acl } from '@holoyan/adonisjs-permissions';
 import { test } from '@japa/runner';
 
@@ -415,15 +416,8 @@ test.group('Project memberships', () => {
 		const project = await ProjectFactory.create();
 		const manager = await createProjectManager(project);
 		const member = await UserFactory.create();
-		const membership = await membershipService.create({
-			user: member,
-			project,
-			grant: {
-				roleId: null,
-				permissionIds: [],
-				languages: [],
-			},
-		});
+		const role = await createRole('viewer', 'Viewer');
+		const membership = await grantRole({ user: member, role, project });
 
 		const response = await client
 			.put(`/projects/${project.id}/memberships/${membership.id}`)
@@ -549,5 +543,29 @@ test.group('Project memberships', () => {
 			.withCsrfToken();
 
 		response.assertStatus(404);
+	});
+	test('rejects invitation actions through routes belonging to another scope', async ({ client, assert }) => {
+		using fake = mail.fake();
+		const project = await ProjectFactory.create();
+		const other = await ProjectFactory.create();
+		const manager = await createUserWithGrants(['members.manage']);
+		const role = await createRole('viewer', 'Viewer');
+		const invitation = await invitationService.create({
+			email: 'project-invitee@example.test',
+			project,
+			grant: { roleId: Number(role.id), permissionIds: [], languages: [] },
+			invitedBy: manager,
+		});
+
+		for (const base of ['/admin', `/projects/${other.id}`]) {
+			const resend = await client.post(`${base}/invitations/${invitation.id}/resend`).loginAs(manager).withCsrfToken();
+			const remove = await client.delete(`${base}/invitations/${invitation.id}`).loginAs(manager).withCsrfToken();
+
+			resend.assertStatus(404);
+			remove.assertStatus(404);
+		}
+
+		fake.mails.assertNoneQueued();
+		assert.isNotNull(await Invitation.findBy('id', invitation.id));
 	});
 });

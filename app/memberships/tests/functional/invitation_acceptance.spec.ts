@@ -300,7 +300,7 @@ test.group('Invitation acceptance', () => {
 			grant: { roleId: Number(role.id), permissionIds: [], languages: [] },
 			invitedBy: await UserFactory.create(),
 		});
-		const failGrant = mock.method(MembershipService.prototype, 'create', async () => {
+		const failGrant = mock.method(Membership, 'create', async () => {
 			throw new Error('Membership write failed');
 		});
 

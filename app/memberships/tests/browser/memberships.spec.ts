@@ -1,6 +1,7 @@
 // oxlint-disable unbound-method
 
 import app from '@adonisjs/core/services/app';
+import mail from '@adonisjs/mail/services/main';
 import { Acl } from '@holoyan/adonisjs-permissions';
 import { test } from '@japa/runner';
 
@@ -11,6 +12,7 @@ import Membership from '#memberships/models/membership';
 import { createUserWithGrants, grantMembership, grantRole } from '#test-helpers/grants';
 import { createRole, createViewerRole } from '#test-helpers/roles';
 
+import InvitationNotification from '../../mails/invitation_notification.ts';
 import { InvitationService } from '../../services/invitation_service.ts';
 
 const invitationService = await app.container.make(InvitationService);
@@ -282,6 +284,81 @@ test.group('Memberships (browser)', () => {
 			['de-DE', 'es-419'],
 		);
 	});
+
+	for (const scope of ['global', 'project'] as const) {
+		test(`routes every membership panel action to its ${scope} scope`, async ({
+			visit,
+			route,
+			browserContext,
+			assert,
+		}) => {
+			using fake = mail.fake();
+			const project = scope === 'project' ? await ProjectFactory.create() : null;
+			const manager = await createUserWithGrants(['members.manage', 'project.view'], project);
+			const viewer = await createViewerRole();
+			const developer = await createRole('developer', 'Developer');
+			const member = await UserFactory.create();
+			const membership = await grantRole({ user: member, role: viewer, project });
+			const email = `${scope}-invitee@example.test`;
+
+			await visit(route('home'));
+			await browserContext.loginAs(manager);
+
+			const page = await visit(project ? route('projects.settings', { projectId: project.id }) : route('admin.index'));
+
+			await page.waitForLoadState('networkidle');
+
+			const memberRow = page.getByRole('row').filter({ hasText: member.email });
+			const dialog = page.getByRole('dialog');
+			const confirmation = page.getByRole('alertdialog');
+
+			await memberRow.getByRole('button', { name: 'Edit access' }).click();
+			await dialog.getByLabel('Role').click();
+			await page.getByRole('option', { name: 'Developer' }).click();
+			await dialog.getByRole('button', { name: 'Save changes' }).click();
+			await dialog.waitFor({ state: 'hidden' });
+
+			await membership.refresh();
+
+			assert.equal(membership.roleId, Number(developer.id));
+
+			await memberRow.getByRole('button', { name: 'Remove membership' }).click();
+			await confirmation.getByRole('button', { name: 'Remove', exact: true }).click();
+			await memberRow.waitFor({ state: 'hidden' });
+
+			assert.isNull(await Membership.findBy('id', membership.id));
+
+			await page.getByRole('button', { name: 'Invite user' }).click();
+			await dialog.getByLabel('Email').fill(email);
+			await dialog.getByLabel('Role').click();
+			await page.getByRole('option', { name: 'Viewer' }).click();
+			await dialog.getByLabel('Delivery').click();
+			await page.getByRole('option', { name: 'Copy link' }).click();
+			await dialog.getByRole('button', { name: 'Send invitation' }).click();
+			await dialog.getByRole('textbox', { name: 'Link' }).waitFor();
+			await dialog.getByRole('button', { name: 'Done' }).click();
+
+			const invitation = await Invitation.findByOrFail('email', email);
+
+			assert.equal(invitation.projectId, project?.id ?? null);
+
+			await page.getByRole('tab', { name: /Invitations/ }).click();
+
+			const invitationRow = page.getByRole('row').filter({ hasText: email });
+
+			await invitationRow.getByRole('button', { name: 'Resend email' }).click();
+			await page.getByText('Invitation email queued', { exact: true }).waitFor();
+
+			fake.mails.assertQueued(InvitationNotification, ({ message }) => message.hasTo(email));
+
+			await page.getByRole('tab', { name: /Invitations/ }).click();
+			await invitationRow.getByRole('button', { name: 'Remove invitation' }).click();
+			await confirmation.getByRole('button', { name: 'Remove', exact: true }).click();
+			await invitationRow.waitFor({ state: 'hidden' });
+
+			assert.isNull(await Invitation.findBy('id', invitation.id));
+		});
+	}
 
 	test('never exposes invitation data in plaintext browser history', async ({
 		visit,

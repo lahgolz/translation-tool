@@ -1,7 +1,7 @@
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database';
 import { ModelPermission } from '@holoyan/adonisjs-permissions';
 
-import Role from '../models/role.ts';
+import type Role from '../models/role.ts';
 
 export const DEFAULT_SCOPE = 'default';
 export const ROLE_MODEL_TYPE = 'roles';
@@ -12,15 +12,9 @@ export class RoleUnavailable extends Error {
 	}
 }
 
-export async function lockAssignedRole(roleId: number | null, transaction: TransactionClientContract) {
-	if (roleId === null) {
-		return;
-	}
-
-	const role = await Role.query({ client: transaction }).select('id').where('id', roleId).forUpdate().first();
-
-	if (!role) {
-		throw new RoleUnavailable();
+export async function lockRoleCatalogueForRead(transaction: TransactionClientContract) {
+	if (transaction.dialect.name === 'postgres') {
+		await transaction.rawQuery('LOCK TABLE roles IN SHARE MODE');
 	}
 }
 

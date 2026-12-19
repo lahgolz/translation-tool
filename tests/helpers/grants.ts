@@ -3,7 +3,6 @@ import { Acl } from '@holoyan/adonisjs-permissions';
 
 import { UserFactory } from '#database/factories/user_factory';
 import { MembershipService } from '#memberships/services/membership_service';
-import { isLanguageScopedRole } from '#permissions/lib/catalogue';
 import type Role from '#permissions/models/role';
 import type Project from '#projects/models/project';
 import type User from '#users/models/user';
@@ -26,17 +25,10 @@ export async function grantRole({
 	languages = [],
 }: {
 	user: User;
-	role: Pick<Role, 'id' | 'slug'>;
+	role: Pick<Role, 'id'>;
 	project?: Project | null;
 	languages?: string[];
 }) {
-	const requiresLanguages = project !== null && isLanguageScopedRole(role.slug);
-	const hasLanguages = languages.length > 0;
-
-	if (requiresLanguages !== hasLanguages) {
-		throw new Error('Language assignments require a language-scoped project role.');
-	}
-
 	return memberships.create({ user, project, grant: { roleId: Number(role.id), permissionIds: [], languages } });
 }
 

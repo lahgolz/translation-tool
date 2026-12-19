@@ -1,9 +1,9 @@
 import { inject } from '@adonisjs/core';
 
-import { hasActiveLanguages } from '#projects/lib/project_language_scope';
 import type User from '#users/models/user';
 
 import type Invitation from '../models/invitation.ts';
+import { GrantService } from './grant_service.ts';
 import { InvitationService, type InvitationFailure } from './invitation_service.ts';
 import { MembershipService } from './membership_service.ts';
 
@@ -12,6 +12,7 @@ export class InvitationAcceptanceService {
 	constructor(
 		private invitationService: InvitationService,
 		private membershipService: MembershipService,
+		private grantService: GrantService,
 	) {}
 
 	async statusOf(invitation: Invitation | null, user?: User | null): Promise<InvitationFailure | null> {
@@ -21,16 +22,10 @@ export class InvitationAcceptanceService {
 			return failure;
 		}
 
-		if (invitation.projectId !== null && invitation.languages.length > 0) {
-			const codes = invitation.languages.map((language) => language.languageCode);
+		const result = await this.grantService.invitationGrant(invitation);
 
-			if (!(await hasActiveLanguages(invitation.projectId, codes))) {
-				return 'languages_unavailable';
-			}
-		}
-
-		if (invitation.roleId === null && invitation.permissions.length === 0) {
-			return 'grant_unavailable';
+		if (!result.success) {
+			return result.failure;
 		}
 
 		return user && (await this.membershipService.hasAccess(user, invitation.project ?? null)) ? 'already_member' : null;

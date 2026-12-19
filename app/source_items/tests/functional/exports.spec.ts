@@ -489,7 +489,7 @@ test.group('Translation export', (group) => {
 		guest.assertHeader('location', '/login');
 
 		for (const grants of [[], ['project.view'], ['translation.export']]) {
-			const user = await createUserWithGrants(grants, project);
+			const user = grants.length === 0 ? await UserFactory.create() : await createUserWithGrants(grants, project);
 
 			const page = await client.get(`/projects/${project.id}/export`).loginAs(user);
 

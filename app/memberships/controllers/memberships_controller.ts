@@ -20,7 +20,7 @@ export default class MembershipsController {
 		const project = membershipProject(context);
 		const membership = await this.membershipQuery.findInScope(params.id, project);
 		const data = await request.validateUsing(updateMembershipValidator);
-		const result = await this.membershipService.updateFromInput({ membership, project, data, actor: user });
+		const result = await this.membershipService.updateFromInput({ membership, data, actor: user });
 
 		if (!result.success) {
 			session.flash('error', result.error);

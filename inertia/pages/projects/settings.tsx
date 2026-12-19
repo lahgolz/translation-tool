@@ -139,8 +139,7 @@ export default function ProjectsSettings({
 
 							<CardContent>
 								<MembershipsPanel
-									scope="project"
-									projectId={project.id}
+									scope={{ kind: 'project', projectId: project.id }}
 									memberships={memberships}
 									readOnlyMemberships={globalMemberships}
 									invitations={invitations}

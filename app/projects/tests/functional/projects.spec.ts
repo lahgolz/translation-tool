@@ -16,7 +16,7 @@ import Project from '#projects/models/project';
 import { ProjectService } from '#projects/services/project_service';
 import { SourceItemService } from '#source_items/services/source_item_service';
 import { PNG_BUFFER } from '#test-helpers/files';
-import { createUserWithGrants, grantMembership } from '#test-helpers/grants';
+import { createUserWithGrants, grantMembership, grantRole } from '#test-helpers/grants';
 import { createRole } from '#test-helpers/roles';
 
 const projectService = await app.container.make(ProjectService);
@@ -909,14 +909,14 @@ test.group('Projects', () => {
 
 		const manager = await createProjectManager();
 		const member = await UserFactory.create();
-		const membership = await grantMembership(member, ['project.view'], project);
-
-		await membership.related('languages').create({ languageCode: 'fr' });
+		const role = await createRole('translator', 'Translator');
+		const membership = await grantRole({ user: member, role, project, languages: ['fr'] });
+		const grant = { roleId: Number(role.id), permissionIds: [], languages: ['fr'] };
 
 		const invitation = await invitationService.create({
 			email: 'pending@example.test',
 			project,
-			grant: { roleId: null, permissionIds: [], languages: ['fr'] },
+			grant,
 			invitedBy: manager,
 		});
 		const remove = async () =>
@@ -939,7 +939,7 @@ test.group('Projects', () => {
 		const accepted = await invitationService.create({
 			email: 'accepted@example.test',
 			project,
-			grant: { roleId: null, permissionIds: [], languages: ['fr'] },
+			grant,
 			invitedBy: manager,
 		});
 		accepted.acceptedAt = DateTime.now();
@@ -949,7 +949,7 @@ test.group('Projects', () => {
 		const revoked = await invitationService.create({
 			email: 'revoked@example.test',
 			project,
-			grant: { roleId: null, permissionIds: [], languages: ['fr'] },
+			grant,
 			invitedBy: manager,
 		});
 		const pendingAgain = await remove();
@@ -980,7 +980,8 @@ test.group('Projects', () => {
 
 		const author = await UserFactory.create();
 		const user = await UserFactory.create();
-		const grant = { roleId: null, permissionIds: [], languages: ['fr'] };
+		const role = await createRole('reviewer', 'Reviewer');
+		const grant = { roleId: Number(role.id), permissionIds: [], languages: ['fr'] };
 		const invitation = await invitationService.create({ email: user.email, project, grant, invitedBy: author });
 
 		await project.related('languages').query().where('languageCode', 'fr').delete();

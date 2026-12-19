@@ -59,4 +59,55 @@ test.group('Concurrent invitation transitions', () => {
 
 		assert.equal(membership.roleId, accepted[0].invitation.roleId);
 	});
+
+	test('consumes one registration invitation once when two requests compete', async ({ assert }) => {
+		const role = await createViewerRole();
+		const invitation = await invitationService.create({
+			email: 'competing-registration@example.test',
+			project: null,
+			grant: { roleId: Number(role.id), permissionIds: [], languages: [] },
+			invitedBy: await UserFactory.create(),
+		});
+		const registration = { name: 'New Member', password: 'secret123' };
+		const results = await Promise.all([
+			invitationService.accept(invitation.token, registration),
+			invitationService.accept(invitation.token, registration),
+		]);
+
+		assert.lengthOf(
+			results.filter(({ success }) => success),
+			1,
+		);
+		assert.deepInclude(results, { success: false, failure: 'accepted' });
+
+		const accounts = await User.query().where('email', invitation.email);
+
+		assert.lengthOf(accounts, 1);
+		assert.lengthOf(await Membership.query().where('userId', accounts[0].id), 1);
+	});
+
+	test('serializes invitation revocation against registration and grant transfer', async ({ assert }) => {
+		const role = await createViewerRole();
+		const invitation = await invitationService.create({
+			email: 'competing-revocation@example.test',
+			project: null,
+			grant: { roleId: Number(role.id), permissionIds: [], languages: [] },
+			invitedBy: await UserFactory.create(),
+		});
+		const [accepted, revoked] = await Promise.all([
+			invitationService.accept(invitation.token, { name: 'New Member', password: 'secret123' }),
+			invitationService.remove(invitation),
+		]);
+
+		assert.equal(accepted.success, !revoked);
+
+		if (accepted.success) {
+			assert.isNotNull(accepted.invitation.acceptedAt);
+			assert.equal(accepted.membership.roleId, Number(role.id));
+		} else {
+			assert.equal(accepted.failure, 'not_found');
+			assert.isNull(await User.findBy('email', invitation.email));
+			assert.isNull(await Invitation.findBy('id', invitation.id));
+		}
+	});
 });
