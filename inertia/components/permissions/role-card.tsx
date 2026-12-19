@@ -1,9 +1,8 @@
-import { useRouter } from '@adonisjs/inertia/react';
 import { Trash2Icon } from 'lucide-react';
-import { useState } from 'react';
 
 import type { Data } from '#generated/data';
 
+import { urlFor } from '~/client';
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -19,30 +18,13 @@ import { Badge } from '~/components/ui/badge';
 import { Button } from '~/components/ui/button';
 import { Card, CardAction, CardDescription, CardHeader, CardTitle } from '~/components/ui/card';
 import { Popover, PopoverContent, PopoverTrigger } from '~/components/ui/popover';
+import { useConfirmedWrite } from '~/lib/use-confirmed-write';
 
 export function RoleCard({ role }: { role: Data.Permissions.Role }) {
-	const router = useRouter();
-
-	const [deleteOpen, setDeleteOpen] = useState(false);
-	const [deleting, setDeleting] = useState(false);
+	const deletion = useConfirmedWrite();
 
 	const handleDelete = () => {
-		setDeleting(true);
-
-		router.visit(
-			{ route: 'admin.roles.destroy', routeParams: { slug: role.slug } },
-			{
-				method: 'delete',
-				preserveScroll: true,
-				preserveState: true,
-				onSuccess: (page) => {
-					if (page.flash.success) {
-						setDeleteOpen(false);
-					}
-				},
-				onFinish: () => setDeleting(false),
-			},
-		);
+		void deletion.submit({ href: urlFor('admin.roles.destroy', { slug: role.slug }), method: 'delete' });
 	};
 
 	return (
@@ -58,7 +40,7 @@ export function RoleCard({ role }: { role: Data.Permissions.Role }) {
 
 				<CardAction className="flex items-center gap-2">
 					{role.canDelete && (
-						<AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+						<AlertDialog open={deletion.open} onOpenChange={deletion.onOpenChange}>
 							<AlertDialogTrigger render={<Button variant="ghost" size="icon-sm" />}>
 								<Trash2Icon />
 								<span className="sr-only">Delete role</span>
@@ -73,8 +55,8 @@ export function RoleCard({ role }: { role: Data.Permissions.Role }) {
 								</AlertDialogHeader>
 
 								<AlertDialogFooter>
-									<AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
-									<AlertDialogAction variant="destructive" disabled={deleting} onClick={handleDelete}>
+									<AlertDialogCancel disabled={deletion.pending}>Cancel</AlertDialogCancel>
+									<AlertDialogAction variant="destructive" disabled={deletion.pending} onClick={handleDelete}>
 										Delete role
 									</AlertDialogAction>
 								</AlertDialogFooter>

@@ -46,7 +46,8 @@ test.group('Memberships (browser)', () => {
 		await page.assertVisible(page.getByRole('button', { name: 'Invite user' }));
 	});
 
-	test('keeps the role deletion confirmation open when a membership blocks the deletion', async ({
+	test('keeps the role deletion confirmation open on failure and permits a single retry', async ({
+		assert,
 		visit,
 		route,
 		browserContext,
@@ -56,6 +57,11 @@ test.group('Memberships (browser)', () => {
 		const member = await UserFactory.create();
 		const membership = await grantRole({ user: member, role });
 
+		for (let index = 0; index < 5; index += 1) {
+			await createRole(`before-${index}`, `Before ${index}`);
+			await createRole(`following-${index}`, `Following ${index}`);
+		}
+
 		await visit(route('home'));
 		await browserContext.loginAs(manager);
 
@@ -63,23 +69,66 @@ test.group('Memberships (browser)', () => {
 
 		await page.waitForLoadState('networkidle');
 		await page.getByRole('tab', { name: 'Roles' }).click();
-		await page.getByRole('button', { name: 'Delete role' }).click();
+
+		const trigger = page
+			.locator('[data-slot="card"]')
+			.filter({ hasText: 'Custom reviewer' })
+			.getByRole('button', { name: 'Delete role' });
+
+		await trigger.scrollIntoViewIfNeeded();
+
+		const scroll = await page.evaluate<number>('window.scrollY');
+
+		assert.isAbove(scroll, 0);
+
+		await trigger.click();
 
 		const confirmation = page.getByRole('alertdialog');
 		const remove = confirmation.getByRole('button', { name: 'Delete role' });
+		let requests = 0;
 
+		page.on('request', (request) => {
+			if (request.method() === 'DELETE') {
+				requests += 1;
+			}
+		});
+
+		await page.evaluate(
+			"document.addEventListener('inertia:before', (event) => event.preventDefault(), { once: true })",
+		);
 		await remove.click();
 
-		await page.getByText('Reassign or remove members using this role before deleting it.').waitFor();
+		await page.assertVisible(confirmation);
+		assert.equal(requests, 0);
+
+		await page.route(
+			'**/admin/roles/custom-reviewer',
+			async (request) => {
+				await request.abort('failed');
+			},
+			{ times: 1 },
+		);
+		await remove.click();
+		await page.getByText('Could not complete the request. Please try again.').waitFor();
 
 		await page.assertVisible(confirmation);
 
-		await membership.delete();
 		await remove.click();
+		await page.getByText('Reassign or remove members using this role before deleting it.').waitFor();
+
+		await page.assertVisible(confirmation);
+		assert.equal(await page.evaluate<number>('window.scrollY'), scroll);
+
+		await membership.delete();
+		await remove.and(page.locator(':enabled')).waitFor();
+		await page.evaluate(
+			"(() => { const button = document.querySelector('[data-slot=alert-dialog-action]'); button.click(); button.click(); })()",
+		);
 		await confirmation.waitFor({ state: 'hidden' });
 		await page.getByText('Role deleted', { exact: true }).waitFor();
 
 		await page.assertNotExists(page.getByText('Custom reviewer', { exact: true }));
+		assert.equal(requests, 3);
 	});
 
 	test('invites a global member with a role from the admin panel', async ({ visit, route, browserContext }) => {

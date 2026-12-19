@@ -1,9 +1,8 @@
-import { useRouter } from '@adonisjs/inertia/react';
 import { StarIcon, Trash2Icon } from 'lucide-react';
-import { useState } from 'react';
 
 import type { Data } from '#generated/data';
 
+import { urlFor } from '~/client';
 import { FlagIcon } from '~/components/shared/flag-icon';
 import {
 	AlertDialog,
@@ -19,55 +18,27 @@ import {
 import { Button } from '~/components/ui/button';
 import { Card, CardAction, CardHeader, CardTitle } from '~/components/ui/card';
 import { languageChoice, formatLanguageLabel } from '~/lib/languages';
+import { useConfirmedWrite } from '~/lib/use-confirmed-write';
 
 export function LanguageListItem({ project, code }: { project: Data.Projects.Project; code: string }) {
-	const router = useRouter();
-
-	const [deleteOpen, setDeleteOpen] = useState(false);
-	const [deleting, setDeleting] = useState(false);
-	const [defaultOpen, setDefaultOpen] = useState(false);
-	const [settingDefault, setSettingDefault] = useState(false);
-
+	const deletion = useConfirmedWrite();
+	const defaultChange = useConfirmedWrite();
 	const isDefault = code === project.defaultLanguage;
 	const language = languageChoice(code);
 	const label = formatLanguageLabel(language);
 
 	const handleDelete = () => {
-		setDeleting(true);
-
-		router.visit(
-			{ route: 'projects.languages.destroy', routeParams: { projectId: project.id, language: code } },
-			{
-				method: 'delete',
-				preserveScroll: true,
-				preserveState: true,
-				onSuccess: (page) => {
-					if (page.flash.success) {
-						setDeleteOpen(false);
-					}
-				},
-				onFinish: () => setDeleting(false),
-			},
-		);
+		void deletion.submit({
+			href: urlFor('projects.languages.destroy', { projectId: project.id, language: code }),
+			method: 'delete',
+		});
 	};
 
 	const handleSetDefault = () => {
-		setSettingDefault(true);
-
-		router.visit(
-			{ route: 'projects.languages.default', routeParams: { projectId: project.id, language: code } },
-			{
-				method: 'put',
-				preserveScroll: true,
-				preserveState: true,
-				onSuccess: (page) => {
-					if (page.flash.success) {
-						setDefaultOpen(false);
-					}
-				},
-				onFinish: () => setSettingDefault(false),
-			},
-		);
+		void defaultChange.submit({
+			href: urlFor('projects.languages.default', { projectId: project.id, language: code }),
+			method: 'put',
+		});
 	};
 
 	return (
@@ -90,7 +61,7 @@ export function LanguageListItem({ project, code }: { project: Data.Projects.Pro
 						<span className="text-muted-foreground text-xs">Default</span>
 					) : (
 						<>
-							<AlertDialog open={defaultOpen} onOpenChange={setDefaultOpen}>
+							<AlertDialog open={defaultChange.open} onOpenChange={defaultChange.onOpenChange}>
 								<AlertDialogTrigger render={<Button variant="ghost" size="icon-xs" />}>
 									<StarIcon className="pointer-events-none" />
 									<span className="sr-only">Set {label} as default</span>
@@ -106,15 +77,15 @@ export function LanguageListItem({ project, code }: { project: Data.Projects.Pro
 									</AlertDialogHeader>
 
 									<AlertDialogFooter>
-										<AlertDialogCancel disabled={settingDefault}>Cancel</AlertDialogCancel>
-										<AlertDialogAction disabled={settingDefault} onClick={handleSetDefault}>
+										<AlertDialogCancel disabled={defaultChange.pending}>Cancel</AlertDialogCancel>
+										<AlertDialogAction disabled={defaultChange.pending} onClick={handleSetDefault}>
 											Change default language
 										</AlertDialogAction>
 									</AlertDialogFooter>
 								</AlertDialogContent>
 							</AlertDialog>
 
-							<AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+							<AlertDialog open={deletion.open} onOpenChange={deletion.onOpenChange}>
 								<AlertDialogTrigger render={<Button variant="ghost" size="icon-xs" />}>
 									<Trash2Icon className="pointer-events-none" />
 									<span className="sr-only">Remove {label}</span>
@@ -129,8 +100,8 @@ export function LanguageListItem({ project, code }: { project: Data.Projects.Pro
 									</AlertDialogHeader>
 
 									<AlertDialogFooter>
-										<AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
-										<AlertDialogAction variant="destructive" disabled={deleting} onClick={handleDelete}>
+										<AlertDialogCancel disabled={deletion.pending}>Cancel</AlertDialogCancel>
+										<AlertDialogAction variant="destructive" disabled={deletion.pending} onClick={handleDelete}>
 											Remove
 										</AlertDialogAction>
 									</AlertDialogFooter>

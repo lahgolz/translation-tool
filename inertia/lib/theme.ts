@@ -1,11 +1,6 @@
-import { createContext, useContext } from 'react';
+import { useSyncExternalStore } from 'react';
 
 export type Theme = 'light' | 'dark' | 'system';
-
-export type ThemeProviderState = {
-	theme: Theme;
-	setTheme: (theme: Theme) => void;
-};
 
 declare global {
 	var appTheme: {
@@ -15,30 +10,24 @@ declare global {
 	};
 }
 
-export function getThemeSnapshot(): Theme {
+function getThemeSnapshot(): Theme {
 	return globalThis.appTheme.getPreference();
 }
 
-export function subscribeToTheme(callback: () => void) {
+function subscribeToTheme(callback: () => void) {
 	return globalThis.appTheme.subscribe(callback);
 }
 
-export function getThemeServerSnapshot(): Theme {
+function getThemeServerSnapshot(): Theme {
 	return 'system';
 }
 
-export function setTheme(theme: Theme) {
+function setTheme(theme: Theme) {
 	globalThis.appTheme.setPreference(theme);
 }
 
-export const ThemeProviderContext = createContext<ThemeProviderState | undefined>(undefined);
-
 export function useTheme() {
-	const context = useContext(ThemeProviderContext);
+	const theme = useSyncExternalStore(subscribeToTheme, getThemeSnapshot, getThemeServerSnapshot);
 
-	if (!context) {
-		throw new Error('useTheme must be used within a ThemeProvider');
-	}
-
-	return context;
+	return { theme, setTheme };
 }

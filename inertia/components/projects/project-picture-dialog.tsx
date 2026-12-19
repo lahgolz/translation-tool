@@ -1,4 +1,3 @@
-import { useRouter } from '@adonisjs/inertia/react';
 import { cn } from 'cn';
 import { CloudUploadIcon, ImageIcon, Trash2Icon } from 'lucide-react';
 import { useState } from 'react';
@@ -6,6 +5,7 @@ import Cropper, { type Area } from 'react-easy-crop';
 
 import type { Data } from '#generated/data';
 
+import { urlFor } from '~/client';
 import { Button } from '~/components/ui/button';
 import {
 	Dialog,
@@ -16,6 +16,7 @@ import {
 	DialogTitle,
 } from '~/components/ui/dialog';
 import { FieldError } from '~/components/ui/field';
+import { useConfirmedWrite } from '~/lib/use-confirmed-write';
 
 async function loadImage(src: string) {
 	return new Promise<HTMLImageElement>((resolve, reject) => {
@@ -46,15 +47,11 @@ async function cropImageToBlob(src: string, area: Area) {
 }
 
 export function ProjectPictureDialog({ project }: { project: Data.Projects.Project }) {
-	const router = useRouter();
-
-	const [open, setOpen] = useState(false);
 	const [dragging, setDragging] = useState(false);
 	const [imageSrc, setImageSrc] = useState<string | null>(null);
 	const [crop, setCrop] = useState({ x: 0, y: 0 });
 	const [zoom, setZoom] = useState(1);
 	const [croppedArea, setCroppedArea] = useState<Area | null>(null);
-	const [processing, setProcessing] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 
 	const reset = () => {
@@ -66,13 +63,8 @@ export function ProjectPictureDialog({ project }: { project: Data.Projects.Proje
 		setDragging(false);
 	};
 
-	const handleOpenChange = (isOpen: boolean) => {
-		setOpen(isOpen);
-
-		if (!isOpen) {
-			reset();
-		}
-	};
+	const write = useConfirmedWrite(reset);
+	const processing = write.pending;
 
 	const loadFile = (file: File) => {
 		if (!file.type.startsWith('image/')) {
@@ -111,72 +103,42 @@ export function ProjectPictureDialog({ project }: { project: Data.Projects.Proje
 		}
 	};
 
-	const handleUpload = async () => {
+	const handleUpload = () => {
 		if (!imageSrc || !croppedArea) {
 			return;
 		}
 
-		setProcessing(true);
-		setError(null);
+		void write.submit({
+			href: urlFor('projects.picture.store', { projectId: project.id }),
+			method: 'post',
+			data: async () => {
+				setError(null);
 
-		try {
-			const blob = await cropImageToBlob(imageSrc, croppedArea);
-			const formData = new FormData();
+				const blob = await cropImageToBlob(imageSrc, croppedArea);
+				const formData = new FormData();
 
-			formData.append('picture', blob, 'picture.png');
+				formData.append('picture', blob, 'picture.png');
 
-			router.visit(
-				{ route: 'projects.picture.store', routeParams: { projectId: project.id } },
-				{
-					data: formData,
-					forceFormData: true,
-					preserveScroll: true,
-					preserveState: true,
-					onSuccess: (page) => {
-						if (page.flash.success) {
-							handleOpenChange(false);
-						}
-					},
-					onError: (errors) =>
-						setError(
-							typeof errors.picture === 'string' ? errors.picture : 'Could not upload the picture. Please try again.',
-						),
-					onFinish: () => setProcessing(false),
-				},
-			);
-		} catch {
-			setError('Could not process the image. Please try a different one.');
-			setProcessing(false);
-		}
+				return formData;
+			},
+			onPreparationError: () => setError('Could not process the image. Please try a different one.'),
+			onError: (errors) => setError(errors.picture ?? 'Could not upload the picture. Please try again.'),
+		});
 	};
 
 	const handleDelete = () => {
-		setProcessing(true);
-
-		router.visit(
-			{ route: 'projects.picture.destroy', routeParams: { projectId: project.id } },
-			{
-				preserveScroll: true,
-				preserveState: true,
-				onSuccess: (page) => {
-					if (page.flash.success) {
-						handleOpenChange(false);
-					}
-				},
-				onError: (errors) =>
-					setError(
-						typeof errors.picture === 'string' ? errors.picture : 'Could not remove the picture. Please try again.',
-					),
-				onFinish: () => setProcessing(false),
-			},
-		);
+		void write.submit({
+			href: urlFor('projects.picture.destroy', { projectId: project.id }),
+			method: 'delete',
+			onError: (errors) => setError(errors.picture ?? 'Could not remove the picture. Please try again.'),
+		});
 	};
 
 	return (
-		<Dialog open={open} onOpenChange={handleOpenChange}>
+		<Dialog open={write.open} onOpenChange={write.onOpenChange}>
 			<button
 				type="button"
-				onClick={() => setOpen(true)}
+				onClick={() => write.onOpenChange(true)}
 				aria-label="Change project picture"
 				className="group relative size-20 shrink-0 overflow-hidden rounded-lg"
 			>

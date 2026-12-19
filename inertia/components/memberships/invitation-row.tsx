@@ -28,6 +28,7 @@ import {
 } from '~/components/ui/dialog';
 import { Input } from '~/components/ui/input';
 import { TableCell, TableRow } from '~/components/ui/table';
+import { useConfirmedWrite } from '~/lib/use-confirmed-write';
 import { formatDate } from '~/lib/utils';
 
 interface InvitationRowProps {
@@ -55,12 +56,11 @@ async function retrieveInvitationLink(url: string) {
 
 export function InvitationRow({ invitation, copyUrl, resendUrl, destroyUrl }: InvitationRowProps) {
 	const router = useRouter();
+	const removal = useConfirmedWrite();
 
-	const [deleteOpen, setDeleteOpen] = useState(false);
 	const [resending, setResending] = useState(false);
 	const [copying, setCopying] = useState(false);
 	const [manualLink, setManualLink] = useState<string | null>(null);
-	const [removing, setRemoving] = useState(false);
 
 	const handleResend = () => {
 		setResending(true);
@@ -102,22 +102,7 @@ export function InvitationRow({ invitation, copyUrl, resendUrl, destroyUrl }: In
 	};
 
 	const handleRemove = () => {
-		setRemoving(true);
-
-		router.visit(
-			{ href: destroyUrl },
-			{
-				method: 'delete',
-				preserveScroll: true,
-				preserveState: true,
-				onSuccess: (page) => {
-					if (page.flash.success) {
-						setDeleteOpen(false);
-					}
-				},
-				onFinish: () => setRemoving(false),
-			},
-		);
+		void removal.submit({ href: destroyUrl, method: 'delete' });
 	};
 
 	return (
@@ -204,7 +189,7 @@ export function InvitationRow({ invitation, copyUrl, resendUrl, destroyUrl }: In
 						</DialogContent>
 					</Dialog>
 
-					<AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+					<AlertDialog open={removal.open} onOpenChange={removal.onOpenChange}>
 						<AlertDialogTrigger render={<Button variant="ghost" size="icon-sm" />}>
 							<Trash2Icon />
 							<span className="sr-only">Remove invitation</span>
@@ -217,8 +202,8 @@ export function InvitationRow({ invitation, copyUrl, resendUrl, destroyUrl }: In
 							</AlertDialogHeader>
 
 							<AlertDialogFooter>
-								<AlertDialogCancel disabled={removing}>Cancel</AlertDialogCancel>
-								<AlertDialogAction variant="destructive" disabled={removing} onClick={handleRemove}>
+								<AlertDialogCancel disabled={removal.pending}>Cancel</AlertDialogCancel>
+								<AlertDialogAction variant="destructive" disabled={removal.pending} onClick={handleRemove}>
 									Remove
 								</AlertDialogAction>
 							</AlertDialogFooter>

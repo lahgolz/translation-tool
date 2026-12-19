@@ -68,4 +68,25 @@ test.group('Theme (browser)', () => {
 		await page.emulateMedia({ colorScheme: 'light' });
 		await page.locator('html:not(.dark)').waitFor({ state: 'attached' });
 	});
+
+	test('keeps theme choices usable when storage is unavailable', async ({ visit, route, browserContext }) => {
+		await visit(route('home'));
+		await browserContext.loginAs(await createTestUser());
+
+		const page = await browserContext.newPage();
+
+		await page.emulateMedia({ colorScheme: 'dark' });
+		await page.addInitScript(
+			"Object.defineProperty(window, 'localStorage', { configurable: true, get() { throw new Error('Storage unavailable'); } })",
+		);
+		await page.goto(route('projects.index'), { waitUntil: 'networkidle' });
+		await page.locator('html.dark').waitFor({ state: 'attached' });
+
+		await page.getByRole('button', { name: 'Open user menu' }).click();
+		await page.getByRole('menuitemradio', { name: 'Light' }).click();
+		await page.locator('html:not(.dark)').waitFor({ state: 'attached' });
+
+		await page.reload({ waitUntil: 'networkidle' });
+		await page.locator('html.dark').waitFor({ state: 'attached' });
+	});
 });

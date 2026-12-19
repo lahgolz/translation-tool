@@ -1,4 +1,4 @@
-import { Form, useRouter } from '@adonisjs/inertia/react';
+import { Form } from '@adonisjs/inertia/react';
 import { PencilIcon, Trash2Icon } from 'lucide-react';
 import { useState } from 'react';
 
@@ -30,6 +30,7 @@ import {
 } from '~/components/ui/dialog';
 import { FieldGroup } from '~/components/ui/field';
 import { TableCell, TableRow } from '~/components/ui/table';
+import { useConfirmedWrite } from '~/lib/use-confirmed-write';
 import { formatDate } from '~/lib/utils';
 
 interface MembershipRowProps {
@@ -56,16 +57,10 @@ export function MembershipRow({
 	updateUrl,
 	destroyUrl,
 }: MembershipRowProps) {
-	const router = useRouter();
+	const removal = useConfirmedWrite();
 
 	const [editOpen, setEditOpen] = useState(false);
-	const [deleteOpen, setDeleteOpen] = useState(false);
-	const [removing, setRemoving] = useState(false);
 	const [grant, setGrant] = useState<GrantValue>(() => grantValueFrom(membership));
-
-	const retainedPermissions = membership.permissions.filter(({ slug }) =>
-		permissionOptions.every((option) => option.slug !== slug),
-	);
 
 	const handleEditOpenChange = (isOpen: boolean) => {
 		setEditOpen(isOpen);
@@ -76,27 +71,14 @@ export function MembershipRow({
 	};
 
 	const handleRemove = () => {
-		if (!destroyUrl) {
-			return;
+		if (destroyUrl) {
+			void removal.submit({ href: destroyUrl, method: 'delete' });
 		}
-
-		setRemoving(true);
-
-		router.visit(
-			{ href: destroyUrl },
-			{
-				method: 'delete',
-				preserveScroll: true,
-				preserveState: true,
-				onSuccess: (page) => {
-					if (page.flash.success) {
-						setDeleteOpen(false);
-					}
-				},
-				onFinish: () => setRemoving(false),
-			},
-		);
 	};
+
+	const retainedPermissions = membership.permissions.filter(({ slug }) =>
+		permissionOptions.every((option) => option.slug !== slug),
+	);
 
 	return (
 		<TableRow>
@@ -202,7 +184,7 @@ export function MembershipRow({
 							</DialogContent>
 						</Dialog>
 
-						<AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+						<AlertDialog open={removal.open} onOpenChange={removal.onOpenChange}>
 							<AlertDialogTrigger render={<Button variant="ghost" size="icon-sm" />}>
 								<Trash2Icon />
 								<span className="sr-only">Remove membership</span>
@@ -218,8 +200,8 @@ export function MembershipRow({
 								</AlertDialogHeader>
 
 								<AlertDialogFooter>
-									<AlertDialogCancel disabled={removing}>Cancel</AlertDialogCancel>
-									<AlertDialogAction variant="destructive" disabled={removing} onClick={handleRemove}>
+									<AlertDialogCancel disabled={removal.pending}>Cancel</AlertDialogCancel>
+									<AlertDialogAction variant="destructive" disabled={removal.pending} onClick={handleRemove}>
 										Remove
 									</AlertDialogAction>
 								</AlertDialogFooter>
