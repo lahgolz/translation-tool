@@ -194,6 +194,12 @@ const routes = {
     tokens: [[0,"admin"],[0,"invitations"]],
     types: placeholder as Registry['admin.invitations.store']['types'],
   },
+  'admin.invitations.link': {
+    methods: ["GET","HEAD"],
+    pattern: '/admin/invitations/:id/link',
+    tokens: [[0,"admin"],[0,"invitations"],[1,"id"],[0,"link"]],
+    types: placeholder as Registry['admin.invitations.link']['types'],
+  },
   'admin.invitations.resend': {
     methods: ["POST"],
     pattern: '/admin/invitations/:id/resend',
@@ -223,6 +229,12 @@ const routes = {
     pattern: '/projects/:projectId/invitations',
     tokens: [[0,"projects"],[1,"projectId"],[0,"invitations"]],
     types: placeholder as Registry['projects.invitations.store']['types'],
+  },
+  'projects.invitations.link': {
+    methods: ["GET","HEAD"],
+    pattern: '/projects/:projectId/invitations/:id/link',
+    tokens: [[0,"projects"],[1,"projectId"],[0,"invitations"],[1,"id"],[0,"link"]],
+    types: placeholder as Registry['projects.invitations.link']['types'],
   },
   'projects.invitations.resend': {
     methods: ["POST"],

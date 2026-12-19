@@ -346,6 +346,17 @@ test.group('Memberships (browser)', () => {
 
 			const invitationRow = page.getByRole('row').filter({ hasText: email });
 
+			await page.evaluate(`Object.defineProperty(navigator, 'clipboard', {
+				configurable: true,
+				value: { writeText: async (value) => { window.copiedInvitationLink = value; } },
+			})`);
+			await invitationRow.getByRole('button', { name: 'Copy invitation link' }).click();
+			await page.getByText('Invitation link copied', { exact: true }).waitFor();
+
+			const clipboard = await page.evaluate('window.copiedInvitationLink');
+
+			assert.equal(clipboard, invitationService.linkFor(invitation));
+
 			await invitationRow.getByRole('button', { name: 'Resend email' }).click();
 			await page.getByText('Invitation email queued', { exact: true }).waitFor();
 
@@ -359,6 +370,45 @@ test.group('Memberships (browser)', () => {
 			assert.isNull(await Invitation.findBy('id', invitation.id));
 		});
 	}
+
+	test('does not copy an invitation revoked after the membership panel opened', async ({
+		visit,
+		route,
+		browserContext,
+		assert,
+	}) => {
+		const manager = await createManager();
+		const role = await createViewerRole();
+		const invitation = await invitationService.create({
+			email: 'stale-link@example.test',
+			project: null,
+			grant: { roleId: Number(role.id), permissionIds: [], languages: [] },
+			invitedBy: manager,
+		});
+
+		await visit(route('home'));
+		await browserContext.loginAs(manager);
+
+		const page = await visit(route('admin.index'));
+
+		await page.waitForLoadState('networkidle');
+		await page.getByRole('tab', { name: /Invitations/ }).click();
+		await page.getByText(invitation.email, { exact: true }).waitFor();
+		await page.evaluate(`Object.defineProperty(navigator, 'clipboard', {
+			configurable: true,
+			value: { writeText: async (value) => { window.copiedInvitationLink = value; } },
+		})`);
+
+		await invitationService.remove(invitation);
+		await page
+			.getByRole('row')
+			.filter({ hasText: invitation.email })
+			.getByRole('button', { name: 'Copy invitation link' })
+			.click();
+		await page.getByText('This invitation link is no longer active.', { exact: true }).waitFor();
+
+		assert.isUndefined(await page.evaluate('window.copiedInvitationLink'));
+	});
 
 	test('never exposes invitation data in plaintext browser history', async ({
 		visit,

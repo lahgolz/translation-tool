@@ -10,7 +10,7 @@ const grantFields = {
 };
 
 export const inviteMemberValidator = vine.create({
-	email: vine.string().trim().email().normalizeEmail(),
+	email: vine.string().trim().email(),
 	delivery: vine.enum(['email', 'link']),
 	...grantFields,
 });

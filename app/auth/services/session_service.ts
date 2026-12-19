@@ -2,6 +2,7 @@ import { errors } from '@adonisjs/auth';
 import type { HttpContext } from '@adonisjs/core/http';
 import limiter from '@adonisjs/limiter/services/main';
 
+import { normalizeAccountEmail } from '#users/lib/account_email';
 import User, { INITIAL_AUTH_VERSION } from '#users/models/user';
 
 const MAX_LOGIN_ATTEMPTS = 5;
@@ -28,10 +29,13 @@ export class SessionService {
 		ip: string;
 	}): Promise<LoginResult> {
 		const loginLimiter = limiter.use({ requests: MAX_LOGIN_ATTEMPTS, duration: '1 min', blockDuration: '20 mins' });
-		const key = `${flow}_${ip}_${email}`;
+		const canonicalEmail = normalizeAccountEmail(email);
+		const key = `${flow}_${ip}_${canonicalEmail}`;
 
 		try {
-			const [limitError, user] = await loginLimiter.penalize(key, async () => User.verifyCredentials(email, password));
+			const [limitError, user] = await loginLimiter.penalize(key, async () =>
+				User.verifyCredentials(canonicalEmail, password),
+			);
 
 			if (limitError) {
 				return { status: 'limited', availableIn: limitError.response.availableIn };

@@ -411,6 +411,19 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/memberships/controllers/invitations_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
+  'admin.invitations.link': {
+    methods: ["GET","HEAD"]
+    pattern: '/admin/invitations/:id/link'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#app/memberships/controllers/invitations_controller').default['link']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/memberships/controllers/invitations_controller').default['link']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/memberships/controllers/invitations_controller').default['link']>>>
+    }
+  }
   'admin.invitations.resend': {
     methods: ["POST"]
     pattern: '/admin/invitations/:id/resend'
@@ -474,6 +487,19 @@ export interface Registry {
       response: ExtractResponse<Awaited<ReturnType<import('#app/memberships/controllers/invitations_controller').default['store']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/memberships/controllers/invitations_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/memberships/controllers/invitations_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'projects.invitations.link': {
+    methods: ["GET","HEAD"]
+    pattern: '/projects/:projectId/invitations/:id/link'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue, ParamValue]
+      params: { projectId: ParamValue; id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#app/memberships/controllers/invitations_controller').default['link']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/memberships/controllers/invitations_controller').default['link']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/memberships/controllers/invitations_controller').default['link']>>>
     }
   }
   'projects.invitations.resend': {

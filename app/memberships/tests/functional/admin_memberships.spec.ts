@@ -24,7 +24,7 @@ async function createManager() {
 }
 
 test.group('Admin memberships', () => {
-	test('lists global members and pending invitations on the admin page', async ({ client }) => {
+	test('lists global members and pending invitations without their links', async ({ client, assert }) => {
 		const manager = await createManager();
 		const otherUser = await UserFactory.create();
 		const role = await createRole('viewer', 'Viewer');
@@ -53,6 +53,8 @@ test.group('Admin memberships', () => {
 			memberships: [{ id: membership.id, isGlobal: true, role: { slug: 'viewer' } }],
 			invitations: [{ id: invitation.id, email: 'invitee@example.com', isGlobal: true }],
 		});
+		assert.notInclude(JSON.stringify(response.inertiaProps), invitation.token);
+		assert.notProperty(response.inertiaProps.invitations[0], 'url');
 	});
 
 	test('enforces one global membership per user', async ({ assert }) => {
@@ -304,6 +306,89 @@ test.group('Admin memberships', () => {
 
 		assert.deepInclude(invitation, { token, projectId, roleId });
 		assert.equal(invitation.expiresAt.toMillis(), expiresAt.toMillis());
+	});
+
+	test('returns an active invitation link only through the authorized copy action', async ({ client, assert }) => {
+		const manager = await createManager();
+		const viewer = await createRole('viewer', 'Viewer');
+		const invitation = await invitationService.create({
+			email: 'copy@example.com',
+			project: null,
+			grant: { roleId: Number(viewer.id), permissionIds: [], languages: [] },
+			invitedBy: manager,
+		});
+		const url = `/admin/invitations/${invitation.id}/link`;
+
+		const copied = await client.get(url).loginAs(manager).header('Accept', 'application/json');
+
+		copied.assertStatus(200);
+		copied.assertHeader('cache-control', 'no-store');
+		copied.assertBody({ url: invitationService.linkFor(invitation) });
+
+		const guest = await client.get(url).redirects(0);
+		const unauthorized = await client
+			.get(url)
+			.loginAs(await UserFactory.create())
+			.redirects(0);
+
+		guest.assertHeader('location', '/login');
+		unauthorized.assertStatus(302);
+		assert.notInclude(JSON.stringify(unauthorized.body()), invitation.token);
+
+		invitation.expiresAt = DateTime.now().minus({ days: 1 });
+
+		await invitation.save();
+
+		const expired = await client.get(url).loginAs(manager).header('Accept', 'application/json');
+
+		expired.assertStatus(410);
+		expired.assertHeader('cache-control', 'no-store');
+		assert.notProperty(expired.body(), 'url');
+
+		invitation.expiresAt = DateTime.now().plus({ days: 1 });
+		invitation.acceptedAt = DateTime.now();
+
+		await invitation.save();
+
+		const accepted = await client.get(url).loginAs(manager).header('Accept', 'application/json');
+
+		accepted.assertStatus(410);
+		assert.notProperty(accepted.body(), 'url');
+
+		await invitation.delete();
+
+		const revoked = await client.get(url).loginAs(manager).header('Accept', 'application/json');
+
+		revoked.assertStatus(404);
+		assert.notInclude(JSON.stringify(revoked.body()), invitation.token);
+	});
+
+	test('preserves provider-specific aliases when issuing invitations', async ({ client, assert }) => {
+		const manager = await createManager();
+		const role = await createRole('viewer', 'Viewer');
+
+		for (const email of [' First.Last+Team@GMAIL.COM ', 'firstlast@gmail.com']) {
+			const response = await client
+				.post('/admin/invitations')
+				.loginAs(manager)
+				.redirects(0)
+				.withCsrfToken()
+				.form({
+					email,
+					delivery: 'link',
+					mode: 'role',
+					roleId: String(role.id),
+				});
+
+			response.assertFlashMessage('success', 'Invitation created. Copy the link to share it.');
+		}
+
+		const issued = await Invitation.query().orderBy('email');
+
+		assert.sameMembers(
+			issued.map(({ email }) => email),
+			['first.last+team@gmail.com', 'firstlast@gmail.com'],
+		);
 	});
 
 	test('refuses to queue email for an expired or accepted invitation', async ({ client }) => {

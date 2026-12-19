@@ -6,6 +6,7 @@ export function membershipUrls(scope: MembershipScope) {
 	if (scope.kind === 'global') {
 		return {
 			inviteUrl: urlFor('admin.invitations.store'),
+			copyInvitationUrl: (id: number) => urlFor('admin.invitations.link', { id }),
 			resendInvitationUrl: (id: number) => urlFor('admin.invitations.resend', { id }),
 			destroyInvitationUrl: (id: number) => urlFor('admin.invitations.destroy', { id }),
 			updateMembershipUrl: (id: number) => urlFor('admin.memberships.update', { id }),
@@ -17,6 +18,7 @@ export function membershipUrls(scope: MembershipScope) {
 
 	return {
 		inviteUrl: urlFor('projects.invitations.store', { projectId }),
+		copyInvitationUrl: (id: number) => urlFor('projects.invitations.link', { projectId, id }),
 		resendInvitationUrl: (id: number) => urlFor('projects.invitations.resend', { projectId, id }),
 		destroyInvitationUrl: (id: number) => urlFor('projects.invitations.destroy', { projectId, id }),
 		updateMembershipUrl: (id: number) => urlFor('projects.memberships.update', { projectId, id }),

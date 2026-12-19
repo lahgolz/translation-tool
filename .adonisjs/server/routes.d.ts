@@ -35,11 +35,13 @@ export type ScannedRoutes = {
     'admin.roles.destroy': { paramsTuple: [ParamValue]; params: {'slug': ParamValue} }
     'admin.index': { paramsTuple?: []; params?: {} }
     'admin.invitations.store': { paramsTuple?: []; params?: {} }
+    'admin.invitations.link': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.invitations.resend': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.invitations.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.memberships.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'admin.memberships.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'projects.invitations.store': { paramsTuple: [ParamValue]; params: {'projectId': ParamValue} }
+    'projects.invitations.link': { paramsTuple: [ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue} }
     'projects.invitations.resend': { paramsTuple: [ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue} }
     'projects.invitations.destroy': { paramsTuple: [ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue} }
     'projects.memberships.update': { paramsTuple: [ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue} }
@@ -71,6 +73,8 @@ export type ScannedRoutes = {
     'projects.translations.index': { paramsTuple: [ParamValue]; params: {'projectId': ParamValue} }
     'admin.roles.create': { paramsTuple?: []; params?: {} }
     'admin.index': { paramsTuple?: []; params?: {} }
+    'admin.invitations.link': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'projects.invitations.link': { paramsTuple: [ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue} }
     'invitations.show': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'projects.index': { paramsTuple?: []; params?: {} }
     'projects.create': { paramsTuple?: []; params?: {} }
@@ -90,6 +94,8 @@ export type ScannedRoutes = {
     'projects.translations.index': { paramsTuple: [ParamValue]; params: {'projectId': ParamValue} }
     'admin.roles.create': { paramsTuple?: []; params?: {} }
     'admin.index': { paramsTuple?: []; params?: {} }
+    'admin.invitations.link': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'projects.invitations.link': { paramsTuple: [ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue} }
     'invitations.show': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'projects.index': { paramsTuple?: []; params?: {} }
     'projects.create': { paramsTuple?: []; params?: {} }

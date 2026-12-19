@@ -23,7 +23,7 @@ export default class CreateAdminSeeder extends BaseSeeder {
 			}
 
 			const email = env.get('DEFAULT_ADMIN_EMAIL');
-			const existing = await User.findBy('email', email, { client });
+			const existing = await User.findByEmail(email, client);
 
 			if (existing) {
 				if (!(await Acl.model(existing).withQueryOptions({ client }).hasRole(ADMIN_ROLE.slug))) {

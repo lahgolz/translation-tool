@@ -12,6 +12,7 @@ import Invitation from '../models/invitation.ts';
 import Membership from '../models/membership.ts';
 import { invitationStatus, InvitationQuery, type InvitationFailure } from '../queries/invitation_query.ts';
 import { GrantService, type GrantInput, type ResolvedGrant } from './grant_service.ts';
+import { PermissionResolver } from './permission_resolver.ts';
 
 const TOKEN_BYTES = 32;
 const INVITATION_TTL_DAYS = 7;
@@ -31,11 +32,16 @@ export type InvitationAcceptance =
 	| { success: true; invitation: Invitation; membership: Membership; user: User }
 	| { success: false; failure: InvitationFailure };
 
+type InvitationEligibility =
+	| { success: true; invitation: Invitation; mode: 'confirm' | 'login' | 'register'; grant: ResolvedGrant }
+	| { success: false; failure: InvitationFailure };
+
 @inject()
 export class MembershipService {
 	constructor(
 		private grantService: GrantService,
 		private invitationQuery: InvitationQuery,
+		private permissionResolver: PermissionResolver,
 	) {}
 
 	listFor(project: Project | null) {
@@ -57,14 +63,10 @@ export class MembershipService {
 		return (project ? query.where('projectId', project.id) : query.whereNull('projectId')).first();
 	}
 
-	async hasAccess(user: User, project: Project | null, client?: QueryClientContract) {
-		const hasGlobalAccess = await this.findFor(user, null, client);
+	async inspectInvitation(token: string, user: User | null) {
+		const invitation = await this.invitationQuery.findByToken(token);
 
-		if (hasGlobalAccess) {
-			return true;
-		}
-
-		return project ? Boolean(await this.findFor(user, project, client)) : false;
+		return this.evaluateInvitation(invitation, user);
 	}
 
 	async create({ user, project, grant }: { user: User; project: Project | null; grant: ResolvedGrant }) {
@@ -185,7 +187,7 @@ export class MembershipService {
 			return { success: false, failure: 'not_found' };
 		}
 
-		return withMembershipRecipients([pending.email], async (transaction) => {
+		const accepted = await withMembershipRecipients<InvitationAcceptance>([pending.email], async (transaction) => {
 			const invitation = await this.invitationQuery.findByToken(token, transaction);
 			const user = recipient instanceof User ? recipient : null;
 			const failure = invitationStatus(invitation, user);
@@ -196,17 +198,13 @@ export class MembershipService {
 
 			await lockGrantScope(invitation.projectId, transaction);
 
-			const result = await this.grantService.invitationGrant(invitation, transaction);
+			const result = await this.evaluateInvitation(invitation, user, transaction);
 
 			if (!result.success) {
 				return result;
 			}
 
-			if (user && (await this.hasAccess(user, invitation.project ?? null, transaction))) {
-				return { success: false, failure: 'already_member' };
-			}
-
-			if (!user && (await User.findBy('email', invitation.email, { client: transaction }))) {
+			if (!user && result.mode === 'login') {
 				return { success: false, failure: 'account_exists' };
 			}
 
@@ -232,6 +230,12 @@ export class MembershipService {
 
 			return { success: true, invitation, membership, user: account };
 		});
+
+		if (accepted.success) {
+			this.permissionResolver.refresh(accepted.user);
+		}
+
+		return accepted;
 	}
 
 	async removeInvitation(invitation: Invitation) {
@@ -245,13 +249,43 @@ export class MembershipService {
 		});
 	}
 
+	private async evaluateInvitation(
+		invitation: Invitation | null,
+		user: User | null,
+		client?: QueryClientContract,
+	): Promise<InvitationEligibility> {
+		const failure = invitationStatus(invitation, user);
+
+		if (failure || !invitation) {
+			return { success: false, failure: failure ?? 'not_found' };
+		}
+
+		const result = await this.grantService.invitationGrant(invitation, client);
+
+		if (!result.success) {
+			return result;
+		}
+
+		if (user && (await this.findFor(user, invitation.project ?? null, client))) {
+			return { success: false, failure: 'already_member' };
+		}
+
+		if (user) {
+			return { success: true, invitation, mode: 'confirm', grant: result.grant };
+		}
+
+		const mode = (await User.findByEmail(invitation.email, client)) ? 'login' : 'register';
+
+		return { success: true, invitation, mode, grant: result.grant };
+	}
+
 	private async insertInvitation(
 		{ email, project, grant, invitedBy }: InvitationGrant,
 		transaction: TransactionClientContract,
 	) {
-		const invitedUser = await User.findBy('email', email, { client: transaction });
+		const invitedUser = await User.findByEmail(email, transaction);
 
-		if (invitedUser && (await this.hasAccess(invitedUser, project, transaction))) {
+		if (invitedUser && (await this.findFor(invitedUser, project, transaction))) {
 			throw new RecipientAlreadyMember(project);
 		}
 

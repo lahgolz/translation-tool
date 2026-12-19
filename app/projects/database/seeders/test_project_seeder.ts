@@ -6,6 +6,7 @@ import type { SourceItemLifecycleState, TranslationState } from '#source_items/l
 import { SourceItemService } from '#source_items/services/source_item_service';
 import { TranslationService } from '#source_items/services/translation_service';
 import env from '#start/env';
+import { normalizeAccountEmail } from '#users/lib/account_email';
 import User from '#users/models/user';
 
 import Project from '../../models/project.ts';
@@ -68,7 +69,7 @@ export default class TestProjectSeeder extends BaseSeeder {
 			return;
 		}
 
-		const admin = await User.findByOrFail('email', env.get('DEFAULT_ADMIN_EMAIL'));
+		const admin = await User.findByOrFail('email', normalizeAccountEmail(env.get('DEFAULT_ADMIN_EMAIL')));
 		const sourceItems = await app.container.make(SourceItemService);
 		const translations = await app.container.make(TranslationService);
 

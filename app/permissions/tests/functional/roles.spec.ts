@@ -339,6 +339,10 @@ test.group('Roles admin', () => {
 	test('retries admin provisioning after a failed role assignment', async ({ assert, cleanup }) => {
 		const seeder = new CreateAdminSeeder(database.connection());
 		const email = env.get('DEFAULT_ADMIN_EMAIL');
+
+		env.set('DEFAULT_ADMIN_EMAIL', ` ${email.toUpperCase()} `);
+		cleanup(() => env.set('DEFAULT_ADMIN_EMAIL', email));
+
 		let shouldFailAssignment = true;
 		const rejectAssignment = () => {
 			if (shouldFailAssignment) {
@@ -352,22 +356,40 @@ test.group('Roles admin', () => {
 		});
 
 		await assert.rejects(async () => seeder.run(), 'Role assignment failed');
-		assert.isNull(await User.findBy('email', email));
+		assert.isNull(await User.findByEmail(email));
 		assert.isNull(await Role.findBy('slug', 'admin'));
 
 		shouldFailAssignment = false;
 
 		await seeder.run();
 
-		const admin = await User.findByOrFail('email', email);
+		const admin = await User.findByOrFail('email', email.trim().toLowerCase());
 
 		assert.isTrue(await admin.hasRole('admin'));
 
 		await seeder.run();
 
-		const seededAgain = await User.findByOrFail('email', email);
+		const seededAgain = await User.findByOrFail('email', email.trim().toLowerCase());
 
 		assert.equal(seededAgain.id, admin.id);
+	});
+
+	test('does not provision an admin over an existing normalized account', async ({ assert, cleanup }) => {
+		const existing = await UserFactory.merge({ email: 'existing-admin@example.test' }).create();
+		const original = env.get('DEFAULT_ADMIN_EMAIL');
+
+		env.set('DEFAULT_ADMIN_EMAIL', ' EXISTING-ADMIN@EXAMPLE.TEST ');
+		cleanup(() => env.set('DEFAULT_ADMIN_EMAIL', original));
+
+		const seeder = new CreateAdminSeeder(database.connection());
+
+		await assert.rejects(
+			async () => seeder.run(),
+			'The default Admin email belongs to an existing account without the Admin role.',
+		);
+
+		assert.isFalse(await existing.hasRole('admin'));
+		assert.lengthOf(await User.query().where('email', existing.email), 1);
 	});
 
 	test('rolls back catalogue changes when a custom role occupies a built-in name', async ({ assert }) => {

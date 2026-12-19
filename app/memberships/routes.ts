@@ -20,6 +20,7 @@ function registerMembershipActions() {
 	router
 		.group(() => {
 			router.post('/', [controllers.memberships.Invitations, 'store']).as('store');
+			router.get('/:id/link', [controllers.memberships.Invitations, 'link']).as('link');
 			router.post('/:id/resend', [controllers.memberships.Invitations, 'resend']).as('resend');
 			router.delete('/:id', [controllers.memberships.Invitations, 'destroy']).as('destroy');
 		})

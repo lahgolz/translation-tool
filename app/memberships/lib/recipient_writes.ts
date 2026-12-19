@@ -3,6 +3,7 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database';
 
 import { lockRoleCatalogueForRead } from '#permissions/services/role_writes';
 import { lockProject } from '#projects/lib/project_language_scope';
+import { normalizeAccountEmail } from '#users/lib/account_email';
 
 import Invitation from '../models/invitation.ts';
 
@@ -26,7 +27,7 @@ export async function withMembershipRecipients<T>(
 	write: (transaction: TransactionClientContract) => Promise<T>,
 ) {
 	return database.transaction(async (transaction) => {
-		const recipients = [...new Set(emails.map((email) => email.trim().toLowerCase()))].toSorted((left, right) => {
+		const recipients = [...new Set(emails.map((email) => normalizeAccountEmail(email)))].toSorted((left, right) => {
 			if (left === right) {
 				return 0;
 			}
@@ -43,7 +44,9 @@ export async function withMembershipRecipients<T>(
 }
 
 export function unacceptedInvitations(email: string, projectId: number | null, transaction: TransactionClientContract) {
-	const query = Invitation.query({ client: transaction }).where('email', email).whereNull('acceptedAt');
+	const query = Invitation.query({ client: transaction })
+		.where('email', normalizeAccountEmail(email))
+		.whereNull('acceptedAt');
 
 	return projectId === null ? query.whereNull('projectId') : query.where('projectId', projectId);
 }

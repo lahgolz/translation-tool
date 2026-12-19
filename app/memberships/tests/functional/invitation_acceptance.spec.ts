@@ -53,6 +53,49 @@ test.group('Invitation acceptance', () => {
 		response.assertInertiaPropsContains({ email: 'existing@example.com', mode: 'login' });
 	});
 
+	test('requires login when an account appears after the registration form was opened', async ({ client, assert }) => {
+		const role = await createViewerRole();
+		const invitation = await invitationService.create({
+			email: '  First.Last+Team@GMAIL.com ',
+			project: null,
+			grant: { roleId: Number(role.id), permissionIds: [], languages: [] },
+			invitedBy: await UserFactory.create(),
+		});
+		const path = `/invitations/${invitation.token}`;
+		const registration = await client.get(path).withInertia();
+
+		registration.assertInertiaPropsContains({ mode: 'register', email: 'first.last+team@gmail.com' });
+
+		const user = await User.create({ email: ' FIRST.LAST+TEAM@GMAIL.COM ', password: 'secret123' });
+		const stale = await client.post(`${path}/accept`).redirects(0).withCsrfToken().form({
+			mode: 'register',
+			name: 'Existing Account',
+			password: 'secret123',
+			password_confirmation: 'secret123',
+		});
+
+		stale.assertHeader('location', path);
+		stale.assertFlashMessage('error', 'An account already exists for this invitation. Sign in to accept it.');
+		stale.assertSessionMissing('auth_web');
+
+		await invitation.refresh();
+
+		assert.isTrue(invitation.isPending);
+		assert.isNull(await membershipService.findFor(user, null));
+
+		const login = await client.get(path).withInertia();
+
+		login.assertInertiaPropsContains({ mode: 'login' });
+
+		const accepted = await client.post(`${path}/accept`).redirects(0).withCsrfToken().form({
+			mode: 'login',
+			password: 'secret123',
+		});
+
+		accepted.assertSession('auth_web', user.id);
+		assert.isNotNull(await membershipService.findFor(user, null));
+	});
+
 	test('shows a confirm view when already logged in as the invited email', async ({ client }) => {
 		const role = await createViewerRole();
 		const user = await User.create({ email: 'already-in@example.com', password: 'secret123' });
@@ -254,15 +297,18 @@ test.group('Invitation acceptance', () => {
 			{ email: existingUser.email, form: { password: 'secret123' } },
 		];
 
-		// oxlint-disable-next-line unbound-method -- Called with the invitation service instance below.
-		const accept = InvitationService.prototype.accept;
+		// oxlint-disable-next-line unbound-method
+		const accept = MembershipService.prototype.acceptInvitation;
 		const revokeBeforeAccept = mock.method(
-			InvitationService.prototype,
-			'accept',
-			async function (this: InvitationService, ...[token, recipient]: Parameters<InvitationService['accept']>) {
+			MembershipService.prototype,
+			'acceptInvitation',
+			async function (
+				this: MembershipService,
+				...[token, recipient]: Parameters<MembershipService['acceptInvitation']>
+			) {
 				const invitation = await Invitation.findByOrFail('token', token);
 
-				await this.remove(invitation);
+				await this.removeInvitation(invitation);
 
 				return accept.call(this, token, recipient);
 			},

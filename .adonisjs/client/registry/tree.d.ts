@@ -45,6 +45,7 @@ export interface ApiDefinition {
     }
     invitations: {
       store: typeof routes['projects.invitations.store']
+      link: typeof routes['projects.invitations.link']
       resend: typeof routes['projects.invitations.resend']
       destroy: typeof routes['projects.invitations.destroy']
     }
@@ -77,6 +78,7 @@ export interface ApiDefinition {
     index: typeof routes['admin.index']
     invitations: {
       store: typeof routes['admin.invitations.store']
+      link: typeof routes['admin.invitations.link']
       resend: typeof routes['admin.invitations.resend']
       destroy: typeof routes['admin.invitations.destroy']
     }

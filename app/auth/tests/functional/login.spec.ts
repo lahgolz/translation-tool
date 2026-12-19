@@ -18,14 +18,14 @@ test.group('Session / login', () => {
 		response.assertRedirectsTo('/');
 	});
 
-	test('logs in with valid credentials', async ({ client }) => {
+	test('logs in with valid credentials using a normalized email', async ({ client }) => {
 		const user = await createTestUser();
 
 		const response = await client
 			.post('/login')
 			.redirects(0)
 			.withCsrfToken()
-			.form({ email: user.email, password: TEST_USER_PASSWORD });
+			.form({ email: `  ${user.email.toUpperCase()}  `, password: TEST_USER_PASSWORD });
 
 		response.assertHeader('location', '/projects');
 		response.assertSession('auth_web', user.id);
@@ -51,14 +51,14 @@ test.group('Session / login', () => {
 	});
 
 	test('throttles repeated failed login attempts for the same account', async ({ client }) => {
-		const user = await createTestUser('throttle-login@example.com');
+		const user = await createTestUser('Throttle-Login@EXAMPLE.com');
 
 		for (let attempt = 0; attempt < 5; attempt += 1) {
 			const failedResponse = await client
 				.post('/login')
 				.redirects(0)
 				.withCsrfToken()
-				.form({ email: user.email, password: 'wrong-password' });
+				.form({ email: attempt % 2 === 0 ? user.email : ` ${user.email.toUpperCase()} `, password: 'wrong-password' });
 
 			failedResponse.assertFlashMessage('error', 'Invalid email or password');
 		}

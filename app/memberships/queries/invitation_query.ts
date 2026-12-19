@@ -1,6 +1,7 @@
 import type { QueryClientContract } from '@adonisjs/lucid/types/database';
 
 import type Project from '#projects/models/project';
+import { normalizeAccountEmail } from '#users/lib/account_email';
 import type User from '#users/models/user';
 
 import Invitation from '../models/invitation.ts';
@@ -28,7 +29,7 @@ export function invitationStatus(invitation: Invitation | null, user?: User | nu
 		return 'expired';
 	}
 
-	if (user && user.email !== invitation.email) {
+	if (user && normalizeAccountEmail(user.email) !== normalizeAccountEmail(invitation.email)) {
 		return 'wrong_account';
 	}
 

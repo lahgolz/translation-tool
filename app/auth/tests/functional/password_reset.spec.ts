@@ -74,7 +74,11 @@ test.group('Password reset', () => {
 
 		const user = await createTestUser();
 
-		const response = await client.post('/forgot-password').redirects(0).withCsrfToken().form({ email: user.email });
+		const response = await client
+			.post('/forgot-password')
+			.redirects(0)
+			.withCsrfToken()
+			.form({ email: ` ${user.email.toUpperCase()} ` });
 
 		response.assertHeader('location', '/forgot-password');
 		response.assertFlashMessage(
@@ -99,6 +103,61 @@ test.group('Password reset', () => {
 			'If an account exists for that email, we sent a link to reset the password.',
 		);
 		fake.mails.assertNoneQueued();
+	});
+
+	test('keeps the previous reset link when queueing a replacement fails', async ({ client, assert }) => {
+		const user = await createTestUser('reset-retry@example.com');
+		const previous = await passwordResetService.generateFor(user);
+		const failure = mock.method(mail, 'sendLater', async () => {
+			throw new Error('Queue unavailable');
+		});
+
+		try {
+			for (const email of [user.email, 'unknown-reset@example.com']) {
+				const response = await client.post('/forgot-password').redirects(0).withCsrfToken().form({ email });
+
+				response.assertHeader('location', '/forgot-password');
+				response.assertFlashMessage(
+					'success',
+					'If an account exists for that email, we sent a link to reset the password.',
+				);
+			}
+		} finally {
+			failure.mock.restore();
+		}
+
+		assert.isTrue(await passwordResetService.resetPassword(previous, 'still-valid-password'));
+
+		const original = await passwordResetService.generateFor(user);
+
+		using fake = mail.fake();
+
+		const retry = await client
+			.post('/forgot-password')
+			.redirects(0)
+			.withCsrfToken()
+			.form({ email: user.email.toUpperCase() });
+
+		retry.assertHeader('location', '/forgot-password');
+
+		let resetUrl = '';
+
+		fake.mails.assertQueued(ResetPasswordNotification, (notification) => {
+			resetUrl = notification.resetUrl;
+
+			return notification.message.hasTo(user.email);
+		});
+
+		const token = new URL(resetUrl).pathname.split('/').pop();
+
+		assert.isFalse(await passwordResetService.resetPassword(original, 'stale-password'));
+
+		if (!token) {
+			throw new Error('Expected a reset token.');
+		}
+
+		assert.isTrue(await passwordResetService.resetPassword(token, 'new-password'));
+		assert.isFalse(await passwordResetService.resetPassword(token, 'second-password'));
 	});
 
 	test('resets the password with a valid token', async ({ client }) => {
@@ -205,7 +264,10 @@ test.group('Password reset', () => {
 		const user = await createTestUser('throttle-reset@example.com');
 
 		for (let attempt = 0; attempt < 5; attempt += 1) {
-			await client.post('/forgot-password').withCsrfToken().form({ email: user.email });
+			await client
+				.post('/forgot-password')
+				.withCsrfToken()
+				.form({ email: attempt % 2 === 0 ? user.email : ` ${user.email.toUpperCase()} ` });
 		}
 
 		fake.mails.assertQueuedCount(ResetPasswordNotification, 5);

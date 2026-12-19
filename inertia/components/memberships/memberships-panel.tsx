@@ -29,8 +29,14 @@ export function MembershipsPanel({
 	permissionOptions,
 	readOnlyMemberships = NO_READ_ONLY_MEMBERSHIPS,
 }: MembershipsPanelProps) {
-	const { inviteUrl, resendInvitationUrl, destroyInvitationUrl, updateMembershipUrl, destroyMembershipUrl } =
-		membershipUrls(scope);
+	const {
+		inviteUrl,
+		copyInvitationUrl,
+		resendInvitationUrl,
+		destroyInvitationUrl,
+		updateMembershipUrl,
+		destroyMembershipUrl,
+	} = membershipUrls(scope);
 
 	const hasMembers = memberships.length > 0 || readOnlyMemberships.length > 0;
 
@@ -117,6 +123,7 @@ export function MembershipsPanel({
 									<InvitationRow
 										key={invitation.id}
 										invitation={invitation}
+										copyUrl={copyInvitationUrl(invitation.id)}
 										resendUrl={resendInvitationUrl(invitation.id)}
 										destroyUrl={destroyInvitationUrl(invitation.id)}
 									/>

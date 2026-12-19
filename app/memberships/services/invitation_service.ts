@@ -7,8 +7,9 @@ import mail from '@adonisjs/mail/services/main';
 import { scopeEligiblePermissions } from '#permissions/queries/permission_query';
 import type Project from '#projects/models/project';
 import env from '#start/env';
-import User from '#users/models/user';
+import type User from '#users/models/user';
 
+import { withMembershipRecipients } from '../lib/recipient_writes.ts';
 import InvitationNotification from '../mails/invitation_notification.ts';
 import Invitation from '../models/invitation.ts';
 import { InvitationQuery, invitationStatus } from '../queries/invitation_query.ts';
@@ -38,6 +39,7 @@ export class InvitationService {
 
 	listFor(project: Project | null) {
 		const query = Invitation.query()
+			.select('id', 'email', 'projectId', 'roleId', 'invitedByUserId', 'expiresAt', 'acceptedAt', 'createdAt')
 			.whereNull('acceptedAt')
 			.preload('role')
 			.preload('permissions', scopeEligiblePermissions)
@@ -59,21 +61,11 @@ export class InvitationService {
 			return result;
 		}
 
-		const invitation = result.invitation;
+		const delivery = await this.deliver(result.invitation, data.delivery);
 
-		const invitationId = invitation.id;
-
-		if (data.delivery === 'link') {
-			return { success: true, delivery: { invitationId, status: 'link', url: this.linkFor(invitation) } };
-		}
-
-		const status = await this.queueEmail(invitation);
-
-		return {
-			success: true,
-			delivery:
-				status === 'queued' ? { invitationId, status } : { invitationId, status, url: this.linkFor(invitation) },
-		};
+		return delivery
+			? { success: true, delivery }
+			: { success: false, error: 'This invitation link is no longer active.' };
 	}
 
 	async create(input: { email: string; project: Project | null; grant: ResolvedGrant; invitedBy: User }) {
@@ -84,10 +76,16 @@ export class InvitationService {
 		return urlFor('invitations.show', { token: invitation.token }, { prefixUrl: env.get('APP_URL') });
 	}
 
-	async resend(invitation: Invitation) {
-		const current = await Invitation.findBy('id', invitation.id);
+	async copyLink(invitation: Invitation) {
+		const delivery = await this.deliver(invitation, 'link');
 
-		return current?.isPending ? this.queueEmail(current) : 'inactive';
+		return delivery?.status === 'link' ? delivery.url : null;
+	}
+
+	async resend(invitation: Invitation) {
+		const delivery = await this.deliver(invitation, 'email');
+
+		return delivery?.status === 'queued' || delivery?.status === 'queue_failed' ? delivery.status : 'inactive';
 	}
 
 	async findByToken(token: string, client?: QueryClientContract) {
@@ -106,15 +104,32 @@ export class InvitationService {
 		return this.membershipService.removeInvitation(invitation);
 	}
 
-	async findUserByEmail(email: string, client?: QueryClientContract) {
-		return User.findBy('email', email, { client });
+	private async deliver(invitation: Invitation, method: 'email' | 'link'): Promise<InvitationDelivery | null> {
+		return withMembershipRecipients([invitation.email], async (transaction) => {
+			const current = await Invitation.findBy('id', invitation.id, { client: transaction });
+
+			if (!current?.isPending) {
+				return null;
+			}
+
+			const invitationId = current.id;
+			const url = this.linkFor(current);
+
+			if (method === 'link') {
+				return { invitationId, status: 'link', url };
+			}
+
+			const status = await this.queueEmail(current, url);
+
+			return status === 'queued' ? { invitationId, status } : { invitationId, status, url };
+		});
 	}
 
-	private async queueEmail(invitation: Invitation): Promise<'queued' | 'queue_failed'> {
+	private async queueEmail(invitation: Invitation, url: string): Promise<'queued' | 'queue_failed'> {
 		await invitation.load('project');
 
 		try {
-			await mail.sendLater(new InvitationNotification(invitation, this.linkFor(invitation)));
+			await mail.sendLater(new InvitationNotification(invitation, url));
 
 			return 'queued';
 		} catch (error) {

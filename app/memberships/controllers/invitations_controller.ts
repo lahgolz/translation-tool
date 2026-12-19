@@ -7,6 +7,8 @@ import { InvitationQuery } from '../queries/invitation_query.ts';
 import { InvitationService } from '../services/invitation_service.ts';
 import { inviteMemberValidator } from '../validators/memberships.ts';
 
+const HTTP_GONE = 410;
+
 @inject()
 export default class InvitationsController {
 	constructor(
@@ -48,6 +50,22 @@ export default class InvitationsController {
 		}
 
 		return response.redirect().back();
+	}
+
+	async link(context: HttpContext) {
+		const { params, response } = context;
+		const project = membershipProject(context);
+
+		response.header('Cache-Control', 'no-store');
+
+		const invitation = await this.invitationQuery.findInScope(params.id, project);
+		const url = await this.invitationService.copyLink(invitation);
+
+		if (!url) {
+			return response.abort({ message: 'This invitation link is no longer active.' }, HTTP_GONE);
+		}
+
+		return response.ok({ url });
 	}
 
 	async resend(context: HttpContext) {

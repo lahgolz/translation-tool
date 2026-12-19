@@ -1,5 +1,6 @@
 import { Form } from '@adonisjs/inertia/react';
 
+import { urlFor } from '~/client';
 import { Button } from '~/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '~/components/ui/card';
 import { Field, FieldError, FieldGroup, FieldLabel } from '~/components/ui/field';
@@ -27,9 +28,11 @@ export default function InvitationsShow({ token, email, scope, mode }: PageProps
 					</CardHeader>
 
 					<CardContent>
-						<Form action={{ url: `/invitations/${token}/accept`, method: 'post' }}>
+						<Form action={{ url: urlFor('invitations.accept', { token }), method: 'post' }}>
 							{({ errors, processing }) => (
 								<FieldGroup>
+									<input type="hidden" name="mode" value={mode} />
+
 									{mode === 'register' && (
 										<Field data-invalid={errors.name ? true : undefined}>
 											<FieldLabel htmlFor="name">Name</FieldLabel>

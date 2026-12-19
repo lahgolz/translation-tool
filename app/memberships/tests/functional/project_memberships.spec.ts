@@ -281,7 +281,7 @@ test.group('Project memberships', () => {
 		response.assertFlashMessage('error', 'This person is already a member of this project');
 	});
 
-	test('rejects inviting a user who is already a member of all projects', async ({ client }) => {
+	test('allows inviting a global member to an additional project membership', async ({ client, assert }) => {
 		const project = await ProjectFactory.create();
 		const manager = await createProjectManager(project);
 		const viewerRole = await createRole('viewer', 'Viewer');
@@ -295,7 +295,11 @@ test.group('Project memberships', () => {
 			.form({ email: globalMember.email, delivery: 'link', mode: 'role', roleId: String(viewerRole.id) });
 
 		response.assertStatus(302);
-		response.assertFlashMessage('error', 'This person is already a member of this project');
+		response.assertFlashMessage('success', 'Invitation created. Copy the link to share it.');
+
+		const invitation = await Invitation.findByOrFail('email', globalMember.email);
+
+		assert.equal(invitation.projectId, project.id);
 	});
 
 	test('updates and removes a project membership', async ({ client, assert }) => {
@@ -557,10 +561,18 @@ test.group('Project memberships', () => {
 			invitedBy: manager,
 		});
 
+		const copied = await client.get(`/projects/${project.id}/invitations/${invitation.id}/link`).loginAs(manager);
+
+		copied.assertStatus(200);
+		copied.assertHeader('cache-control', 'no-store');
+		copied.assertBody({ url: invitationService.linkFor(invitation) });
+
 		for (const base of ['/admin', `/projects/${other.id}`]) {
+			const copy = await client.get(`${base}/invitations/${invitation.id}/link`).loginAs(manager);
 			const resend = await client.post(`${base}/invitations/${invitation.id}/resend`).loginAs(manager).withCsrfToken();
 			const remove = await client.delete(`${base}/invitations/${invitation.id}`).loginAs(manager).withCsrfToken();
 
+			copy.assertStatus(404);
 			resend.assertStatus(404);
 			remove.assertStatus(404);
 		}

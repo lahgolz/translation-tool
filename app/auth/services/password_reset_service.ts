@@ -1,4 +1,5 @@
 import hash from '@adonisjs/core/services/hash';
+import logger from '@adonisjs/core/services/logger';
 import { urlFor } from '@adonisjs/core/services/url_builder';
 import limiter from '@adonisjs/limiter/services/main';
 import database from '@adonisjs/lucid/services/db';
@@ -9,6 +10,7 @@ import { randomBytes, createHash } from 'node:crypto';
 
 import Token, { TokenType } from '#common/models/token';
 import env from '#start/env';
+import { normalizeAccountEmail } from '#users/lib/account_email';
 import User from '#users/models/user';
 
 import ResetPasswordNotification from '../mails/reset_password_notification.ts';
@@ -16,6 +18,8 @@ import ResetPasswordNotification from '../mails/reset_password_notification.ts';
 const TOKEN_TTL_MINUTES = 60;
 const TOKEN_BYTES = 32;
 const MAX_RESET_REQUESTS = 5;
+
+class ResetDeliveryFailure extends Error {}
 
 function hashToken(rawToken: string) {
 	return createHash('sha256').update(rawToken).digest('hex');
@@ -25,7 +29,11 @@ export class PasswordResetService {
 	async requestResetWithRateLimit(email: string, ip: string) {
 		const resetLimiter = limiter.use({ requests: MAX_RESET_REQUESTS, duration: '1 hour', blockDuration: '1 hour' });
 
-		return resetLimiter.attempt(`password_reset_${ip}_${email}`, async () => this.requestReset(email));
+		const canonicalEmail = normalizeAccountEmail(email);
+
+		return resetLimiter.attempt(`password_reset_${ip}_${canonicalEmail}`, async () =>
+			this.requestReset(canonicalEmail),
+		);
 	}
 
 	/**
@@ -34,18 +42,38 @@ export class PasswordResetService {
 	 * regardless of whether the account exists.
 	 */
 	async requestReset(email: string) {
-		const user = await User.findBy('email', email);
+		const user = await User.findByEmail(email);
 
 		if (!user) {
-			await hash.make(email);
+			await hash.make(normalizeAccountEmail(email));
 
 			return;
 		}
 
-		const token = await this.generateFor(user);
-		const resetUrl = urlFor('password_resets.edit', { token }, { prefixUrl: env.get('APP_URL') });
+		try {
+			await database.transaction(async (transaction) => {
+				const account = await this.lockAccount(user.id, transaction);
 
-		await mail.sendLater(new ResetPasswordNotification(user, resetUrl));
+				if (!account) {
+					return;
+				}
+
+				const token = await this.replaceToken(account.id, transaction);
+				const resetUrl = urlFor('password_resets.edit', { token }, { prefixUrl: env.get('APP_URL') });
+
+				try {
+					await mail.sendLater(new ResetPasswordNotification(account, resetUrl));
+				} catch {
+					throw new ResetDeliveryFailure();
+				}
+			});
+		} catch (error) {
+			if (!(error instanceof ResetDeliveryFailure)) {
+				throw error;
+			}
+
+			logger.error({ userId: user.id }, 'Could not queue password reset email');
+		}
 	}
 
 	/**
@@ -101,22 +129,26 @@ export class PasswordResetService {
 	 * leave more than one valid token for the same user.
 	 */
 	async generateFor(user: User) {
+		return database.transaction(async (transaction) => {
+			await this.lockAccount(user.id, transaction);
+
+			return this.replaceToken(user.id, transaction);
+		});
+	}
+
+	private async replaceToken(userId: number, transaction: TransactionClientContract) {
 		const rawToken = randomBytes(TOKEN_BYTES).toString('hex');
 
-		await database.transaction(async (transaction) => {
-			await this.lockAccount(user.id, transaction);
-			await this.resetTokens(user.id, transaction).delete();
-
-			await Token.create(
-				{
-					userId: user.id,
-					type: TokenType.PasswordReset,
-					token: hashToken(rawToken),
-					expiresAt: DateTime.now().plus({ minutes: TOKEN_TTL_MINUTES }),
-				},
-				{ client: transaction },
-			);
-		});
+		await this.resetTokens(userId, transaction).delete();
+		await Token.create(
+			{
+				userId,
+				type: TokenType.PasswordReset,
+				token: hashToken(rawToken),
+				expiresAt: DateTime.now().plus({ minutes: TOKEN_TTL_MINUTES }),
+			},
+			{ client: transaction },
+		);
 
 		return rawToken;
 	}

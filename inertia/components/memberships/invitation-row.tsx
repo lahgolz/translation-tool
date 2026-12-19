@@ -18,32 +18,87 @@ import {
 } from '~/components/ui/alert-dialog';
 import { Badge } from '~/components/ui/badge';
 import { Button } from '~/components/ui/button';
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+} from '~/components/ui/dialog';
+import { Input } from '~/components/ui/input';
 import { TableCell, TableRow } from '~/components/ui/table';
 import { formatDate } from '~/lib/utils';
 
 interface InvitationRowProps {
 	invitation: Data.Memberships.Invitation;
+	copyUrl: string;
 	resendUrl: string;
 	destroyUrl: string;
 }
 
-export function InvitationRow({ invitation, resendUrl, destroyUrl }: InvitationRowProps) {
+async function retrieveInvitationLink(url: string) {
+	const response = await fetch(url, { headers: { Accept: 'application/json' }, cache: 'no-store' });
+
+	if (!response.ok || response.redirected) {
+		return null;
+	}
+
+	const data: unknown = await response.json();
+
+	if (!data || typeof data !== 'object' || !('url' in data) || typeof data.url !== 'string') {
+		throw new Error('Invalid invitation link response');
+	}
+
+	return data.url;
+}
+
+export function InvitationRow({ invitation, copyUrl, resendUrl, destroyUrl }: InvitationRowProps) {
 	const router = useRouter();
 
 	const [deleteOpen, setDeleteOpen] = useState(false);
 	const [resending, setResending] = useState(false);
+	const [copying, setCopying] = useState(false);
+	const [manualLink, setManualLink] = useState<string | null>(null);
 	const [removing, setRemoving] = useState(false);
 
 	const handleResend = () => {
 		setResending(true);
 
-		router.visit({ href: resendUrl }, { method: 'post', preserveScroll: true, onFinish: () => setResending(false) });
+		router.visit(
+			{ href: resendUrl },
+			{ method: 'post', preserveScroll: true, preserveState: true, onFinish: () => setResending(false) },
+		);
+	};
+
+	const copyToClipboard = async (url: string) => {
+		try {
+			await navigator.clipboard.writeText(url);
+
+			setManualLink(null);
+
+			toast.success('Invitation link copied');
+		} catch {
+			setManualLink(url);
+		}
 	};
 
 	const handleCopyLink = async () => {
-		await navigator.clipboard.writeText(invitation.url);
+		setCopying(true);
 
-		toast.success('Invitation link copied');
+		try {
+			const url = await retrieveInvitationLink(copyUrl);
+
+			if (url === null) {
+				toast.error('This invitation link is no longer active.');
+			} else {
+				await copyToClipboard(url);
+			}
+		} catch {
+			toast.error('Could not retrieve the invitation link. Please try again.');
+		}
+
+		setCopying(false);
 	};
 
 	const handleRemove = () => {
@@ -120,12 +175,34 @@ export function InvitationRow({ invitation, resendUrl, destroyUrl }: InvitationR
 								<span className="sr-only">Resend email</span>
 							</Button>
 
-							<Button variant="ghost" size="icon-sm" onClick={handleCopyLink}>
+							<Button variant="ghost" size="icon-sm" onClick={handleCopyLink} disabled={copying}>
 								<CopyIcon />
 								<span className="sr-only">Copy invitation link</span>
 							</Button>
 						</>
 					)}
+
+					<Dialog open={manualLink !== null} onOpenChange={(open) => !open && setManualLink(null)}>
+						<DialogContent>
+							<DialogHeader>
+								<DialogTitle>Copy invitation link</DialogTitle>
+								<DialogDescription>Select the link and copy it to share the invitation.</DialogDescription>
+							</DialogHeader>
+
+							<Input
+								aria-label="Invitation link"
+								readOnly
+								value={manualLink ?? ''}
+								onFocus={(event) => event.target.select()}
+							/>
+
+							<DialogFooter>
+								<Button type="button" onClick={() => setManualLink(null)}>
+									Done
+								</Button>
+							</DialogFooter>
+						</DialogContent>
+					</Dialog>
 
 					<AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
 						<AlertDialogTrigger render={<Button variant="ghost" size="icon-sm" />}>

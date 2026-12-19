@@ -12,6 +12,7 @@ import User from '#users/models/user';
 import Invitation from '../../models/invitation.ts';
 import { InvitationService } from '../../services/invitation_service.ts';
 import { MembershipService } from '../../services/membership_service.ts';
+import { PermissionResolver } from '../../services/permission_resolver.ts';
 
 const memberships = await app.container.make(MembershipService);
 const invitations = await app.container.make(InvitationService);
@@ -232,5 +233,74 @@ test.group('Grant writes', () => {
 			result.membership.permissions.map(({ id }) => Number(id)),
 			[Number(active.id)],
 		);
+	});
+	test('combines global and project membership grants in either invitation order', async ({ assert }) => {
+		const project = await ProjectFactory.create();
+		const other = await ProjectFactory.create();
+
+		await project.related('languages').createMany([{ languageCode: 'fr' }, { languageCode: 'de' }]);
+
+		const actor = await createUserWithGrants(['members.manage', 'project.view', 'translation.review']);
+		const viewer = await createViewerRole();
+		const reviewer = await createRole('reviewer', 'Reviewer');
+
+		await Acl.role(reviewer).sync(['project.view', 'translation.review']);
+
+		const global = { project: null, roleId: Number(viewer.id), languages: [] };
+		const local = { project, roleId: Number(reviewer.id), languages: ['fr'] };
+		const resolver = new PermissionResolver();
+
+		for (const order of [
+			[global, local],
+			[local, global],
+		]) {
+			const user = await UserFactory.create();
+
+			for (const grant of order) {
+				const issued = await invitations.invite(
+					grant.project,
+					{
+						email: user.email,
+						mode: 'role',
+						delivery: 'link',
+						roleId: grant.roleId,
+						languages: grant.languages,
+					},
+					actor,
+				);
+
+				assert.isTrue(issued.success);
+
+				const invitation = await Invitation.query().where('email', user.email).whereNull('acceptedAt').firstOrFail();
+				const accepted = await invitations.accept(invitation.token, user);
+
+				assert.isTrue(accepted.success);
+			}
+
+			assert.exists(await memberships.findFor(user, null));
+			assert.exists(await memberships.findFor(user, project));
+			assert.isTrue(await resolver.can(user, 'project.view', other));
+			assert.isTrue(
+				await resolver.canForLanguage({ user, project, permission: 'translation.review', languageCode: 'fr' }),
+			);
+			assert.isFalse(
+				await resolver.canForLanguage({ user, project, permission: 'translation.review', languageCode: 'de' }),
+			);
+			assert.isFalse(await resolver.can(user, 'translation.review', other));
+
+			const duplicate = await invitations.invite(
+				project,
+				{
+					email: user.email,
+					delivery: 'link',
+					mode: 'role',
+					roleId: Number(reviewer.id),
+					languages: ['fr'],
+				},
+				actor,
+			);
+
+			assert.deepEqual(duplicate, { success: false, error: 'This person is already a member of this project' });
+		}
 	});
 });
