@@ -1,42 +1,41 @@
-import type { InferInput } from '@vinejs/vine/types';
-
-import type { exportTranslationsValidator } from '#source_items/validators/export';
+import type { Registry } from '#generated/registry/schema';
+import type { ExportFormatOption } from '#source_items/lib/translation_file_format';
 
 import { urlFor } from '~/client';
 
+import { fieldErrors, postFileRequest, readJsonResponse } from './file-request';
+
 const OBJECT_URL_REVOKE_DELAY_MS = 1000;
 
-export type ExportSelection = InferInput<typeof exportTranslationsValidator>;
+export type ExportSelection = Registry['projects.export.store']['types']['body'];
 
-export async function downloadExport(slug: string, selection: ExportSelection) {
-	const token = document.cookie
-		.split(';')
-		.map((cookie) => cookie.trim())
-		.find((cookie) => cookie.startsWith('XSRF-TOKEN='))
-		?.slice('XSRF-TOKEN='.length);
-	const response = await fetch(urlFor('projects.export.store', { slug }), {
-		method: 'POST',
-		credentials: 'same-origin',
-		headers: {
-			'Content-Type': 'application/json',
-			Accept: 'application/json',
-			...(token && { 'X-XSRF-TOKEN': token }),
-		},
-		body: JSON.stringify(selection),
-	});
+export async function downloadExport({
+	projectId,
+	selection,
+	format,
+	archiveMediaType,
+}: {
+	projectId: number;
+	selection: ExportSelection;
+	format: ExportFormatOption;
+	archiveMediaType: string;
+}) {
+	const response = await postFileRequest(urlFor('projects.export.store', { projectId }), JSON.stringify(selection));
 
 	if (!response.ok) {
-		const body = (await response.json()) as { errors?: { field: string; message: string }[]; message?: string };
-		const errors: Record<string, string> = body.errors?.length
-			? Object.fromEntries(body.errors.map((error) => [error.field.split('.', 1)[0], error.message]))
-			: { download: body.message ?? 'Could not export translations.' };
+		const body = await readJsonResponse(response);
+		const errors = fieldErrors(body);
 
-		return errors;
+		return Object.keys(errors).length > 0
+			? errors
+			: { download: typeof body?.message === 'string' ? body.message : 'Could not export translations.' };
 	}
 
-	const filename = response.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1];
+	const filename = response.headers.get('Content-Disposition')?.match(/^attachment; filename="([^"]+)"$/i)?.[1];
+	const contentType = response.headers.get('Content-Type')?.split(';', 1)[0].trim();
+	const matchesFormat = contentType === format.mediaType && filename?.endsWith(`.${format.extension}`);
 
-	if (!filename) {
+	if (!filename || (contentType !== archiveMediaType && !matchesFormat)) {
 		throw new Error('Your session may have expired. Reload the page and try again.');
 	}
 

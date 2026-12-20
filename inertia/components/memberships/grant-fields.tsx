@@ -2,12 +2,12 @@ import { useMemo } from 'react';
 
 import type { Data } from '#generated/data';
 
-import { LanguageMultiSelect } from '~/components/memberships/language-multi-select';
 import { RoleSelectField } from '~/components/memberships/role-select-field';
 import { PermissionPicker } from '~/components/permissions/permission-picker';
+import { LanguageMultiSelect } from '~/components/shared/language-multi-select';
 import { Button } from '~/components/ui/button';
 import { Field, FieldError, FieldLabel } from '~/components/ui/field';
-import { findLanguage, type LanguageOption } from '~/lib/languages';
+import { groupLanguages, languageChoice } from '~/lib/languages';
 
 export interface GrantValue {
 	mode: 'role' | 'permissions';
@@ -21,45 +21,21 @@ interface GrantFieldsProps {
 	onValueChange: (next: GrantValue) => void;
 	roleOptions: Data.Memberships.AssignableRole[];
 	permissionOptions: Data.Permissions.Permission[];
-	projectLanguages: string[] | null;
 	errors?: Partial<Record<'roleId' | 'permissions' | 'languages', string>>;
 }
 
-function toLanguageOption(code: string): LanguageOption {
-	return (
-		findLanguage(code) ?? {
-			code,
-			name: code,
-			nativeName: code,
-			countryCode: '',
-			countryName: '',
-			nativeCountryName: '',
-		}
-	);
-}
-
-export function GrantFields({
-	value,
-	onValueChange,
-	roleOptions,
-	permissionOptions,
-	projectLanguages,
-	errors,
-}: GrantFieldsProps) {
+export function GrantFields({ value, onValueChange, roleOptions, permissionOptions, errors }: GrantFieldsProps) {
 	const selectedRole = useMemo(
 		() => roleOptions.find((role) => role.id.toString() === value.roleId?.toString()) ?? null,
 		[roleOptions, value.roleId],
 	);
-	const languageChoices = useMemo(
-		() => (projectLanguages ?? []).map((language) => toLanguageOption(language)),
-		[projectLanguages],
+	const languageGroups = useMemo(
+		() => groupLanguages((selectedRole?.allowedLanguages ?? []).map((code) => languageChoice(code))),
+		[selectedRole],
 	);
-	const selectedLanguages = useMemo(
-		() => value.languages.map((language) => toLanguageOption(language)),
-		[value.languages],
-	);
+	const selectedLanguages = useMemo(() => value.languages.map((code) => languageChoice(code)), [value.languages]);
 
-	const showLanguages = projectLanguages !== null && (selectedRole?.isLanguageScoped ?? false);
+	const showLanguages = selectedRole?.isLanguageScoped ?? false;
 
 	return (
 		<div className="flex flex-col gap-4">
@@ -92,7 +68,7 @@ export function GrantFields({
 							onValueChange({
 								...value,
 								roleId: role ? Number(role.id) : null,
-								languages: role?.isLanguageScoped ? value.languages : [],
+								languages: value.languages.filter((code) => role?.allowedLanguages?.includes(code)),
 							})
 						}
 						error={errors?.roleId}
@@ -100,7 +76,8 @@ export function GrantFields({
 
 					{showLanguages && (
 						<LanguageMultiSelect
-							languageChoices={languageChoices}
+							groups={languageGroups}
+							description="Assigned languages control edit and review permissions."
 							value={selectedLanguages}
 							onValueChange={(languages) =>
 								onValueChange({ ...value, languages: languages.map((language) => language.code) })

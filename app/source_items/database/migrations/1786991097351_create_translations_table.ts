@@ -22,6 +22,7 @@ export default class CreateTranslationsTable extends BaseSchema {
 			table.integer('approved_by').unsigned().nullable().references('id').inTable('users').onDelete('SET NULL');
 			table.timestamp('approved_at').nullable();
 			table.integer('last_source_version_seen').unsigned().notNullable().defaultTo(1);
+			table.string('last_source_language_seen').nullable();
 			table.integer('updated_by').unsigned().nullable().references('id').inTable('users').onDelete('SET NULL');
 
 			table.timestamp('created_at').notNullable();

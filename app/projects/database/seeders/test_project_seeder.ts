@@ -1,81 +1,61 @@
+import app from '@adonisjs/core/services/app';
 import { BaseSeeder } from '@adonisjs/lucid/seeders';
 import database from '@adonisjs/lucid/services/db';
-import { TransactionClientContract } from '@adonisjs/lucid/types/database';
-import { DateTime } from 'luxon';
 
-import KeyMetadata from '#source_items/models/key_metadata';
-import SourceItem from '#source_items/models/source_item';
-import Translation from '#source_items/models/translation';
-import type { SourceItemLifecycleState, TranslationState } from '#source_items/types';
+import type { SourceItemLifecycleState, TranslationState } from '#source_items/lib/types';
+import { SourceItemService } from '#source_items/services/source_item_service';
+import { TranslationService } from '#source_items/services/translation_service';
 import env from '#start/env';
+import { normalizeAccountEmail } from '#users/lib/account_email';
 import User from '#users/models/user';
 
 import Project from '../../models/project.ts';
-import ProjectLanguage from '../../models/project_language.ts';
 
-const TARGET_LANGUAGES = ['fr'] as const;
-type TargetLanguage = (typeof TARGET_LANGUAGES)[number];
-
-const LANGUAGES = ['en', ...TARGET_LANGUAGES];
-const VERSIONS: Record<TranslationState, number> = {
-	untranslated: 1,
-	translated: 1,
-	reviewed: 2,
-	approved: 3,
-	outdated: 2,
-};
+const LANGUAGES = ['en', 'fr'];
 
 const KEYS: {
 	namespace: string;
 	keyName: string;
 	sourceText: string;
 	lifecycleState: SourceItemLifecycleState;
-	translations: Record<TargetLanguage, { text: string; state: TranslationState }>;
+	translation: { text: string; state: Extract<TranslationState, 'translated' | 'reviewed' | 'approved' | 'outdated'> };
+	previousSourceText?: string;
 }[] = [
 	{
 		namespace: 'checkout',
 		keyName: 'submit_order',
 		sourceText: 'Place order',
 		lifecycleState: 'active',
-		translations: {
-			fr: { text: 'Passer la commande', state: 'approved' },
-		},
+		translation: { text: 'Passer la commande', state: 'approved' },
 	},
 	{
 		namespace: 'checkout',
 		keyName: 'payment_pending',
 		sourceText: 'Waiting for payment',
 		lifecycleState: 'active',
-		translations: {
-			fr: { text: 'En attente du paiement', state: 'translated' },
-		},
+		translation: { text: 'En attente du paiement', state: 'translated' },
 	},
 	{
 		namespace: 'account',
 		keyName: 'welcome_title',
 		sourceText: 'Welcome back',
 		lifecycleState: 'active',
-		translations: {
-			fr: { text: 'Ravi de vous revoir', state: 'approved' },
-		},
+		translation: { text: 'Ravi de vous revoir', state: 'reviewed' },
 	},
 	{
 		namespace: 'account',
 		keyName: 'legacy_password_hint',
 		sourceText: 'Use at least ten characters',
+		previousSourceText: 'Use at least eight characters',
 		lifecycleState: 'archived',
-		translations: {
-			fr: { text: 'Utilisez au moins huit caractères', state: 'outdated' },
-		},
+		translation: { text: 'Utilisez au moins huit caractères', state: 'outdated' },
 	},
 	{
 		namespace: 'notifications',
 		keyName: 'old_mobile_message',
 		sourceText: 'Update the app to continue',
 		lifecycleState: 'trashed',
-		translations: {
-			fr: { text: 'Mettez à jour l’application pour continuer', state: 'translated' },
-		},
+		translation: { text: 'Mettez à jour l’application pour continuer', state: 'translated' },
 	},
 ];
 
@@ -83,96 +63,86 @@ export default class TestProjectSeeder extends BaseSeeder {
 	static readonly environment = ['development'];
 
 	async run() {
-		const existingProject = await Project.findBy('slug', 'test');
+		const existingProject = await Project.findBy('name', 'Test');
 
 		if (existingProject) {
 			return;
 		}
 
-		const admin = await User.findByOrFail('email', env.get('DEFAULT_ADMIN_EMAIL'));
+		const admin = await User.findByOrFail('email', normalizeAccountEmail(env.get('DEFAULT_ADMIN_EMAIL')));
+		const sourceItems = await app.container.make(SourceItemService);
+		const translations = await app.container.make(TranslationService);
 
 		await database.transaction(async (transaction) => {
-			const project = await Project.create(
-				{
-					name: 'Test',
-					slug: 'test',
-					defaultLanguage: 'en',
-				},
-				{ client: transaction },
-			);
-
-			await ProjectLanguage.createMany(
-				LANGUAGES.map((languageCode) => ({ projectId: project.id, languageCode })),
-				{ client: transaction },
-			);
+			const project = await Project.create({ name: 'Test', defaultLanguage: 'en' }, { client: transaction });
+			await project.related('languages').createMany(LANGUAGES.map((languageCode) => ({ languageCode })));
 
 			for (const key of KEYS) {
-				const sourceItem = await SourceItem.create(
-					{ projectId: project.id, type: 'key', lifecycleState: key.lifecycleState, createdBy: admin.id },
-					{ client: transaction },
-				);
-				const isArchived = key.lifecycleState === 'archived';
-
-				await KeyMetadata.create(
-					{
-						sourceItemId: sourceItem.id,
-						projectId: project.id,
+				const sourceItem = await sourceItems.createKey({
+					project,
+					data: {
 						keyName: key.keyName,
 						namespace: key.namespace,
+						sourceText: key.previousSourceText ?? key.sourceText,
 						description: `Test key for ${key.namespace} manual tests`,
-						tags: [],
-						archivedAt: isArchived ? DateTime.now().minus({ days: 2 }) : null,
-						archivedBy: isArchived ? admin.id : null,
-						archiveReason: isArchived ? 'Archived test key for manual tests' : null,
 					},
-					{ client: transaction },
-				);
+					actor: admin,
+					client: transaction,
+				});
 
-				await this.createTranslations(sourceItem, key, admin, transaction);
+				await translations.update({
+					project,
+					sourceItem,
+					languageCode: 'fr',
+					text: key.translation.text,
+					actor: admin,
+					client: transaction,
+				});
+
+				if (key.translation.state !== 'translated') {
+					await translations.reviewDecision({
+						decision: 'review',
+						project,
+						sourceItem,
+						languageCode: 'fr',
+						actor: admin,
+						client: transaction,
+					});
+				}
+
+				if (key.translation.state === 'approved' || key.translation.state === 'outdated') {
+					await translations.reviewDecision({
+						decision: 'approve',
+						project,
+						sourceItem,
+						languageCode: 'fr',
+						actor: admin,
+						client: transaction,
+					});
+				}
+
+				if (key.previousSourceText !== undefined) {
+					await sourceItems.updateSourceText({
+						project,
+						sourceItem,
+						newText: key.sourceText,
+						actor: admin,
+						options: { minorChange: false },
+						client: transaction,
+					});
+				}
+
+				if (key.lifecycleState === 'archived') {
+					await sourceItems.archiveKey({
+						sourceItem,
+						reason: 'Archived test key for manual tests',
+						actor: admin,
+						client: transaction,
+					});
+				} else if (key.lifecycleState === 'trashed') {
+					await sourceItems.trashKey(sourceItem, admin, transaction);
+				}
 			}
 		});
-	}
-
-	private async createTranslations(
-		sourceItem: SourceItem,
-		key: (typeof KEYS)[number],
-		admin: User,
-		transaction: TransactionClientContract,
-	) {
-		await Translation.create(
-			{
-				sourceItemId: sourceItem.id,
-				languageCode: 'en',
-				text: key.sourceText,
-				state: 'translated',
-				versionNumber: 1,
-				lastSourceVersionSeen: 1,
-				updatedBy: admin.id,
-			},
-			{ client: transaction },
-		);
-
-		for (const languageCode of TARGET_LANGUAGES) {
-			const translation = key.translations[languageCode];
-			const isReviewed = ['reviewed', 'approved', 'outdated'].includes(translation.state);
-			const isApproved = ['approved', 'outdated'].includes(translation.state);
-
-			await Translation.create(
-				{
-					sourceItemId: sourceItem.id,
-					languageCode,
-					text: translation.text,
-					state: translation.state,
-					versionNumber: VERSIONS[translation.state],
-					lastSourceVersionSeen: 1,
-					reviewedBy: isReviewed ? admin.id : null,
-					reviewedAt: isReviewed ? DateTime.now().minus({ days: 3 }) : null,
-					approvedBy: isApproved ? admin.id : null,
-					approvedAt: isApproved ? DateTime.now().minus({ days: 2 }) : null,
-					updatedBy: translation.state === 'untranslated' ? null : admin.id,
-				},
-				{ client: transaction },
-			);
-		}
 	}
 }

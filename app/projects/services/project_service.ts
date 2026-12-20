@@ -1,151 +1,125 @@
-import type { MultipartFile } from '@adonisjs/core/bodyparser';
-import string from '@adonisjs/core/helpers/string';
-import drive from '@adonisjs/drive/services/main';
 import database from '@adonisjs/lucid/services/db';
+import { DateTime } from 'luxon';
 
+import { languageAssignmentBlocker } from '#memberships/queries/assignment_query';
 import Translation from '#source_items/models/translation';
 
+import { assertInitialProjectLanguages, lockProject } from '../lib/project_language_scope.ts';
+import { changeProjectPicture, type PictureUpload, withProjectPicture } from '../lib/project_picture.ts';
 import Project from '../models/project.ts';
 
-const PICTURE_KEY_LENGTH = 24;
+type ProjectInput = { name: string; languages: string[]; defaultLanguage: string; picture?: PictureUpload };
 
 export class ProjectService {
-	async createProject(data: { name: string; languages: string[]; defaultLanguage: string; picture?: MultipartFile }) {
-		const slug = await this.generateUniqueSlug(data.name);
-		const picture = data.picture ? await this.storePicture(data.picture) : null;
+	async createProject(data: ProjectInput) {
+		assertInitialProjectLanguages(data.languages, data.defaultLanguage);
 
-		return database.transaction(async (transaction) => {
-			const project = await Project.create(
-				{
-					name: data.name,
-					slug: slug,
-					defaultLanguage: data.defaultLanguage,
-					picture: picture,
-				},
-				{ client: transaction },
-			);
+		return withProjectPicture(data.picture, async (picture) =>
+			database.transaction(async (transaction) => {
+				const project = await Project.create(
+					{ name: data.name, defaultLanguage: data.defaultLanguage, picture },
+					{ client: transaction },
+				);
+				await project.related('languages').createMany(data.languages.map((languageCode) => ({ languageCode })));
 
-			await project.related('languages').createMany(data.languages.map((languageCode) => ({ languageCode })));
-
-			return project;
-		});
+				return project;
+			}),
+		);
 	}
 
 	async addLanguage(project: Project, languageCode: string) {
-		const exists = await project.related('languages').query().where('languageCode', languageCode).first();
+		return database.transaction(async (transaction) => {
+			const locked = await lockProject(project.id, transaction);
+			const exists = await locked.related('languages').query().where('languageCode', languageCode).first();
 
-		if (exists) {
-			return false;
-		}
+			if (exists) {
+				return 'duplicate';
+			}
 
-		await project.related('languages').create({ languageCode });
+			const assignment = await languageAssignmentBlocker(project.id, languageCode, transaction);
 
-		return true;
+			if (assignment) {
+				return assignment;
+			}
+
+			const inserted = await transaction
+				.knexQuery()
+				.table('project_languages')
+				.insert({ project_id: project.id, language_code: languageCode, created_at: DateTime.now().toSQL() })
+				.onConflict(['project_id', 'language_code'])
+				.ignore()
+				.returning<{ id: number }[]>('id');
+
+			return inserted.length > 0 ? 'added' : 'duplicate';
+		});
 	}
 
 	async removeLanguage(project: Project, languageCode: string) {
 		return database.transaction(async (transaction) => {
-			const lockedProject = await Project.query({ client: transaction })
-				.where('id', project.id)
-				.forUpdate()
-				.firstOrFail();
+			const locked = await lockProject(project.id, transaction);
 
-			if (languageCode === lockedProject.defaultLanguage) {
-				return false;
+			if (languageCode === locked.defaultLanguage) {
+				return 'default';
+			}
+
+			const language = await locked.related('languages').query().where('languageCode', languageCode).first();
+
+			if (!language) {
+				return 'missing';
 			}
 
 			const inUse = await Translation.query({ client: transaction })
-				.select('translations.*')
+				.select('translations.id')
 				.join('source_items', 'source_items.id', 'translations.source_item_id')
 				.where('source_items.project_id', project.id)
 				.andWhere('translations.language_code', languageCode)
 				.first();
 
 			if (inUse) {
-				return false;
+				return 'translations';
 			}
 
-			await lockedProject.related('languages').query().where('languageCode', languageCode).delete();
+			const assignment = await languageAssignmentBlocker(project.id, languageCode, transaction);
 
-			return true;
+			if (assignment) {
+				return assignment;
+			}
+
+			await language.delete();
+
+			return 'removed';
 		});
 	}
 
 	async setDefaultLanguage(project: Project, languageCode: string) {
 		return database.transaction(async (transaction) => {
-			const lockedProject = await Project.query({ client: transaction })
-				.where('id', project.id)
-				.forUpdate()
-				.firstOrFail();
-			const exists = await lockedProject.related('languages').query().where('languageCode', languageCode).first();
+			const locked = await lockProject(project.id, transaction);
+			const exists = await locked.related('languages').query().where('languageCode', languageCode).first();
 
 			if (!exists) {
 				return false;
 			}
 
-			lockedProject.defaultLanguage = languageCode;
-
-			await lockedProject.save();
+			locked.defaultLanguage = languageCode;
+			await locked.save();
 
 			return true;
 		});
 	}
 
 	async updateSettings(project: Project, data: { name: string }) {
-		if (project.name.toLocaleLowerCase() !== data.name.toLocaleLowerCase()) {
-			project.slug = await this.generateUniqueSlug(data.name);
-		}
-
 		project.name = data.name;
-
 		await project.save();
 
 		return project;
 	}
 
-	async updatePicture(project: Project, file: MultipartFile) {
-		if (project.picture) {
-			await drive.use().delete(project.picture);
-		}
-
-		project.picture = await this.storePicture(file);
-
-		await project.save();
-
-		return project;
+	async updatePicture(project: Project, file: PictureUpload) {
+		return withProjectPicture(file, async (picture) => changeProjectPicture(project.id, picture));
 	}
 
 	async removePicture(project: Project) {
-		if (project.picture) {
-			await drive.use().delete(project.picture);
-
-			project.picture = null;
-
-			await project.save();
-		}
-
-		return project;
-	}
-
-	private async storePicture(file: MultipartFile) {
-		const key = `projects/${string.generateRandom(PICTURE_KEY_LENGTH)}.${file.extname}`;
-
-		await file.moveToDisk(key);
-
-		return key;
-	}
-
-	private async generateUniqueSlug(name: string) {
-		const base = string.slug(name).toLowerCase();
-		let slug = base;
-		let suffix = 2;
-
-		while (await Project.findBy('slug', slug)) {
-			slug = `${base}-${suffix}`;
-			suffix += 1;
-		}
-
-		return slug;
+		return changeProjectPicture(project.id, null);
 	}
 }
 

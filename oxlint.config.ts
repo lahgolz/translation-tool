@@ -19,12 +19,17 @@ const plugins = [
 	'promise',
 ] as const;
 
-function preferNativeRules(
-	rules: DummyRuleMap | undefined,
-	sourcePlugin: string,
-	nativePlugin: string,
-	jsPlugin: string,
-) {
+function preferNativeRules({
+	rules,
+	sourcePlugin,
+	nativePlugin,
+	jsPlugin,
+}: {
+	rules: DummyRuleMap | undefined;
+	sourcePlugin: string;
+	nativePlugin: string;
+	jsPlugin: string;
+}) {
 	return Object.fromEntries(
 		Object.entries(rules ?? {})
 			.filter(([name]) => name.startsWith(`${sourcePlugin}/`))
@@ -42,7 +47,12 @@ const nativeUnicornDefaults = Object.fromEntries(
 		.filter((name) => name.startsWith('unicorn/'))
 		.map((name) => [name, 'off']),
 );
-const unicornRules = preferNativeRules(unicorn.configs.recommended.rules, 'unicorn', 'unicorn', 'unicorn-js');
+const unicornRules = preferNativeRules({
+	rules: unicorn.configs.recommended.rules,
+	sourcePlugin: 'unicorn',
+	nativePlugin: 'unicorn',
+	jsPlugin: 'unicorn-js',
+});
 
 export default defineConfig({
 	ignorePatterns: [
@@ -97,6 +107,7 @@ export default defineConfig({
 		browser: true,
 	},
 	rules: {
+		'max-params': 'error',
 		...sonarjsConfigs.recommended.rules,
 		...nativeUnicornDefaults,
 		...unicornRules,
@@ -221,7 +232,9 @@ export default defineConfig({
 	overrides: [
 		{
 			files: ['inertia/**/*.{ts,tsx}'],
-			rules: { 'unicorn-js/filename-case': ['error', { case: 'kebabCase' }] },
+			rules: {
+				'unicorn-js/filename-case': ['error', { case: 'kebabCase' }],
+			},
 		},
 		{
 			files: [

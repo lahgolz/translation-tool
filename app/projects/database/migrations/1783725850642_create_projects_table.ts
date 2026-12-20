@@ -7,7 +7,6 @@ export default class CreateProjectsTable extends BaseSchema {
 		this.schema.createTable(this.tableName, (table) => {
 			table.increments('id').notNullable();
 			table.string('name').notNullable();
-			table.string('slug').notNullable().unique();
 			table.string('default_language').notNullable();
 			table.string('picture').nullable();
 

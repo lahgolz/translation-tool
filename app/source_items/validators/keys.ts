@@ -1,20 +1,19 @@
 import vine from '@vinejs/vine';
 
-import { uniqueKeyNameRule } from './unique_key_name.ts';
-
-export const createKeyValidator = vine.withMetaData<{ projectId: number }>().create({
+import { TRANSLATION_TEXT_LIMIT } from '../lib/source_text.ts';
+export const createKeyValidator = vine.create({
 	namespace: vine.string().trim().maxLength(120).optional().nullable(),
-	keyName: vine.string().trim().minLength(1).maxLength(200).use(uniqueKeyNameRule()),
-	sourceText: vine.string().trim().minLength(1),
+	keyName: vine.string().trim().minLength(1).maxLength(200),
+	sourceText: vine.string().trim().minLength(1).maxLength(TRANSLATION_TEXT_LIMIT),
 	description: vine.string().trim().maxLength(2000).optional().nullable(),
 	tags: vine.string().trim().maxLength(600).optional().nullable(),
 	characterLimit: vine.number().positive().max(10_000).optional().nullable(),
 });
 
-export const updateKeyValidator = vine.withMetaData<{ projectId: number; ignoreSourceItemId: number }>().create({
+export const updateKeyValidator = vine.create({
 	namespace: vine.string().trim().maxLength(120).optional().nullable(),
-	keyName: vine.string().trim().minLength(1).maxLength(200).use(uniqueKeyNameRule()),
-	sourceText: vine.string().trim().minLength(1).optional(),
+	keyName: vine.string().trim().minLength(1).maxLength(200).optional(),
+	sourceText: vine.string().trim().minLength(1).maxLength(TRANSLATION_TEXT_LIMIT).optional(),
 	description: vine.string().trim().maxLength(2000).optional().nullable(),
 	tags: vine.string().trim().maxLength(600).optional().nullable(),
 	characterLimit: vine.number().positive().max(10_000).optional().nullable(),

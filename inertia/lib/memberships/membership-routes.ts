@@ -1,13 +1,27 @@
-export type MembershipScope = 'global' | 'project';
+import { urlFor } from '~/client';
 
-export function membershipUrls(scope: MembershipScope, projectSlug?: string) {
-	const base = scope === 'global' ? '/admin' : `/projects/${projectSlug}`;
+export type MembershipScope = { kind: 'global' } | { kind: 'project'; projectId: number };
+
+export function membershipUrls(scope: MembershipScope) {
+	if (scope.kind === 'global') {
+		return {
+			inviteUrl: urlFor('admin.invitations.store'),
+			copyInvitationUrl: (id: number) => urlFor('admin.invitations.link', { id }),
+			resendInvitationUrl: (id: number) => urlFor('admin.invitations.resend', { id }),
+			destroyInvitationUrl: (id: number) => urlFor('admin.invitations.destroy', { id }),
+			updateMembershipUrl: (id: number) => urlFor('admin.memberships.update', { id }),
+			destroyMembershipUrl: (id: number) => urlFor('admin.memberships.destroy', { id }),
+		};
+	}
+
+	const { projectId } = scope;
 
 	return {
-		inviteUrl: `${base}/invitations`,
-		resendInvitationUrl: (id: number) => `${base}/invitations/${id}/resend`,
-		destroyInvitationUrl: (id: number) => `${base}/invitations/${id}`,
-		updateMembershipUrl: (id: number) => `${base}/memberships/${id}`,
-		destroyMembershipUrl: (id: number) => `${base}/memberships/${id}`,
+		inviteUrl: urlFor('projects.invitations.store', { projectId }),
+		copyInvitationUrl: (id: number) => urlFor('projects.invitations.link', { projectId, id }),
+		resendInvitationUrl: (id: number) => urlFor('projects.invitations.resend', { projectId, id }),
+		destroyInvitationUrl: (id: number) => urlFor('projects.invitations.destroy', { projectId, id }),
+		updateMembershipUrl: (id: number) => urlFor('projects.memberships.update', { projectId, id }),
+		destroyMembershipUrl: (id: number) => urlFor('projects.memberships.destroy', { projectId, id }),
 	};
 }

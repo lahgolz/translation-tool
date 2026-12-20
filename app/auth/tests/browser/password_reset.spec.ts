@@ -2,7 +2,6 @@
 
 import app from '@adonisjs/core/services/app';
 import hash from '@adonisjs/core/services/hash';
-import testUtils from '@adonisjs/core/services/test_utils';
 import { test } from '@japa/runner';
 
 import { grantMembership } from '#test-helpers/grants';
@@ -12,15 +11,14 @@ import { PasswordResetService } from '../../services/password_reset_service.ts';
 
 const passwordResetService = await app.container.make(PasswordResetService);
 
-test.group('Password reset (browser)', (group) => {
-	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
-
+test.group('Password reset (browser)', () => {
 	test('requests a reset link from the login page', async ({ visit, route }) => {
 		const user = await createTestUser();
 
 		const page = await visit(route('session.create'));
 
 		await page.getByRole('link', { name: 'Forgot password?' }).click();
+
 		await page.assertPath('/forgot-password');
 
 		await page.getByLabel('Email').fill(user.email);
@@ -33,11 +31,13 @@ test.group('Password reset (browser)', (group) => {
 		hash.fake();
 
 		const user = await createTestUser();
+
 		await grantMembership(user, ['project.view']);
 
 		const token = await passwordResetService.generateFor(user);
 
 		const page = await visit(route('password_resets.edit', { token }));
+
 		await page.waitForLoadState('networkidle');
 
 		await page.getByLabel('New password').fill('new-secret123');

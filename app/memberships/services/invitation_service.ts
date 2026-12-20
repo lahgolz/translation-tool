@@ -1,45 +1,51 @@
 import { inject } from '@adonisjs/core';
+import logger from '@adonisjs/core/services/logger';
 import { urlFor } from '@adonisjs/core/services/url_builder';
-import database from '@adonisjs/lucid/services/db';
 import type { QueryClientContract } from '@adonisjs/lucid/types/database';
 import mail from '@adonisjs/mail/services/main';
-import { DateTime } from 'luxon';
-import { randomBytes } from 'node:crypto';
 
+import { DomainEventService } from '#common/services/domain_event_service';
+import { scopeEligiblePermissions } from '#permissions/queries/permission_query';
 import type Project from '#projects/models/project';
 import env from '#start/env';
-import User from '#users/models/user';
+import type User from '#users/models/user';
 
+import { invitationEvent, storedGrant } from '../lib/membership_events.ts';
+import { withMembershipRecipients } from '../lib/recipient_writes.ts';
 import InvitationNotification from '../mails/invitation_notification.ts';
 import Invitation from '../models/invitation.ts';
-import { GrantService, type GrantInput, type ResolvedGrant } from './grant_service.ts';
-import { MembershipService } from './membership_service.ts';
+import { InvitationQuery, invitationStatus } from '../queries/invitation_query.ts';
+import type { GrantInput, ResolvedGrant } from './grant_service.ts';
+import { MembershipService, type InvitationAcceptance } from './membership_service.ts';
 
-const TOKEN_BYTES = 32;
-const INVITATION_TTL_DAYS = 7;
+export type { InvitationFailure } from '../queries/invitation_query.ts';
+export type { InvitationAcceptance } from './membership_service.ts';
 
 export type InviteMemberInput = GrantInput & {
 	email: string;
 	delivery: 'email' | 'link';
 };
 
-export type InvitationFailure = 'not_found' | 'expired' | 'accepted' | 'wrong_account' | 'already_member';
-export type InvitationAcceptance =
-	| { success: true; invitation: Invitation; membership: Awaited<ReturnType<MembershipService['createOrUpdate']>> }
-	| { success: false; failure: InvitationFailure };
+export type InvitationDelivery =
+	| { invitationId: number; status: 'queued' }
+	| { invitationId: number; status: 'link' | 'queue_failed'; url: string };
+
+type Registration = { name: string; password: string };
 
 @inject()
 export class InvitationService {
 	constructor(
 		private membershipService: MembershipService,
-		private grantService: GrantService,
+		private invitationQuery: InvitationQuery,
+		private domainEvents: DomainEventService,
 	) {}
 
 	listFor(project: Project | null) {
 		const query = Invitation.query()
+			.select('id', 'email', 'projectId', 'roleId', 'invitedByUserId', 'expiresAt', 'acceptedAt', 'createdAt')
 			.whereNull('acceptedAt')
 			.preload('role')
-			.preload('permissions')
+			.preload('permissions', scopeEligiblePermissions)
 			.preload('languages')
 			.preload('invitedBy')
 			.orderBy('createdAt', 'desc');
@@ -47,169 +53,112 @@ export class InvitationService {
 		return project ? query.where('projectId', project.id) : query.whereNull('projectId');
 	}
 
-	async invite(project: Project | null, data: InviteMemberInput, actor: User) {
-		const invitedUser = await this.findUserByEmail(data.email);
-		const hasAccess = invitedUser ? await this.membershipService.hasAccess(invitedUser, project) : false;
-
-		if (hasAccess) {
-			return {
-				success: false,
-				error: project
-					? 'This person is already a member of this project'
-					: 'This person is already a member of all projects',
-			};
-		}
-
-		const result = await this.grantService.resolve(project, data, actor);
+	async invite(
+		project: Project | null,
+		data: InviteMemberInput,
+		actor: User,
+	): Promise<{ success: true; delivery: InvitationDelivery } | { success: false; error: string }> {
+		const result = await this.membershipService.inviteFromInput({ email: data.email, project, input: data, actor });
 
 		if (!result.success) {
 			return result;
 		}
 
-		const invitation = await this.create({ email: data.email, project, grant: result.grant, invitedBy: actor });
+		const delivery = await this.deliver(result.invitation, data.delivery);
 
-		if (data.delivery === 'email') {
-			await this.sendEmail(invitation);
-		}
-
-		return { success: true as const, invitation, delivery: data.delivery };
+		return delivery
+			? { success: true, delivery }
+			: { success: false, error: 'This invitation link is no longer active.' };
 	}
 
 	async create(input: { email: string; project: Project | null; grant: ResolvedGrant; invitedBy: User }) {
-		return database.transaction(async (transaction) => {
-			const siblingQuery = Invitation.query({ client: transaction })
-				.where('email', input.email)
-				.whereNull('acceptedAt');
-			const sibling = input.project
-				? siblingQuery.where('projectId', input.project.id)
-				: siblingQuery.whereNull('projectId');
-
-			await sibling.delete();
-
-			const invitation = await Invitation.create(
-				{
-					email: input.email,
-					projectId: input.project?.id ?? null,
-					roleId: input.grant.roleId,
-					token: this.generateToken(),
-					expiresAt: DateTime.now().plus({ days: INVITATION_TTL_DAYS }),
-					invitedByUserId: input.invitedBy.id,
-				},
-				{ client: transaction },
-			);
-
-			await invitation.related('permissions').sync(input.grant.permissionIds);
-
-			if (input.grant.languages.length > 0) {
-				await invitation
-					.related('languages')
-					.createMany(input.grant.languages.map((languageCode) => ({ languageCode })));
-			}
-
-			return invitation;
-		});
+		return this.membershipService.createInvitation(input);
 	}
 
 	linkFor(invitation: Invitation) {
 		return urlFor('invitations.show', { token: invitation.token }, { prefixUrl: env.get('APP_URL') });
 	}
 
-	async sendEmail(invitation: Invitation) {
-		await invitation.load('project');
-		await mail.sendLater(new InvitationNotification(invitation, this.linkFor(invitation)));
+	async copyLink(invitation: Invitation) {
+		const delivery = await this.deliver(invitation, 'link');
+
+		return delivery?.status === 'link' ? delivery.url : null;
+	}
+
+	async resend(invitation: Invitation, actor: User) {
+		const delivery = await this.deliver(invitation, 'email', actor);
+
+		return delivery?.status === 'queued' || delivery?.status === 'queue_failed' ? delivery.status : 'inactive';
 	}
 
 	async findByToken(token: string, client?: QueryClientContract) {
-		const query = client ? Invitation.query({ client }) : Invitation.query();
-
-		return query
-			.where('token', token)
-			.preload('project')
-			.preload('role')
-			.preload('permissions')
-			.preload('languages')
-			.first();
+		return this.invitationQuery.findByToken(token, client);
 	}
 
-	statusOf(invitation: Invitation | null, user?: User | null): InvitationFailure | null {
-		if (!invitation) {
-			return 'not_found';
-		}
-
-		if (invitation.isAccepted) {
-			return 'accepted';
-		}
-
-		if (invitation.isExpired) {
-			return 'expired';
-		}
-
-		if (user && user.email !== invitation.email) {
-			return 'wrong_account';
-		}
-
-		return null;
+	statusOf(invitation: Invitation | null, user?: User | null) {
+		return invitationStatus(invitation, user);
 	}
 
-	async accept(token: string, user: User): Promise<InvitationAcceptance> {
-		return database.transaction(async (transaction) => {
-			const invitation = await this.findByToken(token, transaction);
-			const failure = this.statusOf(invitation, user);
+	async accept(token: string, recipient: User | Registration): Promise<InvitationAcceptance> {
+		return this.membershipService.acceptInvitation(token, recipient);
+	}
 
-			if (failure || !invitation) {
-				return { success: false, failure: failure ?? 'not_found' };
+	async remove(invitation: Invitation, actor: User) {
+		return this.membershipService.removeInvitation(invitation, actor);
+	}
+
+	private async deliver(
+		invitation: Invitation,
+		method: 'email' | 'link',
+		resendActor?: User,
+	): Promise<InvitationDelivery | null> {
+		return withMembershipRecipients([invitation.email], async (transaction) => {
+			const current = await Invitation.findBy('id', invitation.id, { client: transaction });
+
+			if (!current?.isPending) {
+				return null;
 			}
 
-			const hasAccess = await this.membershipService.hasAccess(user, invitation.project ?? null, transaction);
+			const invitationId = current.id;
+			const url = this.linkFor(current);
 
-			if (hasAccess) {
-				return { success: false, failure: 'already_member' };
+			if (method === 'link') {
+				return { invitationId, status: 'link', url };
 			}
 
-			const acceptedAt = DateTime.now();
-			const claimResult: unknown = await transaction
-				.from('invitations')
-				.where('id', invitation.id)
-				.whereNull('accepted_at')
-				.update({ accepted_at: acceptedAt.toSQL() })
-				.returning('id');
-			const isClaimed = (Array.isArray(claimResult) ? claimResult.length : Number(claimResult)) === 1;
+			const status = await this.queueEmail(current, url);
 
-			if (!isClaimed) {
-				const current = await Invitation.findBy('id', invitation.id, { client: transaction });
-
-				return { success: false, failure: this.statusOf(current, user) ?? 'accepted' };
+			if (status === 'queued' && resendActor) {
+				await current.load('permissions');
+				await current.load('languages');
+				await this.domainEvents.record(
+					invitationEvent(current, {
+						actorId: resendActor.id,
+						eventType: 'membership.invitation_resent',
+						summary: 'Invitation email queued again',
+						grant: storedGrant(current),
+						delivery: 'queued',
+					}),
+					transaction,
+				);
 			}
 
-			const grant: ResolvedGrant = {
-				roleId: invitation.roleId === null ? null : Number(invitation.roleId),
-				permissionIds: invitation.permissions.map((permission) => Number(permission.id)),
-				languages: invitation.languages.map((language) => language.languageCode),
-			};
-
-			const membership = await this.membershipService.createOrUpdate(
-				user,
-				invitation.project ?? null,
-				grant,
-				transaction,
-			);
-
-			invitation.acceptedAt = acceptedAt;
-
-			return { success: true, invitation, membership };
+			return status === 'queued' ? { invitationId, status } : { invitationId, status, url };
 		});
 	}
 
-	async remove(invitation: Invitation) {
-		await invitation.delete();
-	}
+	private async queueEmail(invitation: Invitation, url: string): Promise<'queued' | 'queue_failed'> {
+		await invitation.load('project');
 
-	async findUserByEmail(email: string) {
-		return User.findBy('email', email);
-	}
+		try {
+			await mail.sendLater(new InvitationNotification(invitation, url));
 
-	private generateToken() {
-		return randomBytes(TOKEN_BYTES).toString('hex');
+			return 'queued';
+		} catch (error) {
+			logger.error({ err: error, invitationId: invitation.id }, 'Could not queue invitation email');
+
+			return 'queue_failed';
+		}
 	}
 }
 

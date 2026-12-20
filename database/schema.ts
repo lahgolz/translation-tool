@@ -4,509 +4,426 @@
  * Run "node ace migration:run" command to re-generate this file
  */
 
-import { BaseModel, column } from '@adonisjs/lucid/orm';
-import { DateTime } from 'luxon';
+import { BaseModel, column } from '@adonisjs/lucid/orm'
+import { DateTime } from 'luxon'
 
 export class DomainEventSchema extends BaseModel {
-	static $columns = [
-		'actorId',
-		'createdAt',
-		'entityId',
-		'entityType',
-		'eventType',
-		'id',
-		'metadata',
-		'projectId',
-		'summary',
-	] as const;
-	$columns = DomainEventSchema.$columns;
-	@column()
-	declare actorId: number | null;
-	@column.dateTime({ autoCreate: true })
-	declare createdAt: DateTime;
-	@column()
-	declare entityId: number;
-	@column()
-	declare entityType: string;
-	@column()
-	declare eventType: string;
-	@column({ isPrimary: true })
-	declare id: number;
-	@column()
-	declare metadata: any;
-	@column()
-	declare projectId: number | null;
-	@column()
-	declare summary: string;
+  static $columns = ['actorId', 'createdAt', 'entityId', 'entityType', 'eventType', 'id', 'metadata', 'projectId', 'summary'] as const
+  $columns = DomainEventSchema.$columns
+  @column()
+  declare actorId: number | null
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare entityId: number
+  @column()
+  declare entityType: string
+  @column()
+  declare eventType: string
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare metadata: any
+  @column()
+  declare projectId: number | null
+  @column()
+  declare summary: string
 }
 
 export class InvitationLanguageSchema extends BaseModel {
-	static $columns = ['createdAt', 'id', 'invitationId', 'languageCode', 'updatedAt'] as const;
-	$columns = InvitationLanguageSchema.$columns;
-	@column.dateTime({ autoCreate: true })
-	declare createdAt: DateTime;
-	@column({ isPrimary: true })
-	declare id: number;
-	@column()
-	declare invitationId: number;
-	@column()
-	declare languageCode: string;
-	@column.dateTime({ autoCreate: true, autoUpdate: true })
-	declare updatedAt: DateTime | null;
+  static $columns = ['createdAt', 'id', 'invitationId', 'languageCode', 'updatedAt'] as const
+  $columns = InvitationLanguageSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare invitationId: number
+  @column()
+  declare languageCode: string
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
 }
 
 export class InvitationPermissionSchema extends BaseModel {
-	static $columns = ['createdAt', 'id', 'invitationId', 'permissionId', 'updatedAt'] as const;
-	$columns = InvitationPermissionSchema.$columns;
-	@column.dateTime({ autoCreate: true })
-	declare createdAt: DateTime;
-	@column({ isPrimary: true })
-	declare id: number;
-	@column()
-	declare invitationId: number;
-	@column()
-	declare permissionId: bigint | number;
-	@column.dateTime({ autoCreate: true, autoUpdate: true })
-	declare updatedAt: DateTime | null;
+  static $columns = ['createdAt', 'id', 'invitationId', 'permissionId', 'updatedAt'] as const
+  $columns = InvitationPermissionSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare invitationId: number
+  @column()
+  declare permissionId: bigint | number
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
 }
 
 export class InvitationSchema extends BaseModel {
-	static $columns = [
-		'acceptedAt',
-		'createdAt',
-		'email',
-		'expiresAt',
-		'id',
-		'invitedByUserId',
-		'projectId',
-		'roleId',
-		'token',
-		'updatedAt',
-	] as const;
-	$columns = InvitationSchema.$columns;
-	@column.dateTime()
-	declare acceptedAt: DateTime | null;
-	@column.dateTime({ autoCreate: true })
-	declare createdAt: DateTime;
-	@column()
-	declare email: string;
-	@column.dateTime()
-	declare expiresAt: DateTime;
-	@column({ isPrimary: true })
-	declare id: number;
-	@column()
-	declare invitedByUserId: number | null;
-	@column()
-	declare projectId: number | null;
-	@column()
-	declare roleId: bigint | number | null;
-	@column()
-	declare token: string;
-	@column.dateTime({ autoCreate: true, autoUpdate: true })
-	declare updatedAt: DateTime | null;
+  static $columns = ['acceptedAt', 'createdAt', 'email', 'expiresAt', 'id', 'invitedByUserId', 'projectId', 'roleId', 'token', 'updatedAt'] as const
+  $columns = InvitationSchema.$columns
+  @column.dateTime()
+  declare acceptedAt: DateTime | null
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare email: string
+  @column.dateTime()
+  declare expiresAt: DateTime
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare invitedByUserId: number | null
+  @column()
+  declare projectId: number | null
+  @column()
+  declare roleId: bigint | number | null
+  @column()
+  declare token: string
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
 }
 
 export class KeyMetadatumSchema extends BaseModel {
-	static $columns = [
-		'archiveReason',
-		'archivedAt',
-		'archivedBy',
-		'characterLimit',
-		'createdAt',
-		'description',
-		'id',
-		'keyName',
-		'lastExportedAt',
-		'namespace',
-		'projectId',
-		'sourceItemId',
-		'supersededBySourceItemId',
-		'tags',
-		'updatedAt',
-	] as const;
-	$columns = KeyMetadatumSchema.$columns;
-	@column()
-	declare archiveReason: string | null;
-	@column.dateTime()
-	declare archivedAt: DateTime | null;
-	@column()
-	declare archivedBy: number | null;
-	@column()
-	declare characterLimit: number | null;
-	@column.dateTime({ autoCreate: true })
-	declare createdAt: DateTime;
-	@column()
-	declare description: string | null;
-	@column({ isPrimary: true })
-	declare id: number;
-	@column()
-	declare keyName: string;
-	@column.dateTime()
-	declare lastExportedAt: DateTime | null;
-	@column()
-	declare namespace: string;
-	@column()
-	declare projectId: number;
-	@column()
-	declare sourceItemId: number;
-	@column()
-	declare supersededBySourceItemId: number | null;
-	@column()
-	declare tags: any;
-	@column.dateTime({ autoCreate: true, autoUpdate: true })
-	declare updatedAt: DateTime | null;
+  static $columns = ['archiveReason', 'archivedAt', 'archivedBy', 'characterLimit', 'createdAt', 'description', 'id', 'keyName', 'lastExportedAt', 'namespace', 'projectId', 'sourceItemId', 'supersededBySourceItemId', 'tags', 'updatedAt'] as const
+  $columns = KeyMetadatumSchema.$columns
+  @column()
+  declare archiveReason: string | null
+  @column.dateTime()
+  declare archivedAt: DateTime | null
+  @column()
+  declare archivedBy: number | null
+  @column()
+  declare characterLimit: number | null
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare description: string | null
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare keyName: string
+  @column.dateTime()
+  declare lastExportedAt: DateTime | null
+  @column()
+  declare namespace: string
+  @column()
+  declare projectId: number
+  @column()
+  declare sourceItemId: number
+  @column()
+  declare supersededBySourceItemId: number | null
+  @column()
+  declare tags: any
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
 }
 
 export class MembershipLanguageSchema extends BaseModel {
-	static $columns = ['createdAt', 'id', 'languageCode', 'membershipId', 'updatedAt'] as const;
-	$columns = MembershipLanguageSchema.$columns;
-	@column.dateTime({ autoCreate: true })
-	declare createdAt: DateTime;
-	@column({ isPrimary: true })
-	declare id: number;
-	@column()
-	declare languageCode: string;
-	@column()
-	declare membershipId: number;
-	@column.dateTime({ autoCreate: true, autoUpdate: true })
-	declare updatedAt: DateTime | null;
+  static $columns = ['createdAt', 'id', 'languageCode', 'membershipId', 'updatedAt'] as const
+  $columns = MembershipLanguageSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare languageCode: string
+  @column()
+  declare membershipId: number
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
 }
 
 export class MembershipPermissionSchema extends BaseModel {
-	static $columns = ['createdAt', 'id', 'membershipId', 'permissionId', 'updatedAt'] as const;
-	$columns = MembershipPermissionSchema.$columns;
-	@column.dateTime({ autoCreate: true })
-	declare createdAt: DateTime;
-	@column({ isPrimary: true })
-	declare id: number;
-	@column()
-	declare membershipId: number;
-	@column()
-	declare permissionId: bigint | number;
-	@column.dateTime({ autoCreate: true, autoUpdate: true })
-	declare updatedAt: DateTime | null;
+  static $columns = ['createdAt', 'id', 'membershipId', 'permissionId', 'updatedAt'] as const
+  $columns = MembershipPermissionSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare membershipId: number
+  @column()
+  declare permissionId: bigint | number
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
 }
 
 export class MembershipSchema extends BaseModel {
-	static $columns = ['createdAt', 'id', 'projectId', 'roleId', 'updatedAt', 'userId'] as const;
-	$columns = MembershipSchema.$columns;
-	@column.dateTime({ autoCreate: true })
-	declare createdAt: DateTime;
-	@column({ isPrimary: true })
-	declare id: number;
-	@column()
-	declare projectId: number | null;
-	@column()
-	declare roleId: bigint | number | null;
-	@column.dateTime({ autoCreate: true, autoUpdate: true })
-	declare updatedAt: DateTime | null;
-	@column()
-	declare userId: number;
+  static $columns = ['createdAt', 'id', 'projectId', 'roleId', 'updatedAt', 'userId'] as const
+  $columns = MembershipSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare projectId: number | null
+  @column()
+  declare roleId: bigint | number | null
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
+  @column()
+  declare userId: number
 }
 
 export class ModelPermissionSchema extends BaseModel {
-	static $columns = ['createdAt', 'id', 'modelId', 'modelType', 'permissionId', 'updatedAt'] as const;
-	$columns = ModelPermissionSchema.$columns;
-	@column.dateTime({ autoCreate: true })
-	declare createdAt: DateTime | null;
-	@column({ isPrimary: true })
-	declare id: bigint | number;
-	@column()
-	declare modelId: bigint | number | null;
-	@column()
-	declare modelType: string | null;
-	@column()
-	declare permissionId: bigint | number | null;
-	@column.dateTime({ autoCreate: true, autoUpdate: true })
-	declare updatedAt: DateTime | null;
+  static $columns = ['createdAt', 'id', 'modelId', 'modelType', 'permissionId', 'updatedAt'] as const
+  $columns = ModelPermissionSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime | null
+  @column({ isPrimary: true })
+  declare id: bigint | number
+  @column()
+  declare modelId: bigint | number | null
+  @column()
+  declare modelType: string | null
+  @column()
+  declare permissionId: bigint | number | null
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
 }
 
 export class ModelRoleSchema extends BaseModel {
-	static $columns = ['createdAt', 'id', 'modelId', 'modelType', 'roleId', 'updatedAt'] as const;
-	$columns = ModelRoleSchema.$columns;
-	@column.dateTime({ autoCreate: true })
-	declare createdAt: DateTime | null;
-	@column({ isPrimary: true })
-	declare id: bigint | number;
-	@column()
-	declare modelId: bigint | number | null;
-	@column()
-	declare modelType: string | null;
-	@column()
-	declare roleId: bigint | number | null;
-	@column.dateTime({ autoCreate: true, autoUpdate: true })
-	declare updatedAt: DateTime | null;
+  static $columns = ['createdAt', 'id', 'modelId', 'modelType', 'roleId', 'updatedAt'] as const
+  $columns = ModelRoleSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime | null
+  @column({ isPrimary: true })
+  declare id: bigint | number
+  @column()
+  declare modelId: bigint | number | null
+  @column()
+  declare modelType: string | null
+  @column()
+  declare roleId: bigint | number | null
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
 }
 
 export class PermissionSchema extends BaseModel {
-	static $columns = [
-		'allowed',
-		'createdAt',
-		'entityId',
-		'entityType',
-		'id',
-		'scope',
-		'slug',
-		'title',
-		'updatedAt',
-	] as const;
-	$columns = PermissionSchema.$columns;
-	@column()
-	declare allowed: boolean | null;
-	@column.dateTime({ autoCreate: true })
-	declare createdAt: DateTime | null;
-	@column()
-	declare entityId: bigint | number | null;
-	@column()
-	declare entityType: string | null;
-	@column({ isPrimary: true })
-	declare id: bigint | number;
-	@column()
-	declare scope: string | null;
-	@column()
-	declare slug: string | null;
-	@column()
-	declare title: string | null;
-	@column.dateTime({ autoCreate: true, autoUpdate: true })
-	declare updatedAt: DateTime | null;
+  static $columns = ['allowed', 'createdAt', 'entityId', 'entityType', 'id', 'scope', 'slug', 'title', 'updatedAt'] as const
+  $columns = PermissionSchema.$columns
+  @column()
+  declare allowed: boolean | null
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime | null
+  @column()
+  declare entityId: bigint | number | null
+  @column()
+  declare entityType: string | null
+  @column({ isPrimary: true })
+  declare id: bigint | number
+  @column()
+  declare scope: string | null
+  @column()
+  declare slug: string | null
+  @column()
+  declare title: string | null
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
 }
 
 export class ProjectLanguageSchema extends BaseModel {
-	static $columns = ['createdAt', 'id', 'languageCode', 'projectId', 'updatedAt'] as const;
-	$columns = ProjectLanguageSchema.$columns;
-	@column.dateTime({ autoCreate: true })
-	declare createdAt: DateTime;
-	@column({ isPrimary: true })
-	declare id: number;
-	@column()
-	declare languageCode: string;
-	@column()
-	declare projectId: number;
-	@column.dateTime({ autoCreate: true, autoUpdate: true })
-	declare updatedAt: DateTime | null;
+  static $columns = ['createdAt', 'id', 'languageCode', 'projectId', 'updatedAt'] as const
+  $columns = ProjectLanguageSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare languageCode: string
+  @column()
+  declare projectId: number
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
 }
 
 export class ProjectSchema extends BaseModel {
-	static $columns = ['createdAt', 'defaultLanguage', 'id', 'name', 'picture', 'slug', 'updatedAt'] as const;
-	$columns = ProjectSchema.$columns;
-	@column.dateTime({ autoCreate: true })
-	declare createdAt: DateTime;
-	@column()
-	declare defaultLanguage: string;
-	@column({ isPrimary: true })
-	declare id: number;
-	@column()
-	declare name: string;
-	@column()
-	declare picture: string | null;
-	@column()
-	declare slug: string;
-	@column.dateTime({ autoCreate: true, autoUpdate: true })
-	declare updatedAt: DateTime | null;
+  static $columns = ['createdAt', 'defaultLanguage', 'id', 'name', 'picture', 'updatedAt'] as const
+  $columns = ProjectSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare defaultLanguage: string
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare name: string
+  @column()
+  declare picture: string | null
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
 }
 
 export class RateLimitSchema extends BaseModel {
-	static $columns = ['expire', 'key', 'points'] as const;
-	$columns = RateLimitSchema.$columns;
-	@column()
-	declare expire: bigint | number | null;
-	@column({ isPrimary: true })
-	declare key: string;
-	@column()
-	declare points: number;
+  static $columns = ['expire', 'key', 'points'] as const
+  $columns = RateLimitSchema.$columns
+  @column()
+  declare expire: bigint | number | null
+  @column({ isPrimary: true })
+  declare key: string
+  @column()
+  declare points: number
 }
 
 export class RoleSchema extends BaseModel {
-	static $columns = [
-		'allowed',
-		'createdAt',
-		'description',
-		'entityId',
-		'entityType',
-		'id',
-		'isSystem',
-		'scope',
-		'slug',
-		'title',
-		'updatedAt',
-	] as const;
-	$columns = RoleSchema.$columns;
-	@column()
-	declare allowed: boolean | null;
-	@column.dateTime({ autoCreate: true })
-	declare createdAt: DateTime | null;
-	@column()
-	declare description: string | null;
-	@column()
-	declare entityId: bigint | number | null;
-	@column()
-	declare entityType: string | null;
-	@column({ isPrimary: true })
-	declare id: bigint | number;
-	@column()
-	declare isSystem: boolean;
-	@column()
-	declare scope: string | null;
-	@column()
-	declare slug: string | null;
-	@column()
-	declare title: string | null;
-	@column.dateTime({ autoCreate: true, autoUpdate: true })
-	declare updatedAt: DateTime | null;
+  static $columns = ['allowed', 'createdAt', 'description', 'entityId', 'entityType', 'id', 'isSystem', 'scope', 'slug', 'title', 'updatedAt'] as const
+  $columns = RoleSchema.$columns
+  @column()
+  declare allowed: boolean | null
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime | null
+  @column()
+  declare description: string | null
+  @column()
+  declare entityId: bigint | number | null
+  @column()
+  declare entityType: string | null
+  @column({ isPrimary: true })
+  declare id: bigint | number
+  @column()
+  declare isSystem: boolean
+  @column()
+  declare scope: string | null
+  @column()
+  declare slug: string | null
+  @column()
+  declare title: string | null
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
+}
+
+export class SessionSchema extends BaseModel {
+  static $columns = ['data', 'expiresAt', 'id', 'userId'] as const
+  $columns = SessionSchema.$columns
+  @column()
+  declare data: string
+  @column.dateTime()
+  declare expiresAt: DateTime
+  @column({ isPrimary: true })
+  declare id: string
+  @column()
+  declare userId: string | null
 }
 
 export class SourceItemSchema extends BaseModel {
-	static $columns = [
-		'context',
-		'createdAt',
-		'createdBy',
-		'id',
-		'lifecycleState',
-		'projectId',
-		'type',
-		'updatedAt',
-	] as const;
-	$columns = SourceItemSchema.$columns;
-	@column()
-	declare context: string | null;
-	@column.dateTime({ autoCreate: true })
-	declare createdAt: DateTime;
-	@column()
-	declare createdBy: number;
-	@column({ isPrimary: true })
-	declare id: number;
-	@column()
-	declare lifecycleState: string;
-	@column()
-	declare projectId: number;
-	@column()
-	declare type: string;
-	@column.dateTime({ autoCreate: true, autoUpdate: true })
-	declare updatedAt: DateTime | null;
+  static $columns = ['context', 'createdAt', 'createdBy', 'id', 'lifecycleState', 'projectId', 'type', 'updatedAt'] as const
+  $columns = SourceItemSchema.$columns
+  @column()
+  declare context: string | null
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare createdBy: number
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare lifecycleState: string
+  @column()
+  declare projectId: number
+  @column()
+  declare type: string
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
 }
 
 export class TokenSchema extends BaseModel {
-	static $columns = ['createdAt', 'expiresAt', 'id', 'token', 'type', 'userId'] as const;
-	$columns = TokenSchema.$columns;
-	@column.dateTime({ autoCreate: true })
-	declare createdAt: DateTime;
-	@column.dateTime()
-	declare expiresAt: DateTime;
-	@column({ isPrimary: true })
-	declare id: number;
-	@column()
-	declare token: string;
-	@column()
-	declare type: string;
-	@column()
-	declare userId: number;
+  static $columns = ['createdAt', 'expiresAt', 'id', 'token', 'type', 'userId'] as const
+  $columns = TokenSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column.dateTime()
+  declare expiresAt: DateTime
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare token: string
+  @column()
+  declare type: string
+  @column()
+  declare userId: number
 }
 
 export class TranslationVersionSchema extends BaseModel {
-	static $columns = [
-		'changeSource',
-		'changedBy',
-		'createdAt',
-		'id',
-		'importEventId',
-		'reason',
-		'stateAfter',
-		'stateBefore',
-		'textAfter',
-		'textBefore',
-		'translationId',
-		'versionNumber',
-	] as const;
-	$columns = TranslationVersionSchema.$columns;
-	@column()
-	declare changeSource: string;
-	@column()
-	declare changedBy: number | null;
-	@column.dateTime({ autoCreate: true })
-	declare createdAt: DateTime;
-	@column({ isPrimary: true })
-	declare id: number;
-	@column()
-	declare importEventId: number | null;
-	@column()
-	declare reason: string | null;
-	@column()
-	declare stateAfter: string;
-	@column()
-	declare stateBefore: string | null;
-	@column()
-	declare textAfter: string;
-	@column()
-	declare textBefore: string | null;
-	@column()
-	declare translationId: number;
-	@column()
-	declare versionNumber: number;
+  static $columns = ['changeSource', 'changedBy', 'createdAt', 'id', 'importEventId', 'reason', 'stateAfter', 'stateBefore', 'textAfter', 'textBefore', 'translationId', 'versionNumber'] as const
+  $columns = TranslationVersionSchema.$columns
+  @column()
+  declare changeSource: string
+  @column()
+  declare changedBy: number | null
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare importEventId: number | null
+  @column()
+  declare reason: string | null
+  @column()
+  declare stateAfter: string
+  @column()
+  declare stateBefore: string | null
+  @column()
+  declare textAfter: string
+  @column()
+  declare textBefore: string | null
+  @column()
+  declare translationId: number
+  @column()
+  declare versionNumber: number
 }
 
 export class TranslationSchema extends BaseModel {
-	static $columns = [
-		'approvedAt',
-		'approvedBy',
-		'createdAt',
-		'id',
-		'languageCode',
-		'lastSourceVersionSeen',
-		'reviewedAt',
-		'reviewedBy',
-		'sourceItemId',
-		'state',
-		'text',
-		'updatedAt',
-		'updatedBy',
-		'versionNumber',
-	] as const;
-	$columns = TranslationSchema.$columns;
-	@column.dateTime()
-	declare approvedAt: DateTime | null;
-	@column()
-	declare approvedBy: number | null;
-	@column.dateTime({ autoCreate: true })
-	declare createdAt: DateTime;
-	@column({ isPrimary: true })
-	declare id: number;
-	@column()
-	declare languageCode: string;
-	@column()
-	declare lastSourceVersionSeen: number;
-	@column.dateTime()
-	declare reviewedAt: DateTime | null;
-	@column()
-	declare reviewedBy: number | null;
-	@column()
-	declare sourceItemId: number;
-	@column()
-	declare state: string;
-	@column()
-	declare text: string;
-	@column.dateTime({ autoCreate: true, autoUpdate: true })
-	declare updatedAt: DateTime | null;
-	@column()
-	declare updatedBy: number | null;
-	@column()
-	declare versionNumber: number;
+  static $columns = ['approvedAt', 'approvedBy', 'createdAt', 'id', 'languageCode', 'lastSourceLanguageSeen', 'lastSourceVersionSeen', 'reviewedAt', 'reviewedBy', 'sourceItemId', 'state', 'text', 'updatedAt', 'updatedBy', 'versionNumber'] as const
+  $columns = TranslationSchema.$columns
+  @column.dateTime()
+  declare approvedAt: DateTime | null
+  @column()
+  declare approvedBy: number | null
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare languageCode: string
+  @column()
+  declare lastSourceLanguageSeen: string | null
+  @column()
+  declare lastSourceVersionSeen: number
+  @column.dateTime()
+  declare reviewedAt: DateTime | null
+  @column()
+  declare reviewedBy: number | null
+  @column()
+  declare sourceItemId: number
+  @column()
+  declare state: string
+  @column()
+  declare text: string
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
+  @column()
+  declare updatedBy: number | null
+  @column()
+  declare versionNumber: number
 }
 
 export class UserSchema extends BaseModel {
-	static $columns = ['authVersion', 'createdAt', 'email', 'id', 'name', 'password', 'updatedAt'] as const;
-	$columns = UserSchema.$columns;
-	@column()
-	declare authVersion: number;
-	@column.dateTime({ autoCreate: true })
-	declare createdAt: DateTime;
-	@column()
-	declare email: string;
-	@column({ isPrimary: true })
-	declare id: number;
-	@column()
-	declare name: string | null;
-	@column({ serializeAs: null })
-	declare password: string;
-	@column.dateTime({ autoCreate: true, autoUpdate: true })
-	declare updatedAt: DateTime | null;
+  static $columns = ['authVersion', 'createdAt', 'email', 'id', 'name', 'password', 'updatedAt'] as const
+  $columns = UserSchema.$columns
+  @column()
+  declare authVersion: number
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare email: string
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare name: string | null
+  @column({ serializeAs: null })
+  declare password: string
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
 }

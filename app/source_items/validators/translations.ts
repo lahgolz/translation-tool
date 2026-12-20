@@ -1,6 +1,11 @@
 import vine from '@vinejs/vine';
 import type { Infer } from '@vinejs/vine/types';
 
+import { languageCodePattern } from '#projects/validators/language_code';
+
+import { decodeEditorKeyPosition } from '../lib/key_order.ts';
+import { TRANSLATION_TEXT_LIMIT } from '../lib/source_text.ts';
+
 export const indexTranslationsValidator = vine.create({
 	languages: vine.string().trim().optional(),
 	state: vine.enum(['active', 'archived', 'trashed'] as const).optional(),
@@ -8,12 +13,31 @@ export const indexTranslationsValidator = vine.create({
 
 export type TranslationFilters = Infer<typeof indexTranslationsValidator>;
 
+export const editorCursorValidator = vine.create({
+	before: vine
+		.object({ namespace: vine.string().maxLength(255), keyName: vine.string().minLength(1).maxLength(255) })
+		.parse((value) => (typeof value === 'string' ? (decodeEditorKeyPosition(value) ?? value) : value))
+		.optional(),
+	editorContext: vine.string().optional(),
+});
+
+export const editorSourceValidator = vine.create({
+	expectedDefaultLanguage: vine.string().trim().regex(languageCodePattern).optional(),
+});
+
+export const editorVersionValidator = vine.create({
+	expectedDefaultLanguage: vine.string().trim().regex(languageCodePattern).optional(),
+	expectedValue: vine.string().maxLength(48).optional(),
+	expectedSource: vine.string().maxLength(64).optional(),
+});
+
 export const updateTranslationValidator = vine.create({
-	text: vine.string().maxLength(100_000).nullable(),
+	text: vine.string().maxLength(TRANSLATION_TEXT_LIMIT).nullable(),
+	confirmUnchanged: vine.boolean().optional(),
 });
 
 export const updateSourceTextValidator = vine.create({
-	text: vine.string().trim().minLength(1).maxLength(100_000),
+	text: vine.string().trim().minLength(1).maxLength(TRANSLATION_TEXT_LIMIT),
 	minorChange: vine.boolean().optional(),
 });
 

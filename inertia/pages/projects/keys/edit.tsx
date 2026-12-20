@@ -5,8 +5,11 @@ import type { Data } from '#generated/data';
 import type { TranslationFilters } from '#source_items/validators/translations';
 
 import { KeyFormFields } from '~/components/source-items/key-form-fields';
+import { KeyNamespace } from '~/components/source-items/key-namespace';
 import { Badge } from '~/components/ui/badge';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '~/components/ui/dialog';
+import { Button } from '~/components/ui/button';
+import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '~/components/ui/dialog';
+import { closeEditorModal, EDITOR_MUTATION_OPTIONS, updateEditorWindow } from '~/lib/source-items/editor-navigation';
 import type { InertiaProps } from '~/types';
 
 type PageProps = InertiaProps<{
@@ -23,15 +26,21 @@ export default function KeysEdit({ project, keyItem, filters, readOnly, canRenam
 
 	return (
 		<HeadlessModal>
-			{({ close }) => (
-				<Dialog open onOpenChange={(open) => !open && close()}>
+			{() => (
+				<Dialog open onOpenChange={(open) => !open && closeEditorModal(project.id, filters)}>
 					<DialogContent className="sm:max-w-2xl">
 						<div className="flex flex-col gap-6">
 							<DialogHeader className="flex-row flex-wrap items-center gap-2">
-								<DialogTitle>{keyItem.keyName}</DialogTitle>
+								<DialogTitle className="wrap-anywhere">{keyItem.keyName}</DialogTitle>
 								<Badge variant={keyItem.lifecycleState === 'active' ? 'default' : 'outline'}>
 									{keyItem.lifecycleState}
 								</Badge>
+
+								{keyItem.namespace && (
+									<div className="w-full">
+										<KeyNamespace namespace={keyItem.namespace} />
+									</div>
+								)}
 							</DialogHeader>
 
 							{readOnly && (
@@ -43,21 +52,32 @@ export default function KeysEdit({ project, keyItem, filters, readOnly, canRenam
 							<Form
 								key={keyItem.updatedAt}
 								route="projects.keys.update"
-								routeParams={{ slug: project.slug, id: keyItem.id }}
+								routeParams={{ projectId: project.id, id: keyItem.id }}
 								qs={filters}
-								onSuccess={close}
+								options={EDITOR_MUTATION_OPTIONS}
+								onSuccess={updateEditorWindow}
 							>
 								{({ errors, processing }) => (
-									<KeyFormFields
-										keyItem={keyItem}
-										errors={errors}
-										processing={processing}
-										readOnly={readOnly}
-										canRename={canRename}
-										canEditMetadata={canEditMetadata}
-										canSave={canSave}
-										showSourceText={false}
-									/>
+									<>
+										<KeyFormFields
+											keyItem={keyItem}
+											errors={errors}
+											canRename={!readOnly && canRename}
+											canEditMetadata={!readOnly && canEditMetadata}
+										/>
+
+										<DialogFooter className="mt-6">
+											<DialogClose render={<Button type="button" variant="outline" disabled={processing} />}>
+												{canSave ? 'Cancel' : 'Close'}
+											</DialogClose>
+
+											{canSave && (
+												<Button type="submit" disabled={processing}>
+													Save changes
+												</Button>
+											)}
+										</DialogFooter>
+									</>
 								)}
 							</Form>
 						</div>

@@ -1,5 +1,8 @@
+import { inject } from '@adonisjs/core';
 import type { HttpContext } from '@adonisjs/core/http';
 import type { NextFn } from '@adonisjs/core/types/http';
+
+import { SessionService } from '../services/session_service.ts';
 
 /**
  * Silent auth middleware can be used as a global middleware to silent check
@@ -7,23 +10,12 @@ import type { NextFn } from '@adonisjs/core/types/http';
  *
  * The request continues as usual, even when the user is not logged-in.
  */
+@inject()
 export default class SilentAuthMiddleware {
+	constructor(private sessionService: SessionService) {}
+
 	async handle(context: HttpContext, next: NextFn) {
-		const { auth, session } = context;
-
-		await auth.check();
-
-		const user = auth.user;
-
-		if (user) {
-			const sessionVersion = session.get('authVersion');
-
-			if (!sessionVersion) {
-				session.put('authVersion', user.authVersion);
-			} else if (sessionVersion !== user.authVersion) {
-				await auth.use('web').logout();
-			}
-		}
+		await this.sessionService.check(context);
 
 		return next();
 	}

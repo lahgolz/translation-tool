@@ -3,10 +3,10 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database';
 import type { BelongsTo } from '@adonisjs/lucid/types/relations';
 import { DateTime } from 'luxon';
 
+import DomainEvent from '#common/models/domain_event';
 import { TranslationVersionSchema } from '#database/schema';
 import User from '#users/models/user';
 
-import DomainEvent from './domain_event.ts';
 import Translation from './translation.ts';
 
 const BATCH_SIZE = 200;

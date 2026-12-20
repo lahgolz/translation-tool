@@ -1,22 +1,14 @@
 import Project from '../models/project.ts';
 
+const MAX_PROJECT_ID = 2_147_483_647;
+
 export class ProjectQuery {
-	async findBySlug(slug: string, shouldLoadLanguages = true) {
-		const query = Project.query().where('slug', slug);
-
-		if (shouldLoadLanguages) {
-			query.preload('languages');
-		}
-
-		return query.firstOrFail();
-	}
-
-	async findOptionalBySlug(slug?: string) {
-		if (!slug) {
+	async findOptionalById(id?: number) {
+		if (!id || id > MAX_PROJECT_ID) {
 			return null;
 		}
 
-		return Project.query().where('slug', slug).first();
+		return Project.query().where('id', id).first();
 	}
 
 	async listForIds(ids: number[] | 'all') {

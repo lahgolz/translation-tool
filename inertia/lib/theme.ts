@@ -1,63 +1,33 @@
-import { createContext, useContext } from 'react';
+import { useSyncExternalStore } from 'react';
 
 export type Theme = 'light' | 'dark' | 'system';
 
-export type ThemeProviderState = {
-	theme: Theme;
-	setTheme: (theme: Theme) => void;
-};
-
-export const STORAGE_KEY = 'theme';
-export const THEME_CHANGE_EVENT = 'themechange';
-
-function darkMediaQuery() {
-	return matchMedia('(prefers-color-scheme: dark)');
-}
-
-function resolveIsDark(theme: Theme) {
-	return theme === 'system' ? darkMediaQuery().matches : theme === 'dark';
-}
-
-export function applyTheme(theme: Theme) {
-	document.documentElement.classList.toggle('dark', resolveIsDark(theme));
-}
-
-export function getThemeSnapshot(): Theme {
-	const stored = localStorage.getItem(STORAGE_KEY) ?? '';
-
-	return ['light', 'dark'].includes(stored) ? (stored as Theme) : 'system';
-}
-
-export function subscribeToTheme(callback: () => void) {
-	addEventListener(THEME_CHANGE_EVENT, callback);
-
-	const media = darkMediaQuery();
-
-	const handleSystemChange = () => {
-		applyTheme(getThemeSnapshot());
-		callback();
-	};
-
-	media.addEventListener('change', handleSystemChange);
-
-	return () => {
-		removeEventListener(THEME_CHANGE_EVENT, callback);
-		media.removeEventListener('change', handleSystemChange);
+declare global {
+	var appTheme: {
+		getPreference: () => Theme;
+		setPreference: (theme: Theme) => void;
+		subscribe: (notify: () => void) => () => void;
 	};
 }
 
-export function getThemeServerSnapshot(): Theme {
+function getThemeSnapshot(): Theme {
+	return globalThis.appTheme.getPreference();
+}
+
+function subscribeToTheme(callback: () => void) {
+	return globalThis.appTheme.subscribe(callback);
+}
+
+function getThemeServerSnapshot(): Theme {
 	return 'system';
 }
 
-export const ThemeProviderContext = createContext<ThemeProviderState | undefined>(undefined);
+function setTheme(theme: Theme) {
+	globalThis.appTheme.setPreference(theme);
+}
 
 export function useTheme() {
-	const context = useContext(ThemeProviderContext);
+	const theme = useSyncExternalStore(subscribeToTheme, getThemeSnapshot, getThemeServerSnapshot);
 
-	if (!context) {
-		throw new Error('useTheme must be used within a ThemeProvider');
-	}
-
-	return context;
+	return { theme, setTheme };
 }

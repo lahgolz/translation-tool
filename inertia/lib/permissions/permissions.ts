@@ -5,22 +5,11 @@ export interface PermissionGroup {
 	items: Data.Permissions.Permission[];
 }
 
-const CATEGORY_LABELS: Record<string, string> = {
-	project: 'Projects',
-	members: 'Members',
-};
-
-export function permissionCategory(slug: string) {
-	const prefix = slug.split('.', 1)[0] ?? slug;
-
-	return CATEGORY_LABELS[prefix] ?? prefix;
-}
-
 export function groupPermissions(permissions: Data.Permissions.Permission[]): PermissionGroup[] {
 	const groups = new Map<string, Data.Permissions.Permission[]>();
 
 	for (const permission of permissions) {
-		const category = permissionCategory(permission.slug);
+		const category = permission.group;
 		const group = groups.get(category);
 
 		if (group) {

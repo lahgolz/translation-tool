@@ -34,12 +34,11 @@ export default function AdminIndex({ memberships, invitations, roles, roleOption
 
 				<TabsContent value="members" className="pt-4">
 					<MembershipsPanel
-						scope="global"
+						scope={{ kind: 'global' }}
 						memberships={memberships}
 						invitations={invitations}
 						roleOptions={roleOptions}
 						permissionOptions={permissionOptions}
-						projectLanguages={null}
 					/>
 				</TabsContent>
 

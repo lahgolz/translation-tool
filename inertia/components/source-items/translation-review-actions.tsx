@@ -1,84 +1,62 @@
 import { Form } from '@adonisjs/inertia/react';
+import type { Page } from '@inertiajs/core';
 
-import type { Data } from '#generated/data';
+import type { EditorVersion } from '#source_items/lib/editor_version';
 import type { TranslationFilters } from '#source_items/validators/translations';
 
+import { EditorVersionFields } from '~/components/source-items/editor-version-fields';
 import { Button } from '~/components/ui/button';
+import { EDITOR_MUTATION_OPTIONS, type ReviewDecision } from '~/lib/source-items/editor-navigation';
 
-type TranslationReviewActionsProps = {
-	project: Data.Projects.Project;
-	keyItem: Data.SourceItems.Key;
-	languageCode: string;
-	filters: TranslationFilters;
-	translationState: string;
-	canReview: boolean;
-	canApprove: boolean;
-	onSuccess: () => void;
-};
+const ACTIONS = {
+	review: { route: 'projects.keys.translations.review', label: 'Mark as reviewed', variant: 'secondary' },
+	approve: { route: 'projects.keys.translations.approve', label: 'Approve', variant: 'default' },
+	request_changes: { route: 'projects.keys.translations.requestChanges', label: 'Request changes', variant: 'outline' },
+} as const;
 
 export function TranslationReviewActions({
-	project,
-	keyItem,
-	languageCode,
+	routeParams,
+	version,
 	filters,
-	translationState,
-	canReview,
-	canApprove,
+	decisions,
+	disabled,
+	onStart,
+	onFinish,
 	onSuccess,
-}: TranslationReviewActionsProps) {
-	const canTakeAction =
-		(translationState === 'translated' && canReview) || (translationState === 'reviewed' && (canReview || canApprove));
-
-	if (!canTakeAction) {
-		return null;
-	}
-
+}: {
+	routeParams: { projectId: number; id: number; language: string };
+	version: EditorVersion;
+	filters: TranslationFilters;
+	decisions: ReviewDecision[];
+	disabled: boolean;
+	onStart: () => void;
+	onFinish: () => void;
+	onSuccess: (page: Page) => void;
+}) {
 	return (
 		<div className="flex flex-wrap justify-end gap-2 border-t pt-4">
-			{translationState === 'translated' && (
-				<Form
-					route="projects.keys.translations.review"
-					routeParams={{ slug: project.slug, id: keyItem.id, language: languageCode }}
-					qs={filters}
-					onSuccess={onSuccess}
-				>
-					{({ processing }: { processing: boolean }) => (
-						<Button type="submit" variant="secondary" disabled={processing}>
-							Mark as reviewed
-						</Button>
-					)}
-				</Form>
-			)}
+			{decisions.map((decision) => {
+				const { route, label, variant } = ACTIONS[decision];
 
-			{translationState === 'reviewed' && canApprove && (
-				<Form
-					route="projects.keys.translations.approve"
-					routeParams={{ slug: project.slug, id: keyItem.id, language: languageCode }}
-					qs={filters}
-					onSuccess={onSuccess}
-				>
-					{({ processing }: { processing: boolean }) => (
-						<Button type="submit" disabled={processing}>
-							Approve
-						</Button>
-					)}
-				</Form>
-			)}
+				return (
+					<Form
+						key={decision}
+						route={route}
+						routeParams={routeParams}
+						qs={filters}
+						options={EDITOR_MUTATION_OPTIONS}
+						onStart={onStart}
+						onFinish={onFinish}
+						onSuccess={onSuccess}
+					>
+						<EditorVersionFields version={version} />
 
-			{translationState === 'reviewed' && canReview && (
-				<Form
-					route="projects.keys.translations.requestChanges"
-					routeParams={{ slug: project.slug, id: keyItem.id, language: languageCode }}
-					qs={filters}
-					onSuccess={onSuccess}
-				>
-					{({ processing }: { processing: boolean }) => (
-						<Button type="submit" variant="outline" disabled={processing}>
-							Request changes
+						<Button type="submit" variant={variant} disabled={disabled}>
+							{label}
 						</Button>
-					)}
-				</Form>
-			)}
+					</Form>
+				);
+			})}
 		</div>
 	);
 }

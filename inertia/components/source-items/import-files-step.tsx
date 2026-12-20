@@ -2,8 +2,6 @@ import { Link } from '@adonisjs/inertia/react';
 import { cn } from 'cn';
 import { useState } from 'react';
 
-import type { ImportMode, ImportPreview } from '#source_items/types';
-
 import { ImportNamespaceCombobox } from '~/components/source-items/import-namespace-combobox';
 import { ImportStepHeading } from '~/components/source-items/import-step-heading';
 import { Button, buttonVariants } from '~/components/ui/button';
@@ -11,11 +9,11 @@ import { Field, FieldDescription, FieldError, FieldLabel } from '~/components/ui
 import { Input } from '~/components/ui/input';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '~/components/ui/table';
+import type { ImportMode, ImportPreview } from '~/lib/source-items/import-request';
+import type { ImportMapping } from '~/lib/source-items/use-import-session';
 
 const BYTES_PER_KIB = 1024;
 const BYTES_PER_MIB = BYTES_PER_KIB * BYTES_PER_KIB;
-
-export type ImportMapping = { language: string | null; namespace: string };
 
 const MODES: { value: ImportMode; label: string; description: string }[] = [
 	{ value: 'upsert', label: 'Create and update', description: 'Create missing keys and update existing ones.' },
@@ -28,7 +26,7 @@ const MODES: { value: ImportMode; label: string; description: string }[] = [
 ];
 
 type Props = {
-	projectSlug: string;
+	projectId: number;
 	files: File[];
 	filesValid: boolean;
 	preview: ImportPreview | null;
@@ -38,6 +36,7 @@ type Props = {
 	namespaces: string[];
 	limits: { uploadBytes: number; files: number; entries: number; namespaceLength: number };
 	processing: boolean;
+	canPreview: boolean;
 	onChoose: (files: File[]) => void;
 	onModeChange: (mode: ImportMode) => void;
 	onMap: (path: string, mapping: ImportMapping) => void;
@@ -51,7 +50,7 @@ function formatBytes(bytes: number) {
 }
 
 export function ImportFilesStep({
-	projectSlug,
+	projectId,
 	files,
 	filesValid,
 	preview,
@@ -61,6 +60,7 @@ export function ImportFilesStep({
 	namespaces,
 	limits,
 	processing,
+	canPreview,
 	onChoose,
 	onModeChange,
 	onMap,
@@ -260,11 +260,7 @@ export function ImportFilesStep({
 			)}
 
 			<div className="flex justify-end gap-2">
-				<Link
-					route="projects.show"
-					routeParams={{ slug: projectSlug }}
-					className={buttonVariants({ variant: 'outline' })}
-				>
+				<Link route="projects.show" routeParams={{ projectId }} className={buttonVariants({ variant: 'outline' })}>
 					Cancel
 				</Link>
 
@@ -274,11 +270,7 @@ export function ImportFilesStep({
 					</Button>
 				)}
 
-				<Button
-					type="button"
-					disabled={!mappable || processing || preview.files.some((file) => !mappings[file.path]?.language)}
-					onClick={onPreview}
-				>
+				<Button type="button" disabled={!canPreview || processing} onClick={onPreview}>
 					{processing ? processingLabel : 'Preview changes'}
 				</Button>
 			</div>

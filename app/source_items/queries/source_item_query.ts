@@ -1,66 +1,84 @@
+import type { QueryClientContract } from '@adonisjs/lucid/types/database';
+
 import type Project from '#projects/models/project';
 
-import KeyMetadata from '../models/key_metadata.ts';
+import type { EditorKeyPosition } from '../lib/key_order.ts';
+import type { SourceItemLifecycleState } from '../lib/types.ts';
 import SourceItem from '../models/source_item.ts';
-import Translation from '../models/translation.ts';
-import type { SourceItemLifecycleState } from '../types.ts';
 
 export class SourceItemQuery {
-	languageCodes(project: Project, requested?: string) {
-		const projectLanguageCodes = project.languages.map((language) => language.languageCode);
-		const requestedCodes = [
-			...new Set(
-				(requested ?? '')
-					.split(',')
-					.map((code) => code.trim())
-					.filter(Boolean),
-			),
-		].filter((code) => projectLanguageCodes.includes(code));
-
-		return requestedCodes.length > 0 ? requestedCodes : projectLanguageCodes;
+	async findKey(project: Project, id: string | number) {
+		return SourceItem.query().where('projectId', project.id).where('type', 'key').where('id', id).firstOrFail();
 	}
 
-	async findKey(project: Project, id: string | number) {
-		return SourceItem.query()
-			.where('projectId', project.id)
-			.andWhere('id', id)
-			.andWhere('type', 'key')
-			.preload('keyMetadata')
-			.preload('translations', (query) => query.where('languageCode', project.defaultLanguage))
+	async findEditorKey({
+		project,
+		id,
+		languages,
+		client,
+	}: {
+		project: Project;
+		id: string | number;
+		languages: string[];
+		client?: QueryClientContract;
+	}) {
+		return this.editorKeys({ project, state: undefined, languageCodes: languages, client })
+			.where('id', id)
 			.firstOrFail();
 	}
 
-	async listKeys(project: Project, state: SourceItemLifecycleState, languageCodes: string[]) {
-		return SourceItem.query()
-			.where('projectId', project.id)
-			.andWhere('type', 'key')
-			.andWhere('lifecycleState', state)
-			.preload('keyMetadata')
-			.preload('translations', (query) => query.whereIn('languageCode', languageCodes))
-			.orderBy('id', 'desc');
-	}
+	editorKeys({
+		project,
+		state,
+		languageCodes,
+		client,
+	}: {
+		project: Project;
+		state: SourceItemLifecycleState | undefined;
+		languageCodes: string[];
+		client?: QueryClientContract;
+	}) {
+		const languages = [...new Set([project.defaultLanguage, ...languageCodes])];
 
-	async findTranslation(sourceItemId: number, languageCode: string) {
-		return Translation.query().where('sourceItemId', sourceItemId).andWhere('languageCode', languageCode).first();
-	}
-
-	async exportNamespaces(project: Project) {
-		return KeyMetadata.query()
-			.where('projectId', project.id)
-			.whereHas('sourceItem', (query) => query.where('type', 'key').where('lifecycleState', 'active'))
-			.select('namespace')
-			.distinct()
-			.orderBy('namespace');
-	}
-
-	async exportKeys(project: Project, namespaces: string[], languages: string[]) {
-		return SourceItem.query()
-			.where('projectId', project.id)
+		return SourceItem.query({ client })
+			.where('source_items.project_id', project.id)
 			.where('type', 'key')
-			.where('lifecycleState', 'active')
-			.whereHas('keyMetadata', (query) => query.whereIn('namespace', namespaces))
+			.if(!!state, (query) => query.where('lifecycleState', state ?? 'active'))
 			.preload('keyMetadata')
 			.preload('translations', (query) => query.whereIn('languageCode', languages));
+	}
+
+	editorPage({
+		project,
+		state,
+		languages,
+		limit,
+		before,
+	}: {
+		project: Project;
+		state: SourceItemLifecycleState;
+		languages: string[];
+		limit: number;
+		before?: EditorKeyPosition;
+	}) {
+		const query = this.editorKeys({ project, state, languageCodes: languages });
+		const collation = query.client.dialect.name === 'postgres' ? '"C"' : 'BINARY';
+		const namespace = `key_metadata.namespace COLLATE ${collation}`;
+		const keyName = `key_metadata.key_name COLLATE ${collation}`;
+
+		if (before) {
+			query.whereRaw(`(${namespace}, ${keyName}) > (?, ?)`, [before.namespace, before.keyName]);
+		}
+
+		return query
+			.select(
+				'source_items.*',
+				'key_metadata.namespace as editor_namespace',
+				'key_metadata.key_name as editor_key_name',
+			)
+			.join('key_metadata', 'key_metadata.source_item_id', 'source_items.id')
+			.orderByRaw(`${namespace} ASC, ${keyName} ASC`)
+			.limit(limit);
 	}
 }
 

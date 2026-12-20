@@ -1,19 +1,18 @@
 import { inject } from '@adonisjs/core';
 import type { HttpContext } from '@adonisjs/core/http';
 
-import { ProjectQuery } from '../queries/project_query.ts';
+import { projectForRequest } from '#permissions/middleware/project_scope';
+
 import { ProjectService } from '../services/project_service.ts';
 import { uploadProjectPictureValidator } from '../validators/project_picture.ts';
 
 @inject()
 export default class ProjectPicturesController {
-	constructor(
-		private projectQuery: ProjectQuery,
-		private projectService: ProjectService,
-	) {}
+	constructor(private projectService: ProjectService) {}
 
-	async store({ params, request, response, session }: HttpContext) {
-		const project = await this.projectQuery.findBySlug(params.slug, false);
+	async store(context: HttpContext) {
+		const { request, response, session } = context;
+		const project = await projectForRequest(context, false);
 		const { picture } = await request.validateUsing(uploadProjectPictureValidator);
 
 		await this.projectService.updatePicture(project, picture);
@@ -23,8 +22,9 @@ export default class ProjectPicturesController {
 		return response.redirect().back();
 	}
 
-	async destroy({ params, response, session }: HttpContext) {
-		const project = await this.projectQuery.findBySlug(params.slug, false);
+	async destroy(context: HttpContext) {
+		const { response, session } = context;
+		const project = await projectForRequest(context, false);
 
 		await this.projectService.removePicture(project);
 

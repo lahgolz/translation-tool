@@ -1,8 +1,10 @@
 import { authApiClient } from '@adonisjs/auth/plugins/api_client';
 import { authBrowserClient } from '@adonisjs/auth/plugins/browser_client';
 import app from '@adonisjs/core/services/app';
+import router from '@adonisjs/core/services/router';
 import testUtils from '@adonisjs/core/services/test_utils';
 import { inertiaApiClient } from '@adonisjs/inertia/plugins/api_client';
+import limiter from '@adonisjs/limiter/services/main';
 import { sessionApiClient } from '@adonisjs/session/plugins/api_client';
 import { sessionBrowserClient } from '@adonisjs/session/plugins/browser_client';
 import { shieldApiClient } from '@adonisjs/shield/plugins/api_client';
@@ -15,7 +17,10 @@ import type { Config } from '@japa/runner/types';
 import { snapshot } from '@japa/snapshot';
 import path from 'node:path';
 
+import env from '#start/env';
 import { logBrowser } from '#test-helpers/log_browser';
+
+import { prepareTestDatabase, truncateTestDatabase } from './database.ts';
 
 /**
  * This file is imported by the "bin/test.ts" entrypoint file
@@ -27,7 +32,7 @@ import { logBrowser } from '#test-helpers/log_browser';
  */
 export const plugins: Config['plugins'] = [
 	assert(),
-	pluginAdonisJS(app, { baseURL: 'http://localhost:3333' }),
+	pluginAdonisJS(app, { baseURL: env.get('APP_URL') }),
 	apiClient(),
 	inertiaApiClient(app),
 	sessionApiClient(app),
@@ -36,7 +41,7 @@ export const plugins: Config['plugins'] = [
 	browserClient({
 		runInSuites: ['browser'],
 		contextOptions: {
-			baseURL: 'http://localhost:3333',
+			baseURL: env.get('APP_URL'),
 		},
 		tracing: {
 			enabled: true,
@@ -60,15 +65,36 @@ export const plugins: Config['plugins'] = [
  * The teardown functions are executer after all the tests
  */
 export const runnerHooks: Required<Pick<Config, 'setup' | 'teardown'>> = {
-	setup: [async () => testUtils.db().truncate()],
-	teardown: [],
+	setup: [],
+	teardown: [truncateTestDatabase],
 };
+
+export { removeTestDatabase } from './database.ts';
 
 /**
  * Configure suites by tapping into the test suite instance.
  * Learn more - https://japa.dev/docs/test-suites#lifecycle-hooks
  */
 export const configureSuite: Config['configureSuite'] = (suite) => {
+	if (suite.name === 'pure') {
+		return suite;
+	}
+
+	suite.setup(prepareTestDatabase);
+
+	if (suite.name === 'concurrency') {
+		suite.setup(() => router.commit());
+	}
+
+	const resetTestState = async () => {
+		await limiter.clear(['memory']);
+
+		return suite.name === 'concurrency' ? truncateTestDatabase : testUtils.db().wrapInGlobalTransaction();
+	};
+
+	suite.onTest((test) => test.setup(resetTestState));
+	suite.onGroup((group) => group.each.setup(resetTestState));
+
 	if (['browser', 'functional', 'e2e'].includes(suite.name)) {
 		return suite.setup(async () => testUtils.httpServer().start());
 	}

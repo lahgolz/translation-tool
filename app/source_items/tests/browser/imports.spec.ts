@@ -1,7 +1,6 @@
 // oxlint-disable unbound-method
 
 import app from '@adonisjs/core/services/app';
-import testUtils from '@adonisjs/core/services/test_utils';
 import { test } from '@japa/runner';
 
 import { ProjectFactory } from '#database/factories/project_factory';
@@ -29,19 +28,21 @@ async function setupImport() {
 
 	const actor = await UserFactory.create();
 	const user = await createUserWithGrants(['project.view', 'translation.import'], project);
-	const key = await sourceItemService.createKey(project, { keyName: 'title', sourceText: 'Title' }, actor);
+	const key = await sourceItemService.createKey({ project, data: { keyName: 'title', sourceText: 'Title' }, actor });
 
-	await sourceItemService.createKey(project, { keyName: 'pay', namespace: 'checkout', sourceText: 'Pay' }, actor);
+	await sourceItemService.createKey({
+		project,
+		data: { keyName: 'pay', namespace: 'checkout', sourceText: 'Pay' },
+		actor,
+	});
 
-	await translationService.update(project, key, 'fr', 'Titre', actor);
-	await translationService.review(project, key, 'fr', actor);
+	await translationService.update({ project, sourceItem: key, languageCode: 'fr', text: 'Titre', actor });
+	await translationService.reviewDecision({ decision: 'review', project, sourceItem: key, languageCode: 'fr', actor });
 
 	return { project, user, key, actor };
 }
 
-test.group('Translation import (browser)', (group) => {
-	group.each.setup(async () => testUtils.db().wrapInGlobalTransaction());
-
+test.group('Translation import (browser)', () => {
 	test('uploads, maps, resolves conflicts, applies, and opens the full translation list', async ({
 		visit,
 		route,
@@ -53,7 +54,7 @@ test.group('Translation import (browser)', (group) => {
 		await visit(route('home'));
 		await browserContext.loginAs(user);
 
-		const page = await visit(route('projects.show', { slug: project.slug }));
+		const page = await visit(route('projects.show', { projectId: project.id }));
 
 		await page.getByRole('link', { name: 'Import', exact: true }).click();
 
@@ -143,15 +144,13 @@ test.group('Translation import (browser)', (group) => {
 		);
 
 		await page.getByRole('button', { name: 'Apply import' }).click();
-
-		await page.waitForURL(route('projects.translations.index', { slug: project.slug }));
+		await page.waitForURL(route('projects.translations.index', { projectId: project.id }));
 
 		const french = await Translation.query().where('sourceItemId', key.id).where('languageCode', 'fr').firstOrFail();
 
 		assert.equal(french.text, 'Titre modifié');
-
 		assert.equal(new URL(page.url()).search, '');
-		await page.assertVisible(page.getByRole('cell', { name: 'pay', exact: true }));
+		await page.assertVisible(page.getByRole('cell', { name: 'pay Namespace: checkout', exact: true }));
 		await page.assertVisible(page.getByText('Frisch'));
 		await page.assertVisible(page.getByText('Titre modifié'));
 	});
@@ -166,7 +165,7 @@ test.group('Translation import (browser)', (group) => {
 		await visit(route('home'));
 		await browserContext.loginAs(user);
 
-		const page = await visit(route('projects.import.create', { slug: project.slug }));
+		const page = await visit(route('projects.import.create', { projectId: project.id }));
 
 		await page.waitForFunction("document.activeElement?.id === 'import-step-heading'");
 		await page
@@ -175,12 +174,15 @@ test.group('Translation import (browser)', (group) => {
 		await page.getByRole('combobox', { name: 'Language for de.json' }).click();
 		await page.getByRole('option', { name: 'French | Français (fr)', exact: true }).click();
 		await page.getByRole('button', { name: 'Preview changes' }).click();
+
 		await page.assertVisible(page.getByText('Errors block this import'));
 		await page.assertDisabled(page.getByRole('button', { name: 'Apply import' }));
+
 		await page.getByRole('button', { name: 'Back', exact: true }).click();
 		await page.getByRole('combobox', { name: 'Language for de.json' }).click();
 		await page.getByRole('option', { name: 'German | Deutsch (de)', exact: true }).click();
 		await page.getByRole('button', { name: 'Preview changes' }).click();
+
 		await page.assertNotVisible(page.getByText('Errors block this import'));
 		await page.assertNotDisabled(page.getByRole('button', { name: 'Apply import' }));
 	});
@@ -195,7 +197,7 @@ test.group('Translation import (browser)', (group) => {
 		await visit(route('home'));
 		await browserContext.loginAs(user);
 
-		const page = await visit(route('projects.import.create', { slug: project.slug }));
+		const page = await visit(route('projects.import.create', { projectId: project.id }));
 
 		await page.waitForFunction("document.activeElement?.id === 'import-step-heading'");
 		await page.getByLabel('Files', { exact: true }).setInputFiles(jsonFile('en.json', { title: 'New title' }));
@@ -205,19 +207,170 @@ test.group('Translation import (browser)', (group) => {
 		const apply = page.getByRole('button', { name: 'Apply import' });
 
 		await page.assertTextContains(counts.filter({ hasText: 'Review invalidations' }), '0');
+
 		await page.getByRole('button', { name: 'Overwrite', exact: true }).click();
+
 		await page.assertDisabled(apply);
 		await page.assertNotVisible(page.getByLabel('Import counts'));
+
 		await page.getByRole('button', { name: 'Refresh preview' }).click();
+
 		await page.assertNotDisabled(apply);
 		await page.assertTextContains(counts.filter({ hasText: 'Review invalidations' }), '1');
 		await page.assertTextContains(counts.filter({ hasText: 'Unresolved conflicts' }), '0');
+
 		await page.getByRole('button', { name: 'Skip', exact: true }).click();
+
 		await page.assertDisabled(apply);
+
 		await page.getByRole('button', { name: 'Refresh preview' }).click();
+
 		await page.assertVisible(page.getByText('Nothing to import: every entry is unchanged or skipped.'));
 		await page.assertTextContains(counts.filter({ hasText: 'Review invalidations' }), '0');
 		await page.assertDisabled(apply);
+	});
+
+	test('changes mode without carrying an earlier overwrite decision', async ({
+		visit,
+		route,
+		browserContext,
+		assert,
+	}) => {
+		const { project, user } = await setupImport();
+
+		await visit(route('home'));
+		await browserContext.loginAs(user);
+
+		const page = await visit(route('projects.import.create', { projectId: project.id }));
+
+		await page.waitForFunction("document.activeElement?.id === 'import-step-heading'");
+		await page.getByLabel('Files', { exact: true }).setInputFiles(jsonFile('en.json', { title: 'Replacement' }));
+		await page.getByRole('button', { name: 'Preview changes' }).click();
+
+		const overwrite = page.getByRole('button', { name: 'Overwrite', exact: true });
+
+		await overwrite.click();
+		await page.getByRole('button', { name: 'Refresh preview' }).click();
+
+		await page.assertNotDisabled(page.getByRole('button', { name: 'Apply import' }));
+
+		await page.getByRole('button', { name: 'Back', exact: true }).click();
+		await page.locator('#import-mode').click();
+		await page.getByRole('option', { name: 'Update existing', exact: false }).click();
+		await page.getByRole('button', { name: 'Preview changes' }).click();
+
+		await page.assertVisible(overwrite);
+		assert.equal(await overwrite.getAttribute('aria-pressed'), 'false');
+		await page.assertDisabled(page.getByRole('button', { name: 'Apply import' }));
+	});
+
+	test('reconfirms stale conflicts and retries a malformed apply reply without navigating', async ({
+		visit,
+		route,
+		browserContext,
+		assert,
+	}) => {
+		const { project, user, key, actor } = await setupImport();
+
+		await visit(route('home'));
+		await browserContext.loginAs(user);
+
+		const page = await visit(route('projects.import.create', { projectId: project.id }));
+
+		await page.waitForFunction("document.activeElement?.id === 'import-step-heading'");
+		await page.getByLabel('Files', { exact: true }).setInputFiles(jsonFile('en.json', { title: 'Replacement' }));
+		await page.getByRole('combobox', { name: 'Language for en.json' }).waitFor();
+
+		const previewRequest = page.waitForResponse(`**/projects/${project.id}/import/preview`);
+
+		await page.getByRole('button', { name: 'Preview changes' }).click();
+
+		const previewResponse = await previewRequest;
+		const preview = await previewResponse.json();
+
+		await page.getByRole('button', { name: 'Back', exact: true }).click();
+
+		preview.rows[0].invalidates[0].finalState = 'invalid';
+
+		await page.route(
+			`**/projects/${project.id}/import/preview`,
+			async (request) => request.fulfill({ json: preview }),
+			{ times: 1 },
+		);
+		await page.getByRole('button', { name: 'Preview changes' }).click();
+		await page.assertVisible(page.getByText('The server returned an unexpected import response.'));
+		await page.getByRole('button', { name: 'Preview changes' }).click();
+
+		const overwrite = page.getByRole('button', { name: 'Overwrite', exact: true });
+		const refresh = page.getByRole('button', { name: 'Refresh preview' });
+		const apply = page.getByRole('button', { name: 'Apply import' });
+
+		await overwrite.click();
+		await sourceItemService.updateKey({
+			project,
+			sourceItem: key,
+			data: { keyName: 'old-title' },
+			actor,
+			permissions: { canRename: true, canEditMetadata: false },
+		});
+
+		const replacement = await sourceItemService.createKey({
+			project,
+			data: { keyName: 'title', sourceText: 'Title' },
+			actor,
+		});
+
+		await translationService.update({ project, sourceItem: replacement, languageCode: 'fr', text: 'Titre', actor });
+		await translationService.reviewDecision({
+			decision: 'review',
+			project,
+			sourceItem: replacement,
+			languageCode: 'fr',
+			actor,
+		});
+		await refresh.click();
+
+		await page.assertVisible(page.getByText('Review the refreshed conflicts before applying.', { exact: false }));
+		assert.equal(await overwrite.getAttribute('aria-pressed'), 'false');
+		await page.assertDisabled(apply);
+
+		await overwrite.click();
+		await refresh.click();
+
+		await page.assertNotDisabled(apply);
+
+		await sourceItemService.updateSourceText({
+			project,
+			sourceItem: replacement,
+			newText: 'Concurrent edit',
+			actor,
+			options: { minorChange: false },
+		});
+		await apply.click();
+
+		await page.assertVisible(page.getByText('Translations changed since this preview.', { exact: false }));
+		assert.equal(await overwrite.getAttribute('aria-pressed'), 'false');
+		await page.assertDisabled(apply);
+		await page.assertVisible(page.getByText('Concurrent edit', { exact: true }));
+
+		await overwrite.click();
+		await refresh.click();
+
+		await page.assertNotDisabled(apply);
+
+		await page.route(
+			`**/projects/${project.id}/import`,
+			async (request) => request.fulfill({ json: { unexpected: true } }),
+			{ times: 1 },
+		);
+		await apply.click();
+
+		await page.assertVisible(page.getByText('The server returned an unexpected import response.', { exact: false }));
+		assert.equal(await overwrite.getAttribute('aria-pressed'), 'true');
+		await page.assertNotDisabled(apply);
+
+		await apply.click();
+		await page.waitForURL(route('projects.translations.index', { projectId: project.id }));
 	});
 
 	test('structural errors block until the offending file is removed', async ({ visit, route, browserContext }) => {
@@ -226,7 +379,7 @@ test.group('Translation import (browser)', (group) => {
 		await visit(route('home'));
 		await browserContext.loginAs(user);
 
-		const page = await visit(route('projects.import.create', { slug: project.slug }));
+		const page = await visit(route('projects.import.create', { projectId: project.id }));
 
 		await page.waitForFunction("document.activeElement?.id === 'import-step-heading'");
 		await page
@@ -240,11 +393,49 @@ test.group('Translation import (browser)', (group) => {
 		await page.assertDisabled(page.getByRole('button', { name: 'Preview changes' }));
 
 		await page.getByRole('button', { name: 'Remove de.json' }).click();
+
 		await page.assertVisible(page.getByRole('combobox', { name: 'Language for fr.json' }));
+
 		await page.getByRole('button', { name: 'Preview changes' }).click();
 
 		await page.assertVisible(page.getByText('Nothing to import', { exact: false }));
 		await page.assertDisabled(page.getByRole('button', { name: 'Apply import' }));
+	});
+
+	test('blocks oversized selections locally and lets users remove the offending file', async ({
+		visit,
+		route,
+		browserContext,
+		assert,
+	}) => {
+		const { project, user } = await setupImport();
+
+		await visit(route('home'));
+		await browserContext.loginAs(user);
+
+		const page = await visit(route('projects.import.create', { projectId: project.id }));
+
+		await page.waitForFunction("document.activeElement?.id === 'import-step-heading'");
+		let requests = 0;
+
+		await page.route(`**/projects/${project.id}/import/preview`, async (request) => {
+			requests += 1;
+			await request.continue();
+		});
+		await page
+			.getByLabel('Files', { exact: true })
+			.setInputFiles([
+				jsonFile('fr.json', { title: 'Titre' }),
+				{ name: 'oversized.json', mimeType: 'application/json', buffer: Buffer.alloc(10 * 1024 * 1024 + 1) },
+			]);
+
+		await page.assertVisible(page.getByText('Uploads must total 10 MiB or less.'));
+		assert.equal(requests, 0);
+
+		await page.getByRole('button', { name: 'Remove oversized.json' }).click();
+
+		await page.assertVisible(page.getByRole('combobox', { name: 'Language for fr.json' }));
+		assert.equal(requests, 1);
 	});
 
 	test('retries the initial upload request using the selected files', async ({ visit, route, browserContext }) => {
@@ -253,7 +444,7 @@ test.group('Translation import (browser)', (group) => {
 		await visit(route('home'));
 		await browserContext.loginAs(user);
 
-		const page = await visit(route('projects.import.create', { slug: project.slug }));
+		const page = await visit(route('projects.import.create', { projectId: project.id }));
 
 		await page.waitForFunction("document.activeElement?.id === 'import-step-heading'");
 		await page.route('**/import/preview', async (request) => request.abort());
@@ -282,7 +473,7 @@ test.group('Translation import (browser)', (group) => {
 		await visit(route('home'));
 		await browserContext.loginAs(user);
 
-		const page = await visit(route('projects.import.create', { slug: project.slug }));
+		const page = await visit(route('projects.import.create', { projectId: project.id }));
 
 		await page.waitForFunction("document.activeElement?.id === 'import-step-heading'");
 
@@ -323,7 +514,7 @@ test.group('Translation import (browser)', (group) => {
 		const entries: Record<string, string> = { title: 'Changed title' };
 
 		for (let index = 0; index < 200; index += 1) {
-			await sourceItemService.createKey(project, { keyName: `key${index}`, sourceText: 'Original' }, actor);
+			await sourceItemService.createKey({ project, data: { keyName: `key${index}`, sourceText: 'Original' }, actor });
 
 			entries[`key${index}`] = 'Changed';
 		}
@@ -331,7 +522,7 @@ test.group('Translation import (browser)', (group) => {
 		await visit(route('home'));
 		await browserContext.loginAs(user);
 
-		const page = await visit(route('projects.import.create', { slug: project.slug }));
+		const page = await visit(route('projects.import.create', { projectId: project.id }));
 
 		await page.waitForFunction("document.activeElement?.id === 'import-step-heading'");
 		await page.getByLabel('Files', { exact: true }).setInputFiles(jsonFile('en.json', entries));
@@ -364,12 +555,12 @@ test.group('Translation import (browser)', (group) => {
 		const before = Array.from({ length: 6000 }, (_, index) => `old${index}`).join(' ');
 		const after = Array.from({ length: 6000 }, (_, index) => `new${index}`).join(' ');
 
-		await translationService.update(project, key, 'fr', before, actor);
+		await translationService.update({ project, sourceItem: key, languageCode: 'fr', text: before, actor });
 
 		await visit(route('home'));
 		await browserContext.loginAs(user);
 
-		const page = await visit(route('projects.import.create', { slug: project.slug }));
+		const page = await visit(route('projects.import.create', { projectId: project.id }));
 
 		await page.waitForFunction("document.activeElement?.id === 'import-step-heading'");
 		await page.getByLabel('Files', { exact: true }).setInputFiles(jsonFile('fr.json', { title: after }));
