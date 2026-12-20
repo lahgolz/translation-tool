@@ -280,16 +280,21 @@ test.group('Translation import (browser)', () => {
 		await page.waitForFunction("document.activeElement?.id === 'import-step-heading'");
 		await page.getByLabel('Files', { exact: true }).setInputFiles(jsonFile('en.json', { title: 'Replacement' }));
 		await page.getByRole('combobox', { name: 'Language for en.json' }).waitFor();
+
+		const previewRequest = page.waitForResponse(`**/projects/${project.id}/import/preview`);
+
+		await page.getByRole('button', { name: 'Preview changes' }).click();
+
+		const previewResponse = await previewRequest;
+		const preview = await previewResponse.json();
+
+		await page.getByRole('button', { name: 'Back', exact: true }).click();
+
+		preview.rows[0].invalidates[0].finalState = 'invalid';
+
 		await page.route(
 			`**/projects/${project.id}/import/preview`,
-			async (request) => {
-				const response = await request.fetch();
-				const preview = await response.json();
-
-				preview.rows[0].invalidates[0].finalState = 'invalid';
-
-				await request.fulfill({ response, json: preview });
-			},
+			async (request) => request.fulfill({ json: preview }),
 			{ times: 1 },
 		);
 		await page.getByRole('button', { name: 'Preview changes' }).click();
