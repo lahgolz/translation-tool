@@ -6,23 +6,16 @@ import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
 import { permissionOptions } from '#permissions/queries/permission_query';
 import { createUserWithGrants, grantMembership } from '#test-helpers/grants';
+import { builtInRole } from '#test-helpers/roles';
 
 import { GrantService } from '../../services/grant_service.ts';
 
 const grantService = await app.container.make(GrantService);
 
-async function createRoleWithPermissions(slug: string, permissions: string[] = []) {
-	const role = await Acl.role().create({ slug, title: slug });
-
-	await Acl.role(role).sync(permissions);
-
-	return role;
-}
-
 test.group('GrantService', () => {
 	test('rejects the administrator role', async ({ assert }) => {
 		const actor = await UserFactory.create();
-		const adminRole = await createRoleWithPermissions('admin');
+		const adminRole = await builtInRole('admin');
 
 		const result = await grantService.resolve({
 			project: null,
@@ -40,7 +33,7 @@ test.group('GrantService', () => {
 
 		const actor = await createUserWithGrants(['project.view', 'translation.update'], project);
 
-		const translatorRole = await createRoleWithPermissions('translator', ['project.view', 'translation.update']);
+		const translatorRole = await builtInRole('translator');
 
 		const missingLanguage = await grantService.resolve({
 			project,
@@ -50,7 +43,7 @@ test.group('GrantService', () => {
 
 		assert.deepEqual(missingLanguage, {
 			success: false,
-			error: 'Select at least one language for the translator role',
+			error: 'Select at least one language for the Translator role',
 		});
 
 		const inactiveLanguage = await grantService.resolve({
@@ -79,7 +72,7 @@ test.group('GrantService', () => {
 	test('ignores language selections for global roles', async ({ assert }) => {
 		const actor = await createUserWithGrants(['project.view'], null);
 
-		const viewerRole = await createRoleWithPermissions('viewer', ['project.view']);
+		const viewerRole = await builtInRole('viewer');
 
 		const result = await grantService.resolve({
 			project: null,
@@ -129,7 +122,7 @@ test.group('GrantService', () => {
 
 	test('rejects denied and unsupported permission records even for administrators', async ({ assert }) => {
 		const actor = await UserFactory.create();
-		const admin = await createRoleWithPermissions('admin');
+		const admin = await Acl.role().create({ slug: 'admin', title: 'Admin' });
 
 		await actor.assignRole(admin.slug);
 

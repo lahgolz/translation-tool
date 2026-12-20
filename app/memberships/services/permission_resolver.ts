@@ -153,7 +153,7 @@ export class PermissionResolver {
 		);
 	}
 
-	protected async load(user: User, client?: QueryClientContract, projectId?: number | null): Promise<EffectiveAccess> {
+	private async load(user: User, client?: QueryClientContract, projectId?: number | null): Promise<EffectiveAccess> {
 		const hasAdminRole = await Acl.model(user).withQueryOptions({ client }).hasRole(ADMIN_ROLE.slug);
 
 		if (hasAdminRole) {

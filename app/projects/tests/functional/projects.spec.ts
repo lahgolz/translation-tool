@@ -17,7 +17,7 @@ import { ProjectService } from '#projects/services/project_service';
 import { SourceItemService } from '#source_items/services/source_item_service';
 import { PNG_BUFFER } from '#test-helpers/files';
 import { createUserWithGrants, grantMembership, grantRole } from '#test-helpers/grants';
-import { createRole } from '#test-helpers/roles';
+import { builtInRole, createRole } from '#test-helpers/roles';
 
 const projectService = await app.container.make(ProjectService);
 const sourceItemService = await app.container.make(SourceItemService);
@@ -909,7 +909,7 @@ test.group('Projects', () => {
 
 		const manager = await createProjectManager();
 		const member = await UserFactory.create();
-		const role = await createRole('translator', 'Translator');
+		const role = await builtInRole('translator');
 		const membership = await grantRole({ user: member, role, project, languages: ['fr'] });
 		const grant = { roleId: Number(role.id), permissionIds: [], languages: ['fr'] };
 
@@ -980,7 +980,7 @@ test.group('Projects', () => {
 
 		const author = await UserFactory.create();
 		const user = await UserFactory.create();
-		const role = await createRole('reviewer', 'Reviewer');
+		const role = await builtInRole('reviewer');
 		const grant = { roleId: Number(role.id), permissionIds: [], languages: ['fr'] };
 		const invitation = await invitationService.create({ email: user.email, project, grant, invitedBy: author });
 

@@ -282,8 +282,20 @@ test.group('Translation import', () => {
 		});
 
 		await translationService.update({ project, sourceItem: key, languageCode: 'fr', text: 'Titre', actor });
-		await translationService.review({ project, sourceItem: key, languageCode: 'fr', actor });
-		await translationService.approve({ project, sourceItem: key, languageCode: 'fr', actor });
+		await translationService.reviewDecision({
+			decision: 'review',
+			project,
+			sourceItem: key,
+			languageCode: 'fr',
+			actor,
+		});
+		await translationService.reviewDecision({
+			decision: 'approve',
+			project,
+			sourceItem: key,
+			languageCode: 'fr',
+			actor,
+		});
 		await translationService.update({ project, sourceItem: other, languageCode: 'fr', text: 'Autre', actor });
 		await translationService.update({ project, sourceItem: other, languageCode: 'de', text: 'Andere', actor });
 
@@ -333,7 +345,13 @@ test.group('Translation import', () => {
 				text: `Title ${language}`,
 				actor,
 			});
-			await translationService.review({ project, sourceItem: key, languageCode: language, actor });
+			await translationService.reviewDecision({
+				decision: 'review',
+				project,
+				sourceItem: key,
+				languageCode: language,
+				actor,
+			});
 		}
 
 		const files = { 'en.json': { title: 'New title' }, 'fr.json': { title: 'Nouveau titre' } };
@@ -454,7 +472,13 @@ test.group('Translation import', () => {
 				text: `Old ${language}`,
 				actor,
 			});
-			await translationService.review({ project, sourceItem: item, languageCode: language, actor });
+			await translationService.reviewDecision({
+				decision: 'review',
+				project,
+				sourceItem: item,
+				languageCode: language,
+				actor,
+			});
 		}
 
 		const { request, preview } = await previewFor({
@@ -511,7 +535,13 @@ test.group('Translation import', () => {
 		const source = importEntryId('', 'title', 'en');
 
 		await translationService.update({ project, sourceItem: item, languageCode: 'fr', text: 'Titre', actor });
-		await translationService.review({ project, sourceItem: item, languageCode: 'fr', actor });
+		await translationService.reviewDecision({
+			decision: 'review',
+			project,
+			sourceItem: item,
+			languageCode: 'fr',
+			actor,
+		});
 
 		const files = { 'en.json': { title: 'New source' }, 'fr.json': { title: 'Replacement' } };
 		const { request, preview } = await previewFor({
@@ -535,7 +565,13 @@ test.group('Translation import', () => {
 			text: 'New reviewed value',
 			actor,
 		});
-		await translationService.review({ project, sourceItem: item, languageCode: 'fr', actor });
+		await translationService.reviewDecision({
+			decision: 'review',
+			project,
+			sourceItem: item,
+			languageCode: 'fr',
+			actor,
+		});
 
 		const error = await rejection(importService.apply({ project, actor: user, request, token: preview.token ?? '' }));
 
@@ -577,7 +613,13 @@ test.group('Translation import', () => {
 		assert.isFalse(unchanged.decisionsReset);
 		assert.isString(unchanged.token);
 
-		await sourceItemService.renameKey({ sourceItem: original, newKeyName: 'old-title', actor });
+		await sourceItemService.updateKey({
+			project,
+			sourceItem: original,
+			data: { keyName: 'old-title' },
+			actor,
+			permissions: { canRename: true, canEditMetadata: false },
+		});
 		await sourceItemService.createKey({ project, data: { keyName: 'title', sourceText: 'Title' }, actor });
 
 		const replaced = await importService.preview(project, user, reviewedRequest);
@@ -659,7 +701,13 @@ test.group('Translation import', () => {
 		const key = await sourceItemService.createKey({ project, data: { keyName: 'title', sourceText: 'Title' }, actor });
 
 		await translationService.update({ project, sourceItem: key, languageCode: 'fr', text: 'Titre', actor });
-		await translationService.review({ project, sourceItem: key, languageCode: 'fr', actor });
+		await translationService.reviewDecision({
+			decision: 'review',
+			project,
+			sourceItem: key,
+			languageCode: 'fr',
+			actor,
+		});
 		await translationService.update({ project, sourceItem: key, languageCode: 'de', text: 'Titel', actor });
 
 		const files = { 'fr.json': { title: 'Titre revu' }, 'de.json': { title: 'Titel neu' } };
@@ -825,7 +873,7 @@ test.group('Translation import', () => {
 		const key = await KeyMetadata.query().where('projectId', project.id).where('keyName', 'key0').firstOrFail();
 		const sourceItem = await SourceItem.findOrFail(key.sourceItemId);
 
-		await translationService.review({ project, sourceItem, languageCode: 'fr', actor });
+		await translationService.reviewDecision({ decision: 'review', project, sourceItem, languageCode: 'fr', actor });
 
 		const summary = await measuredImport(
 			{ 'en.json': entries },

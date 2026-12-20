@@ -10,8 +10,8 @@ import DomainEvent from '#common/models/domain_event';
 import { DomainEventService } from '#common/services/domain_event_service';
 import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
-import Membership from '#memberships/models/membership';
-import { createUserWithGrants } from '#test-helpers/grants';
+import { createUserWithGrants, grantRole } from '#test-helpers/grants';
+import { builtInRole } from '#test-helpers/roles';
 import { createFRTranslation } from '#test-helpers/translations';
 
 import { namespaceFolder } from '../../lib/translation_file_format.ts';
@@ -689,21 +689,18 @@ test.group('Translation export', (group) => {
 
 		await createFRTranslation(key, { state: 'approved' });
 
-		const role = await Acl.role().create({ slug: 'translator', title: 'Translator' });
-
-		await Acl.role(role).sync(['project.view', 'translation.export']);
-
 		const user = await UserFactory.create();
-		const membership = await Membership.create({ userId: user.id, projectId: project.id, roleId: Number(role.id) });
 
-		await membership.related('languages').create({ languageCode: 'en' });
+		await grantRole({ user, role: await builtInRole('developer') });
+		await grantRole({ user, role: await builtInRole('translator'), project, languages: ['en'] });
 
 		const response = await client.post(`/projects/${project.id}/export`).loginAs(user).withCsrfToken().json(selection);
 
 		response.assertStatus(200);
 
-		await Acl.role().create({ slug: 'admin', title: 'Admin' });
-		await Acl.model(actor).assignRole('admin');
+		const adminRole = await builtInRole('admin');
+
+		await Acl.model(actor).assignRole(adminRole.slug);
 
 		const admin = await client.post(`/projects/${project.id}/export`).loginAs(actor).withCsrfToken().json(selection);
 

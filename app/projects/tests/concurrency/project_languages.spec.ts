@@ -4,19 +4,21 @@ import { test } from '@japa/runner';
 import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
 import { MembershipService } from '#memberships/services/membership_service';
+import { lockProject } from '#projects/lib/project_language_scope';
 import Project from '#projects/models/project';
 import { ProjectService } from '#projects/services/project_service';
-import { createRole } from '#test-helpers/roles';
+import { compete, competeSettled } from '#test-helpers/concurrency';
+import { builtInRole } from '#test-helpers/roles';
 
 const projectService = await app.container.make(ProjectService);
 
 test.group('Concurrent project language changes', () => {
 	test('handles two concurrent additions as one added language and one duplicate', async ({ assert }) => {
 		const project = await ProjectFactory.create();
-		const results = await Promise.all([
-			projectService.addLanguage(project, 'fr'),
-			projectService.addLanguage(project, 'fr'),
-		]);
+		const results = await compete(
+			async (transaction) => lockProject(project.id, transaction),
+			() => [projectService.addLanguage(project, 'fr'), projectService.addLanguage(project, 'fr')],
+		);
 
 		assert.sameMembers(results, ['added', 'duplicate']);
 
@@ -32,8 +34,10 @@ test.group('Concurrent project language changes', () => {
 		});
 
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
-
-		await Promise.all([projectService.removeLanguage(project, 'fr'), projectService.setDefaultLanguage(project, 'fr')]);
+		await compete(
+			async (transaction) => lockProject(project.id, transaction),
+			() => [projectService.removeLanguage(project, 'fr'), projectService.setDefaultLanguage(project, 'fr')],
+		);
 
 		const current = await Project.query().where('id', project.id).preload('languages').firstOrFail();
 
@@ -50,15 +54,18 @@ test.group('Concurrent project language changes', () => {
 
 		const user = await UserFactory.create();
 		const membershipService = await app.container.make(MembershipService);
-		const role = await createRole('translator', 'Translator');
-		const [assignment, removal] = await Promise.allSettled([
-			membershipService.create({
-				user,
-				project,
-				grant: { roleId: Number(role.id), permissionIds: [], languages: ['fr'] },
-			}),
-			projectService.removeLanguage(project, 'fr'),
-		]);
+		const role = await builtInRole('translator');
+		const [assignment, removal] = await competeSettled(
+			async (transaction) => lockProject(project.id, transaction),
+			() => [
+				membershipService.create({
+					user,
+					project,
+					grant: { roleId: Number(role.id), permissionIds: [], languages: ['fr'] },
+				}),
+				projectService.removeLanguage(project, 'fr'),
+			],
+		);
 		const language = await project.related('languages').query().where('languageCode', 'fr').first();
 
 		assert.equal(removal.status, 'fulfilled');

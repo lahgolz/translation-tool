@@ -2,14 +2,14 @@ import app from '@adonisjs/core/services/app';
 import database from '@adonisjs/lucid/services/db';
 import { Acl } from '@holoyan/adonisjs-permissions';
 import { test } from '@japa/runner';
-import { setTimeout as delay } from 'node:timers/promises';
 
 import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
 import Role from '#permissions/models/role';
 import { lockRoleCatalogue, syncRolePermissions } from '#permissions/services/role_writes';
+import { compete, holdMembershipRecipient, waitForBlocked } from '#test-helpers/concurrency';
 import { createUserWithGrants, grantMembership, grantRole } from '#test-helpers/grants';
-import { createRole, createViewerRole } from '#test-helpers/roles';
+import { builtInRole, createRole } from '#test-helpers/roles';
 
 import { withMembershipRecipients } from '../../lib/recipient_writes.ts';
 import Invitation from '../../models/invitation.ts';
@@ -20,35 +20,12 @@ import { MembershipService } from '../../services/membership_service.ts';
 const memberships = await app.container.make(MembershipService);
 const invitations = await app.container.make(InvitationService);
 
-async function waitForLocks(pattern: string, count: number) {
-	for (let attempt = 0; attempt < 100; attempt += 1) {
-		const { rows } = await database.rawQuery<{ rows: { waiting: number }[] }>(
-			`
-			select count(*)::int as waiting
-			from pg_stat_activity
-			where datname = current_database()
-			  and wait_event_type = 'Lock'
-			  and lower(query) like ?
-		`,
-			[pattern],
-		);
-
-		if (rows[0].waiting >= count) {
-			return;
-		}
-
-		await delay(50);
-	}
-
-	throw new Error(`Expected ${count} transactions waiting for ${pattern}`);
-}
-
 test.group('Concurrent membership grant writes', () => {
 	test('denies role edits, custom edits and invitations waiting on a revoked global manager', async ({ assert }) => {
 		const project = await ProjectFactory.create();
 		const actor = await createUserWithGrants(['members.manage', 'project.view']);
-		const role = await createViewerRole();
-		const replacement = await createRole('developer', 'Developer');
+		const role = await builtInRole('viewer');
+		const replacement = await createRole('replacement', 'Replacement');
 
 		await Acl.role(replacement).sync(['project.view']);
 
@@ -90,7 +67,7 @@ test.group('Concurrent membership grant writes', () => {
 			await withMembershipRecipients([actor.email], async (transaction) => {
 				waiting = operations();
 
-				await waitForLocks('%pg_advisory_xact_lock%', 3);
+				await waitForBlocked(transaction, 3);
 
 				const current = await Membership.findOrFail(actorMembership.id, { client: transaction });
 
@@ -130,13 +107,13 @@ test.group('Concurrent membership grant writes', () => {
 	}).skip(database.connection().dialect.name !== 'postgres', 'Requires independent PostgreSQL advisory locks');
 
 	test('serializes reciprocal manager edits with the same recipient lock order', async ({ assert }) => {
-		const first = await createUserWithGrants(['members.manage']);
-		const second = await createUserWithGrants(['members.manage']);
+		const first = await createUserWithGrants(['members.manage', 'project.view']);
+		const second = await createUserWithGrants(['members.manage', 'project.view']);
 		const firstMembership = await Membership.findByOrFail('userId', first.id);
 		const secondMembership = await Membership.findByOrFail('userId', second.id);
-		const replacement = await createRole('viewer', 'Viewer');
+		const replacement = await builtInRole('viewer');
 		const data = { mode: 'role' as const, roleId: Number(replacement.id) };
-		const results = await Promise.all([
+		const results = await compete(holdMembershipRecipient(first.email), () => [
 			memberships.updateFromInput({ membership: firstMembership, data, actor: second }),
 			memberships.updateFromInput({ membership: secondMembership, data, actor: first }),
 		]);
@@ -150,8 +127,8 @@ test.group('Concurrent membership grant writes', () => {
 
 	test('evaluates the current contents of a role after a catalogue write commits', async ({ assert }) => {
 		const actor = await createUserWithGrants(['members.manage', 'project.view']);
-		const original = await createViewerRole();
-		const replacement = await createRole('developer', 'Developer');
+		const original = await builtInRole('viewer');
+		const replacement = await createRole('replacement', 'Replacement');
 		const extra = await Acl.permission().create({ slug: 'translation.export', title: 'Export' });
 
 		await Acl.role(replacement).sync(['project.view']);
@@ -169,7 +146,8 @@ test.group('Concurrent membership grant writes', () => {
 				actor,
 			});
 
-			await waitForLocks('%lock table roles in share mode%', 1);
+			void Promise.allSettled([waiting]);
+			await waitForBlocked(transaction);
 
 			const current = await Role.findOrFail(replacement.id, { client: transaction });
 

@@ -1,6 +1,7 @@
 import { authApiClient } from '@adonisjs/auth/plugins/api_client';
 import { authBrowserClient } from '@adonisjs/auth/plugins/browser_client';
 import app from '@adonisjs/core/services/app';
+import router from '@adonisjs/core/services/router';
 import testUtils from '@adonisjs/core/services/test_utils';
 import { inertiaApiClient } from '@adonisjs/inertia/plugins/api_client';
 import limiter from '@adonisjs/limiter/services/main';
@@ -16,6 +17,7 @@ import type { Config } from '@japa/runner/types';
 import { snapshot } from '@japa/snapshot';
 import path from 'node:path';
 
+import env from '#start/env';
 import { logBrowser } from '#test-helpers/log_browser';
 
 import { prepareTestDatabase, truncateTestDatabase } from './database.ts';
@@ -30,7 +32,7 @@ import { prepareTestDatabase, truncateTestDatabase } from './database.ts';
  */
 export const plugins: Config['plugins'] = [
 	assert(),
-	pluginAdonisJS(app, { baseURL: 'http://localhost:3333' }),
+	pluginAdonisJS(app, { baseURL: env.get('APP_URL') }),
 	apiClient(),
 	inertiaApiClient(app),
 	sessionApiClient(app),
@@ -39,7 +41,7 @@ export const plugins: Config['plugins'] = [
 	browserClient({
 		runInSuites: ['browser'],
 		contextOptions: {
-			baseURL: 'http://localhost:3333',
+			baseURL: env.get('APP_URL'),
 		},
 		tracing: {
 			enabled: true,
@@ -79,6 +81,10 @@ export const configureSuite: Config['configureSuite'] = (suite) => {
 	}
 
 	suite.setup(prepareTestDatabase);
+
+	if (suite.name === 'concurrency') {
+		suite.setup(() => router.commit());
+	}
 
 	const resetTestState = async () => {
 		await limiter.clear(['memory']);

@@ -2,72 +2,74 @@ import database from '@adonisjs/lucid/services/db';
 import { Acl, ModelPermission, Permission } from '@holoyan/adonisjs-permissions';
 import { test } from '@japa/runner';
 
+import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
-import Project from '#projects/models/project';
-import { grantMembership } from '#test-helpers/grants';
-import User from '#users/models/user';
+import { grantMembership, grantRole } from '#test-helpers/grants';
+import { builtInRole } from '#test-helpers/roles';
 
 import Membership from '../../models/membership.ts';
-import { PermissionResolver, type MembershipGrant } from '../../services/permission_resolver.ts';
-
-const user = new User();
-const project = new Project();
-
-project.id = 1;
-
-function resolverWith(grants: MembershipGrant[], isAdmin = false) {
-	class FixtureResolver extends PermissionResolver {
-		protected async load() {
-			if (isAdmin) {
-				return 'all' as const;
-			}
-
-			return new Map(grants.map((grant, index) => [index === 0 ? null : index, grant]));
-		}
-	}
-
-	return new FixtureResolver();
-}
+import { PermissionResolver } from '../../services/permission_resolver.ts';
 
 test.group('PermissionResolver', () => {
 	test('allows administrators in every permission scope', async ({ assert }) => {
-		const resolver = resolverWith([], true);
+		const user = await UserFactory.create();
+		const project = await ProjectFactory.create();
+		const admin = await builtInRole('admin');
+
+		await user.assignRole(admin.slug);
+
+		const resolver = new PermissionResolver();
 
 		assert.isTrue(await resolver.can(user, 'anything', project));
-
 		const access = await resolver.forScope(user, project);
-
 		assert.isTrue(access.canAll(['anything', 'another']));
 		assert.isTrue(await resolver.canForLanguage({ user, permission: 'anything', project, languageCode: 'fr' }));
 		assert.isNull(await resolver.languagesFor(user, 'anything', project));
 	});
 
-	test('matches any requested permission across grants', async ({ assert }) => {
-		const resolver = resolverWith([
-			{ permissions: new Set(['project.view']), languages: null },
-			{ permissions: new Set(['key.rename']), languages: ['fr'] },
-		]);
+	test('matches any requested permission across persisted global and project grants', async ({ assert }) => {
+		const user = await UserFactory.create();
+		const project = await ProjectFactory.create();
+
+		await grantRole({ user, role: await builtInRole('viewer') });
+		await grantRole({ user, role: await builtInRole('developer'), project });
+
+		const resolver = new PermissionResolver();
 
 		assert.isTrue(await resolver.can(user, ['missing', 'key.rename'], project));
+		assert.isFalse(await resolver.can(user, 'key.rename'));
 		assert.isFalse(await resolver.can(user, 'missing', project));
 	});
 
-	test('returns the union of permission slugs', async ({ assert }) => {
-		const resolver = resolverWith([
-			{ permissions: new Set(['project.view', 'key.rename']), languages: null },
-			{ permissions: new Set(['key.rename', 'translation.update']), languages: ['fr'] },
-		]);
-		const access = await resolver.forScope(user, project);
+	test('returns the union of permission slugs from persisted memberships', async ({ assert }) => {
+		const user = await UserFactory.create();
+		const project = await ProjectFactory.create();
+
+		await project.related('languages').create({ languageCode: 'fr' });
+		await grantMembership(user, ['project.view', 'key.rename']);
+		await grantRole({ user, role: await builtInRole('translator'), project, languages: ['fr'] });
+
+		const access = await new PermissionResolver().forScope(user, project);
 
 		assert.isTrue(access.canAll(['project.view', 'key.rename', 'translation.update']));
 		assert.isFalse(access.canAll(['project.view', 'missing']));
 	});
 
-	test('honors unrestricted and language-scoped grants', async ({ assert }) => {
-		const resolver = resolverWith([
-			{ permissions: new Set(['translation.update']), languages: ['fr', 'de'] },
-			{ permissions: new Set(['translation.update']), languages: null },
-		]);
+	test('honors unrestricted global grants even with scoped local roles and legacy global assignments', async ({
+		assert,
+	}) => {
+		const user = await UserFactory.create();
+		const project = await ProjectFactory.create();
+		const translator = await builtInRole('translator');
+
+		await project.related('languages').create({ languageCode: 'fr' });
+
+		const global = await grantRole({ user, role: translator });
+
+		await global.related('languages').create({ languageCode: 'fr' });
+		await grantRole({ user, role: translator, project, languages: ['fr'] });
+
+		const resolver = new PermissionResolver();
 
 		assert.isTrue(
 			await resolver.canForLanguage({ user, permission: 'translation.update', project, languageCode: 'fr' }),
@@ -78,14 +80,25 @@ test.group('PermissionResolver', () => {
 		assert.isNull(await resolver.languagesFor(user, 'translation.update', project));
 	});
 
-	test('merges assigned languages and removes duplicates', async ({ assert }) => {
-		const resolver = resolverWith([
-			{ permissions: new Set(['translation.update']), languages: ['fr', 'de'] },
-			{ permissions: new Set(['translation.update']), languages: ['de', 'es'] },
-			{ permissions: new Set(['project.view']), languages: ['ja'] },
-		]);
+	test('limits a translator to the persisted language assignments and project scope', async ({ assert }) => {
+		const user = await UserFactory.create();
+		const project = await ProjectFactory.create();
+		const other = await ProjectFactory.create();
 
-		assert.deepEqual(await resolver.languagesFor(user, 'translation.update', project), ['fr', 'de', 'es']);
+		await project.related('languages').createMany([{ languageCode: 'fr' }, { languageCode: 'de' }]);
+		await grantRole({ user, role: await builtInRole('translator'), project, languages: ['fr', 'de', 'fr'] });
+
+		const resolver = new PermissionResolver();
+		const languages = await resolver.languagesFor(user, 'translation.update', project);
+
+		assert.deepEqual(
+			languages?.toSorted((left, right) => left.localeCompare(right)),
+			['de', 'fr'],
+		);
+		assert.isFalse(
+			await resolver.canForLanguage({ user, permission: 'translation.update', project, languageCode: 'ja' }),
+		);
+		assert.isFalse(await resolver.can(user, 'translation.update', other));
 	});
 
 	test('uses the same eligible catalogue for role and custom membership access', async ({ assert }) => {

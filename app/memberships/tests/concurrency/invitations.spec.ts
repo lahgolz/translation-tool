@@ -1,10 +1,10 @@
 import app from '@adonisjs/core/services/app';
-import { Acl } from '@holoyan/adonisjs-permissions';
 import { test } from '@japa/runner';
 
 import DomainEvent from '#common/models/domain_event';
 import { UserFactory } from '#database/factories/user_factory';
-import { createViewerRole } from '#test-helpers/roles';
+import { compete, holdMembershipRecipient } from '#test-helpers/concurrency';
+import { builtInRole } from '#test-helpers/roles';
 import User from '#users/models/user';
 
 import Invitation from '../../models/invitation.ts';
@@ -15,11 +15,11 @@ const invitationService = await app.container.make(InvitationService);
 
 test.group('Concurrent invitation transitions', () => {
 	test('serializes competing global invitations and preserves the grant that wins acceptance', async ({ assert }) => {
-		const viewerRole = await createViewerRole();
-		const developerRole = await Acl.role().create({ slug: 'developer', title: 'Developer' });
+		const viewerRole = await builtInRole('viewer');
+		const developerRole = await builtInRole('developer');
 		const user = await User.create({ email: 'competing-invitee@example.com', password: 'secret123' });
 		const invitedBy = await UserFactory.create();
-		const issued = await Promise.all(
+		const issued = await compete(holdMembershipRecipient(user.email), () =>
 			[viewerRole, developerRole].map(async (role) =>
 				invitationService.create({
 					email: user.email,
@@ -46,7 +46,7 @@ test.group('Concurrent invitation transitions', () => {
 			expiresAt: current.expiresAt,
 			invitedByUserId: invitedBy.id,
 		});
-		const results = await Promise.all([
+		const results = await compete(holdMembershipRecipient(user.email), () => [
 			invitationService.accept(current.token, user),
 			invitationService.accept(sibling.token, user),
 		]);
@@ -62,7 +62,7 @@ test.group('Concurrent invitation transitions', () => {
 	});
 
 	test('consumes one registration invitation once when two requests compete', async ({ assert }) => {
-		const role = await createViewerRole();
+		const role = await builtInRole('viewer');
 		const invitation = await invitationService.create({
 			email: 'competing-registration@example.test',
 			project: null,
@@ -70,7 +70,7 @@ test.group('Concurrent invitation transitions', () => {
 			invitedBy: await UserFactory.create(),
 		});
 		const registration = { name: 'New Member', password: 'secret123' };
-		const results = await Promise.all([
+		const results = await compete(holdMembershipRecipient(invitation.email), () => [
 			invitationService.accept(invitation.token, registration),
 			invitationService.accept(invitation.token, registration),
 		]);
@@ -93,7 +93,7 @@ test.group('Concurrent invitation transitions', () => {
 	});
 
 	test('serializes invitation revocation against registration and grant transfer', async ({ assert }) => {
-		const role = await createViewerRole();
+		const role = await builtInRole('viewer');
 		const inviter = await UserFactory.create();
 		const invitation = await invitationService.create({
 			email: 'competing-revocation@example.test',
@@ -101,7 +101,7 @@ test.group('Concurrent invitation transitions', () => {
 			grant: { roleId: Number(role.id), permissionIds: [], languages: [] },
 			invitedBy: inviter,
 		});
-		const [accepted, revoked] = await Promise.all([
+		const [accepted, revoked] = await compete(holdMembershipRecipient(invitation.email), () => [
 			invitationService.accept(invitation.token, { name: 'New Member', password: 'secret123' }),
 			invitationService.remove(invitation, inviter),
 		]);

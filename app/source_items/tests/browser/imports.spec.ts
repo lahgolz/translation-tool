@@ -37,7 +37,7 @@ async function setupImport() {
 	});
 
 	await translationService.update({ project, sourceItem: key, languageCode: 'fr', text: 'Titre', actor });
-	await translationService.review({ project, sourceItem: key, languageCode: 'fr', actor });
+	await translationService.reviewDecision({ decision: 'review', project, sourceItem: key, languageCode: 'fr', actor });
 
 	return { project, user, key, actor };
 }
@@ -301,7 +301,13 @@ test.group('Translation import (browser)', () => {
 		const apply = page.getByRole('button', { name: 'Apply import' });
 
 		await overwrite.click();
-		await sourceItemService.renameKey({ sourceItem: key, newKeyName: 'old-title', actor });
+		await sourceItemService.updateKey({
+			project,
+			sourceItem: key,
+			data: { keyName: 'old-title' },
+			actor,
+			permissions: { canRename: true, canEditMetadata: false },
+		});
 
 		const replacement = await sourceItemService.createKey({
 			project,
@@ -310,7 +316,13 @@ test.group('Translation import (browser)', () => {
 		});
 
 		await translationService.update({ project, sourceItem: replacement, languageCode: 'fr', text: 'Titre', actor });
-		await translationService.review({ project, sourceItem: replacement, languageCode: 'fr', actor });
+		await translationService.reviewDecision({
+			decision: 'review',
+			project,
+			sourceItem: replacement,
+			languageCode: 'fr',
+			actor,
+		});
 		await refresh.click();
 
 		await page.assertVisible(page.getByText('Review the refreshed conflicts before applying.', { exact: false }));

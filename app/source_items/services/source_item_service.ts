@@ -243,20 +243,6 @@ export class SourceItemService {
 		);
 	}
 
-	async renameKey({
-		sourceItem,
-		newKeyName,
-		actor,
-		client,
-	}: {
-		sourceItem: SourceItem;
-		newKeyName: string;
-		actor: User;
-		client?: ProjectWriteClient;
-	}): Promise<KeyMetadata> {
-		return this.updateKeyMetadata({ sourceItem, name: newKeyName, data: {}, actor, client });
-	}
-
 	async updateSourceText({
 		project,
 		sourceItem,
@@ -326,20 +312,6 @@ export class SourceItemService {
 			},
 			client,
 		);
-	}
-
-	async updateMetadata({
-		sourceItem,
-		data,
-		actor,
-		client,
-	}: {
-		sourceItem: SourceItem;
-		data: UpdateKeyMetadataInput;
-		actor: User;
-		client?: ProjectWriteClient;
-	}): Promise<KeyMetadata> {
-		return this.updateKeyMetadata({ sourceItem, name: undefined, data, actor, client });
 	}
 
 	async archiveKey({

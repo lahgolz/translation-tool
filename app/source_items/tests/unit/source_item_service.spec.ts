@@ -91,7 +91,15 @@ test.group('SourceItemService', () => {
 		});
 		const translation = await TranslationFactory.merge({ sourceItemId: sourceItem.id, languageCode: 'fr' }).create();
 
-		const keyMetadata = await sourceItemService.renameKey({ sourceItem, newKeyName: 'auth.heading', actor });
+		await sourceItemService.updateKey({
+			project,
+			sourceItem,
+			data: { keyName: 'auth.heading' },
+			actor,
+			permissions: { canRename: true, canEditMetadata: false },
+		});
+
+		const keyMetadata = await KeyMetadata.query().where('sourceItemId', sourceItem.id).firstOrFail();
 
 		assert.equal(keyMetadata.sourceItemId, sourceItem.id);
 		assert.equal(keyMetadata.keyName, 'auth.heading');
@@ -118,7 +126,13 @@ test.group('SourceItemService', () => {
 		});
 
 		await assert.rejects(async () =>
-			sourceItemService.renameKey({ sourceItem: second, newKeyName: 'auth.title', actor }),
+			sourceItemService.updateKey({
+				project,
+				sourceItem: second,
+				data: { keyName: 'auth.title' },
+				actor,
+				permissions: { canRename: true, canEditMetadata: false },
+			}),
 		);
 	});
 
@@ -571,7 +585,13 @@ test.group('SourceItemService', () => {
 			actor,
 		});
 
-		await sourceItemService.updateMetadata({ sourceItem, data: { characterLimit: 80 }, actor });
+		await sourceItemService.updateKey({
+			project,
+			sourceItem,
+			data: { characterLimit: 80 },
+			actor,
+			permissions: { canRename: false, canEditMetadata: true },
+		});
 
 		const keyMetadata = await KeyMetadata.query().where('sourceItemId', sourceItem.id).firstOrFail();
 
@@ -588,7 +608,13 @@ test.group('SourceItemService', () => {
 			actor,
 		});
 
-		await sourceItemService.updateMetadata({ sourceItem, data: { characterLimit: null }, actor });
+		await sourceItemService.updateKey({
+			project,
+			sourceItem,
+			data: { characterLimit: null },
+			actor,
+			permissions: { canRename: false, canEditMetadata: true },
+		});
 
 		const keyMetadata = await KeyMetadata.query().where('sourceItemId', sourceItem.id).firstOrFail();
 
@@ -625,8 +651,20 @@ test.group('SourceItemService', () => {
 			actor,
 		});
 
-		await sourceItemService.renameKey({ sourceItem, newKeyName: 'auth.heading', actor });
-		await sourceItemService.updateMetadata({ sourceItem, data: { description: 'Login screen title' }, actor });
+		await sourceItemService.updateKey({
+			project,
+			sourceItem,
+			data: { keyName: 'auth.heading' },
+			actor,
+			permissions: { canRename: true, canEditMetadata: false },
+		});
+		await sourceItemService.updateKey({
+			project,
+			sourceItem,
+			data: { description: 'Login screen title' },
+			actor,
+			permissions: { canRename: false, canEditMetadata: true },
+		});
 
 		const archived = await sourceItemService.archiveKey({ sourceItem, reason: 'Cleanup', actor });
 

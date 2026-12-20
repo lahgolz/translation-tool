@@ -6,7 +6,7 @@ import { DateTime } from 'luxon';
 import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
 import { createUserWithGrants } from '#test-helpers/grants';
-import { createRole, createViewerRole } from '#test-helpers/roles';
+import { builtInRole } from '#test-helpers/roles';
 import User from '#users/models/user';
 
 import Invitation from '../../models/invitation.ts';
@@ -25,9 +25,9 @@ test.group('Grant writes', () => {
 
 		const user = await UserFactory.create();
 		const invitedBy = await UserFactory.create();
-		const viewer = await createViewerRole();
-		const reviewer = await createRole('reviewer', 'Reviewer');
-		const admin = await createRole('admin', 'Admin');
+		const viewer = await builtInRole('viewer');
+		const reviewer = await builtInRole('reviewer');
+		const admin = await builtInRole('admin');
 		const permission = await Acl.permission().create({ slug: 'key.rename', title: 'Rename keys' });
 		const blocked = await Permission.create({
 			slug: 'custom.blocked',
@@ -110,10 +110,11 @@ test.group('Grant writes', () => {
 
 		await project.related('languages').createMany([{ languageCode: 'fr' }, { languageCode: 'de' }]);
 
-		const actor = await createUserWithGrants(['members.manage', 'project.view', 'translation.review'], project);
-		const reviewer = await createRole('reviewer', 'Reviewer');
-
-		await Acl.role(reviewer).sync(['project.view', 'translation.review']);
+		const actor = await createUserWithGrants(
+			['members.manage', 'project.view', 'translation.review', 'translation.approve'],
+			project,
+		);
+		const reviewer = await builtInRole('reviewer');
 
 		const issued = await invitations.invite(
 			project,
@@ -164,8 +165,8 @@ test.group('Grant writes', () => {
 		client,
 	}) => {
 		const project = await ProjectFactory.create();
-		const reviewer = await createRole('reviewer', 'Reviewer');
-		const viewer = await createViewerRole();
+		const reviewer = await builtInRole('reviewer');
+		const viewer = await builtInRole('viewer');
 		const permission = await Acl.permission().create({ slug: 'key.rename', title: 'Rename keys' });
 		const author = await UserFactory.create();
 		const cases = [
@@ -240,12 +241,14 @@ test.group('Grant writes', () => {
 
 		await project.related('languages').createMany([{ languageCode: 'fr' }, { languageCode: 'de' }]);
 
-		const actor = await createUserWithGrants(['members.manage', 'project.view', 'translation.review']);
-		const viewer = await createViewerRole();
-		const reviewer = await createRole('reviewer', 'Reviewer');
-
-		await Acl.role(reviewer).sync(['project.view', 'translation.review']);
-
+		const actor = await createUserWithGrants([
+			'members.manage',
+			'project.view',
+			'translation.review',
+			'translation.approve',
+		]);
+		const viewer = await builtInRole('viewer');
+		const reviewer = await builtInRole('reviewer');
 		const global = { project: null, roleId: Number(viewer.id), languages: [] };
 		const local = { project, roleId: Number(reviewer.id), languages: ['fr'] };
 		const resolver = new PermissionResolver();

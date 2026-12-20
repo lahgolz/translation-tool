@@ -176,7 +176,7 @@ test.group('TranslationService', () => {
 			actor,
 			options: { minorChange: false },
 		});
-		await translationService.review({ project, sourceItem, languageCode: 'en', actor });
+		await translationService.reviewDecision({ decision: 'review', project, sourceItem, languageCode: 'en', actor });
 		await translationService.update({ project, sourceItem, languageCode: 'fr', text: 'Se connecter', actor });
 		await translation.refresh();
 
@@ -245,7 +245,7 @@ test.group('TranslationService', () => {
 		assert.equal(french.lastSourceLanguageSeen, 'en');
 		assert.equal(french.versionNumber, 1);
 
-		await translationService.review({ project, sourceItem, languageCode: 'fr', actor });
+		await translationService.reviewDecision({ decision: 'review', project, sourceItem, languageCode: 'fr', actor });
 		await french.refresh();
 
 		assert.equal(french.lastSourceLanguageSeen, 'de');
@@ -276,14 +276,26 @@ test.group('TranslationService', () => {
 			.andWhere('languageCode', project.defaultLanguage)
 			.firstOrFail();
 
-		await translationService.review({ project, sourceItem, languageCode: project.defaultLanguage, actor });
+		await translationService.reviewDecision({
+			decision: 'review',
+			project,
+			sourceItem,
+			languageCode: project.defaultLanguage,
+			actor,
+		});
 		await source.refresh();
 
 		assert.equal(source.state, 'reviewed');
 		assert.equal(source.reviewedBy, actor.id);
 		assert.equal(source.versionNumber, 2);
 
-		await translationService.approve({ project, sourceItem, languageCode: project.defaultLanguage, actor });
+		await translationService.reviewDecision({
+			decision: 'approve',
+			project,
+			sourceItem,
+			languageCode: project.defaultLanguage,
+			actor,
+		});
 		await source.refresh();
 
 		assert.equal(source.state, 'approved');
@@ -314,9 +326,16 @@ test.group('TranslationService', () => {
 	test('sends reviewed source text back to translated', async ({ assert }) => {
 		const { actor, project, sourceItem } = await createSourceItem();
 
-		await translationService.review({ project, sourceItem, languageCode: project.defaultLanguage, actor });
+		await translationService.reviewDecision({
+			decision: 'review',
+			project,
+			sourceItem,
+			languageCode: project.defaultLanguage,
+			actor,
+		});
 
-		const source = await translationService.requestChanges({
+		const source = await translationService.reviewDecision({
+			decision: 'request_changes',
 			project,
 			sourceItem,
 			languageCode: project.defaultLanguage,
@@ -333,7 +352,14 @@ test.group('TranslationService', () => {
 		const { actor, project, sourceItem } = await createSourceItem();
 
 		await assert.rejects(
-			async () => translationService.approve({ project, sourceItem, languageCode: project.defaultLanguage, actor }),
+			async () =>
+				translationService.reviewDecision({
+					decision: 'approve',
+					project,
+					sourceItem,
+					languageCode: project.defaultLanguage,
+					actor,
+				}),
 			/Cannot approve a source text in the translated state\./,
 		);
 	});
@@ -342,7 +368,7 @@ test.group('TranslationService', () => {
 		const { actor, project, sourceItem } = await createSourceItem();
 		const translation = await createFRTranslation(sourceItem, { updatedBy: actor.id });
 
-		await translationService.review({ project, sourceItem, languageCode: 'fr', actor });
+		await translationService.reviewDecision({ decision: 'review', project, sourceItem, languageCode: 'fr', actor });
 		await translation.refresh();
 
 		assert.equal(translation.state, 'reviewed');
@@ -377,7 +403,7 @@ test.group('TranslationService', () => {
 			reviewedAt: DateTime.now(),
 		});
 
-		await translationService.approve({ project, sourceItem, languageCode: 'fr', actor });
+		await translationService.reviewDecision({ decision: 'approve', project, sourceItem, languageCode: 'fr', actor });
 		await translation.refresh();
 
 		assert.equal(translation.state, 'approved');
@@ -401,7 +427,8 @@ test.group('TranslationService', () => {
 			reviewedAt: DateTime.now(),
 		});
 
-		await translationService.requestChanges({
+		await translationService.reviewDecision({
+			decision: 'request_changes',
 			project,
 			sourceItem,
 			languageCode: 'fr',
@@ -428,7 +455,8 @@ test.group('TranslationService', () => {
 		const translated = await createFRTranslation(sourceItem);
 
 		await assert.rejects(
-			async () => translationService.approve({ project, sourceItem, languageCode: 'fr', actor }),
+			async () =>
+				translationService.reviewDecision({ decision: 'approve', project, sourceItem, languageCode: 'fr', actor }),
 			/Cannot approve a translation in the translated state\./,
 		);
 
@@ -437,7 +465,8 @@ test.group('TranslationService', () => {
 		await translated.save();
 
 		await assert.rejects(
-			async () => translationService.review({ project, sourceItem, languageCode: 'fr', actor }),
+			async () =>
+				translationService.reviewDecision({ decision: 'review', project, sourceItem, languageCode: 'fr', actor }),
 			/Only translations with text can be reviewed\./,
 		);
 	});

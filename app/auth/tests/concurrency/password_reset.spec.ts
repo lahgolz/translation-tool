@@ -3,9 +3,9 @@ import database from '@adonisjs/lucid/services/db';
 import mail from '@adonisjs/mail/services/main';
 import { test } from '@japa/runner';
 import { mock } from 'node:test';
-import { setTimeout as delay } from 'node:timers/promises';
 
 import Token, { TokenType } from '#common/models/token';
+import { compete, waitForBlocked } from '#test-helpers/concurrency';
 import { createTestUser } from '#test-helpers/users';
 import User from '#users/models/user';
 
@@ -19,8 +19,9 @@ test.group('Concurrent password resets', () => {
 		const user = await createTestUser('concurrent-reset@example.com');
 		const token = await passwordResetService.generateFor(user);
 		const passwords = ['first-password', 'second-password'];
-		const results = await Promise.all(
-			passwords.map(async (password) => passwordResetService.resetPassword(token, password)),
+		const results = await compete(
+			async (transaction) => User.query({ client: transaction }).where('id', user.id).forUpdate().firstOrFail(),
+			() => passwords.map(async (password) => passwordResetService.resetPassword(token, password)),
 		);
 
 		assert.sameMembers(results, [true, false]);
@@ -33,7 +34,10 @@ test.group('Concurrent password resets', () => {
 	test('keeps exactly one link when reset requests race', async ({ assert }) => {
 		const user = await createTestUser('concurrent-issue@example.com');
 
-		await Promise.all([passwordResetService.generateFor(user), passwordResetService.generateFor(user)]);
+		await compete(
+			async (transaction) => User.query({ client: transaction }).where('id', user.id).forUpdate().firstOrFail(),
+			() => [passwordResetService.generateFor(user), passwordResetService.generateFor(user)],
+		);
 
 		const tokens = await Token.query().where('userId', user.id).where('type', TokenType.PasswordReset);
 
@@ -43,10 +47,10 @@ test.group('Concurrent password resets', () => {
 	test('lets the replacement link survive a concurrent submission of the previous link', async ({ assert }) => {
 		const user = await createTestUser('concurrent-reissue@example.com');
 		const previous = await passwordResetService.generateFor(user);
-		const [reset, replacement] = await Promise.all([
-			passwordResetService.resetPassword(previous, 'first-password'),
-			passwordResetService.generateFor(user),
-		]);
+		const [reset, replacement] = await compete(
+			async (transaction) => User.query({ client: transaction }).where('id', user.id).forUpdate().firstOrFail(),
+			() => [passwordResetService.resetPassword(previous, 'first-password'), passwordResetService.generateFor(user)],
+		);
 
 		assert.isFalse(await passwordResetService.resetPassword(previous, 'stale-password'));
 		assert.isTrue(await passwordResetService.resetPassword(replacement, 'second-password'));
@@ -75,45 +79,48 @@ test.group('Concurrent password resets', () => {
 
 			queuedUrl = notification.resetUrl;
 		});
-		const first = passwordResetService.requestReset(user.email);
+		const blocker = await database.transaction();
+		let first: Promise<void> | undefined;
 		let retry: Promise<void> | undefined;
 
 		try {
-			await entered.promise;
+			await User.query({ client: blocker }).where('id', user.id).forUpdate().firstOrFail();
+
+			first = passwordResetService.requestReset(user.email);
+
+			void Promise.allSettled([first]);
+
+			const [firstPid] = await waitForBlocked(blocker);
+
+			await blocker.commit();
+
+			const completed = async () => {
+				await first;
+
+				throw new Error('The first reset completed without entering the mail barrier.');
+			};
+
+			await Promise.race([entered.promise, completed()]);
 
 			retry = passwordResetService.requestReset(user.email);
 
-			let isWaiting = false;
-
-			for (let attempt = 0; attempt < 100; attempt += 1) {
-				const { rows } = await database.rawQuery<{ rows: { waiting: boolean }[] }>(`
-					select exists (
-						select 1 from pg_stat_activity
-						where datname = current_database()
-						  and wait_event_type = 'Lock'
-						  and query like '%from "users"%for update%'
-					) as waiting
-				`);
-
-				if (rows[0].waiting) {
-					isWaiting = true;
-
-					break;
-				}
-
-				await delay(50);
-			}
-
-			assert.isTrue(isWaiting, 'The replacement must wait for the account lock');
+			void Promise.allSettled([retry]);
+			await waitForBlocked(firstPid);
 		} finally {
 			release.resolve(true);
 
 			try {
-				await Promise.all([first, retry]);
+				if (!blocker.isCompleted) {
+					await blocker.rollback();
+				}
+
+				await Promise.allSettled([first, retry]);
 			} finally {
 				messenger.mock.restore();
 			}
 		}
+
+		await Promise.all([first, retry]);
 
 		const token = new URL(queuedUrl).pathname.split('/').pop();
 

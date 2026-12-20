@@ -100,11 +100,25 @@ export default class TestProjectSeeder extends BaseSeeder {
 				});
 
 				if (key.translation.state !== 'translated') {
-					await translations.review({ project, sourceItem, languageCode: 'fr', actor: admin, client: transaction });
+					await translations.reviewDecision({
+						decision: 'review',
+						project,
+						sourceItem,
+						languageCode: 'fr',
+						actor: admin,
+						client: transaction,
+					});
 				}
 
 				if (key.translation.state === 'approved' || key.translation.state === 'outdated') {
-					await translations.approve({ project, sourceItem, languageCode: 'fr', actor: admin, client: transaction });
+					await translations.reviewDecision({
+						decision: 'approve',
+						project,
+						sourceItem,
+						languageCode: 'fr',
+						actor: admin,
+						client: transaction,
+					});
 				}
 
 				if (key.previousSourceText !== undefined) {

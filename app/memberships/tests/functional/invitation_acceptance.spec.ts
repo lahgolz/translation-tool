@@ -1,5 +1,4 @@
 import app from '@adonisjs/core/services/app';
-import { Acl } from '@holoyan/adonisjs-permissions';
 import { test } from '@japa/runner';
 import { DateTime } from 'luxon';
 import { mock } from 'node:test';
@@ -9,7 +8,7 @@ import DomainEvent from '#common/models/domain_event';
 import { DomainEventService } from '#common/services/domain_event_service';
 import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
-import { createViewerRole } from '#test-helpers/roles';
+import { builtInRole } from '#test-helpers/roles';
 import User from '#users/models/user';
 
 import Invitation from '../../models/invitation.ts';
@@ -23,7 +22,7 @@ const passwordResetService = await app.container.make(PasswordResetService);
 
 test.group('Invitation acceptance', () => {
 	test('shows a registration form for a new invited user', async ({ client }) => {
-		const role = await createViewerRole();
+		const role = await builtInRole('viewer');
 		const invitation = await invitationService.create({
 			email: 'new-user@example.com',
 			project: null,
@@ -39,7 +38,7 @@ test.group('Invitation acceptance', () => {
 	});
 
 	test('shows a login form for an existing invited user', async ({ client }) => {
-		const role = await createViewerRole();
+		const role = await builtInRole('viewer');
 
 		await User.create({ email: 'existing@example.com', password: 'secret123' });
 
@@ -56,7 +55,7 @@ test.group('Invitation acceptance', () => {
 	});
 
 	test('requires login when an account appears after the registration form was opened', async ({ client, assert }) => {
-		const role = await createViewerRole();
+		const role = await builtInRole('viewer');
 		const invitation = await invitationService.create({
 			email: '  First.Last+Team@GMAIL.com ',
 			project: null,
@@ -99,7 +98,7 @@ test.group('Invitation acceptance', () => {
 	});
 
 	test('shows a confirm view when already logged in as the invited email', async ({ client }) => {
-		const role = await createViewerRole();
+		const role = await builtInRole('viewer');
 		const user = await User.create({ email: 'already-in@example.com', password: 'secret123' });
 		const invitation = await invitationService.create({
 			email: 'already-in@example.com',
@@ -114,7 +113,7 @@ test.group('Invitation acceptance', () => {
 	});
 
 	test('does not log out a user who opens an invitation for another account', async ({ client }) => {
-		const role = await createViewerRole();
+		const role = await builtInRole('viewer');
 		const signedInUser = await User.create({ email: 'signed-in@example.com', password: 'secret123' });
 		const invitation = await invitationService.create({
 			email: 'someone-else@example.com',
@@ -138,7 +137,7 @@ test.group('Invitation acceptance', () => {
 	});
 
 	test('shows the invalid page for an expired invitation', async ({ client }) => {
-		const role = await createViewerRole();
+		const role = await builtInRole('viewer');
 		const invitation = await Invitation.create({
 			email: 'expired@example.com',
 			roleId: Number(role.id),
@@ -152,7 +151,7 @@ test.group('Invitation acceptance', () => {
 	});
 
 	test('shows the invalid page for an already accepted invitation', async ({ client }) => {
-		const role = await createViewerRole();
+		const role = await builtInRole('viewer');
 		const invitation = await Invitation.create({
 			email: 'used@example.com',
 			roleId: Number(role.id),
@@ -167,7 +166,7 @@ test.group('Invitation acceptance', () => {
 	});
 
 	test('registers a new user and accepts a global invitation', async ({ client, assert }) => {
-		const role = await createViewerRole();
+		const role = await builtInRole('viewer');
 		const invitation = await invitationService.create({
 			email: 'brand-new@example.com',
 			project: null,
@@ -199,7 +198,7 @@ test.group('Invitation acceptance', () => {
 	});
 
 	test('logs in an existing user and accepts a project invitation', async ({ client, assert }) => {
-		const role = await createViewerRole();
+		const role = await builtInRole('viewer');
 		const project = await ProjectFactory.create();
 
 		const user = await User.create({ email: 'project-invitee@example.com', password: 'secret123' });
@@ -252,7 +251,7 @@ test.group('Invitation acceptance', () => {
 		client,
 		assert,
 	}) => {
-		const role = await createViewerRole();
+		const role = await builtInRole('viewer');
 		const user = await User.create({ email: 'limited-invitee@example.com', password: 'secret123' });
 		const invitation = await invitationService.create({
 			email: user.email,
@@ -290,7 +289,7 @@ test.group('Invitation acceptance', () => {
 		client,
 		cleanup,
 	}) => {
-		const role = await createViewerRole();
+		const role = await builtInRole('viewer');
 		const inviter = await UserFactory.create();
 		const existingUser = await User.create({ email: 'existing-guest@example.com', password: 'secret123' });
 		const newEmail = 'new-guest@example.com';
@@ -341,7 +340,7 @@ test.group('Invitation acceptance', () => {
 	});
 
 	test('rolls back both registration and token consumption when the grant write fails', async ({ assert, cleanup }) => {
-		const role = await createViewerRole();
+		const role = await builtInRole('viewer');
 		const invitation = await invitationService.create({
 			email: 'failed-grant@example.com',
 			project: null,
@@ -366,7 +365,7 @@ test.group('Invitation acceptance', () => {
 	});
 
 	test('atomically consumes an invitation only once', async ({ assert }) => {
-		const role = await createViewerRole();
+		const role = await builtInRole('viewer');
 		const user = await User.create({ email: 'concurrent-invitee@example.com', password: 'secret123' });
 		const invitation = await invitationService.create({
 			email: user.email,
@@ -395,8 +394,8 @@ test.group('Invitation acceptance', () => {
 	});
 
 	test('rejects accepting a stale sibling invitation once the recipient already has access', async ({ assert }) => {
-		const viewerRole = await createViewerRole();
-		const developerRole = await Acl.role().create({ slug: 'developer', title: 'Developer' });
+		const viewerRole = await builtInRole('viewer');
+		const developerRole = await builtInRole('developer');
 		const user = await User.create({ email: 'stale-sibling@example.com', password: 'secret123' });
 		const inviter = await UserFactory.create();
 
@@ -432,7 +431,7 @@ test.group('Invitation acceptance', () => {
 	test('revokes a pending invitation when its membership is removed, blocking stale-invite restoration', async ({
 		assert,
 	}) => {
-		const viewerRole = await createViewerRole();
+		const viewerRole = await builtInRole('viewer');
 		const user = await User.create({ email: 'revoked-then-invited@example.com', password: 'secret123' });
 		const inviter = await UserFactory.create();
 
@@ -472,7 +471,7 @@ test.group('Invitation acceptance', () => {
 	});
 
 	test('rejects accepting an already used invitation link a second time', async ({ client, assert }) => {
-		const role = await createViewerRole();
+		const role = await builtInRole('viewer');
 		const invitation = await invitationService.create({
 			email: 'once-only@example.com',
 			project: null,
@@ -510,7 +509,7 @@ test.group('Invitation acceptance', () => {
 		assert.notInclude(JSON.stringify(events), invitation.token);
 	});
 	test('rolls back invitation acceptance when recording the domain event fails', async ({ assert, cleanup }) => {
-		const role = await createViewerRole();
+		const role = await builtInRole('viewer');
 		const inviter = await UserFactory.create();
 		const invitation = await invitationService.create({
 			email: 'rollback-acceptance@example.com',

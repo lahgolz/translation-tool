@@ -9,8 +9,8 @@ import DomainEvent from '#common/models/domain_event';
 import { DomainEventService } from '#common/services/domain_event_service';
 import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
-import { createUserWithGrants } from '#test-helpers/grants';
-import { createRole } from '#test-helpers/roles';
+import { createUserWithGrants, grantRole } from '#test-helpers/grants';
+import { builtInRole } from '#test-helpers/roles';
 
 import InvitationNotification from '../../mails/invitation_notification.ts';
 import Invitation from '../../models/invitation.ts';
@@ -22,14 +22,14 @@ const invitationService = await app.container.make(InvitationService);
 const membershipService = await app.container.make(MembershipService);
 
 async function createManager() {
-	return createUserWithGrants(['members.manage']);
+	return createUserWithGrants(['members.manage', 'project.view']);
 }
 
 test.group('Admin memberships', () => {
 	test('lists global members and pending invitations without their links', async ({ client, assert }) => {
 		const manager = await createManager();
 		const otherUser = await UserFactory.create();
-		const role = await createRole('viewer', 'Viewer');
+		const role = await builtInRole('viewer');
 
 		const membership = await membershipService.create({
 			user: otherUser,
@@ -77,8 +77,11 @@ test.group('Admin memberships', () => {
 	});
 
 	test('invites a user globally with a role', async ({ client, assert }) => {
-		const manager = await createManager();
-		const role = await createRole('developer', 'Developer');
+		const manager = await UserFactory.create();
+
+		await grantRole({ user: manager, role: await builtInRole('manager') });
+
+		const role = await builtInRole('developer');
 
 		const response = await client
 			.post('/admin/invitations')
@@ -121,8 +124,8 @@ test.group('Admin memberships', () => {
 	});
 
 	test('ignores language selections on a global invite', async ({ client, assert }) => {
-		const manager = await createManager();
-		const role = await createRole('translator', 'Translator');
+		const manager = await createUserWithGrants(['members.manage', 'project.view', 'translation.update']);
+		const role = await builtInRole('translator');
 
 		await client
 			.post('/admin/invitations')
@@ -147,7 +150,7 @@ test.group('Admin memberships', () => {
 	test('sends an invitation email when delivery is email', async ({ client, assert }) => {
 		using fake = mail.fake();
 		const manager = await createManager();
-		const role = await createRole('viewer', 'Viewer');
+		const role = await builtInRole('viewer');
 
 		const response = await client
 			.post('/admin/invitations')
@@ -168,7 +171,7 @@ test.group('Admin memberships', () => {
 	test('returns the exact replacement link for a normalized email without queuing mail', async ({ client, assert }) => {
 		using fake = mail.fake();
 		const manager = await createManager();
-		const role = await createRole('viewer', 'Viewer');
+		const role = await builtInRole('viewer');
 		const original = await invitationService.create({
 			email: 'linked@example.com',
 			project: null,
@@ -224,7 +227,7 @@ test.group('Admin memberships', () => {
 
 	test('rolls back replacement and revocation when invitation recording fails', async ({ assert, cleanup }) => {
 		const manager = await createManager();
-		const role = await createRole('viewer', 'Viewer');
+		const role = await builtInRole('viewer');
 		const input = {
 			email: 'rollback-replacement@example.com',
 			project: null,
@@ -280,7 +283,7 @@ test.group('Admin memberships', () => {
 
 	test('rejects inviting a user who is already a member of all projects', async ({ client }) => {
 		const manager = await createManager();
-		const role = await createRole('viewer', 'Viewer');
+		const role = await builtInRole('viewer');
 		const existingMember = await UserFactory.create();
 
 		await membershipService.create({
@@ -306,7 +309,7 @@ test.group('Admin memberships', () => {
 
 	test('rejects inviting a user without the members.manage permission', async ({ client }) => {
 		const user = await UserFactory.create();
-		const role = await createRole('viewer', 'Viewer');
+		const role = await builtInRole('viewer');
 
 		const response = await client
 			.post('/admin/invitations')
@@ -324,7 +327,7 @@ test.group('Admin memberships', () => {
 		assert,
 	}) => {
 		const manager = await createManager();
-		const role = await createRole('viewer', 'Viewer');
+		const role = await builtInRole('viewer');
 		const email = 'resend@example.com';
 		const failure = mock.method(mail, 'sendLater', async () => {
 			throw new Error('Queue unavailable');
@@ -407,7 +410,7 @@ test.group('Admin memberships', () => {
 
 	test('returns an active invitation link only through the authorized copy action', async ({ client, assert }) => {
 		const manager = await createManager();
-		const viewer = await createRole('viewer', 'Viewer');
+		const viewer = await builtInRole('viewer');
 		const invitation = await invitationService.create({
 			email: 'copy@example.com',
 			project: null,
@@ -462,7 +465,7 @@ test.group('Admin memberships', () => {
 
 	test('preserves provider-specific aliases when issuing invitations', async ({ client, assert }) => {
 		const manager = await createManager();
-		const role = await createRole('viewer', 'Viewer');
+		const role = await builtInRole('viewer');
 
 		for (const email of [' First.Last+Team@GMAIL.COM ', 'firstlast@gmail.com']) {
 			const response = await client
@@ -491,7 +494,7 @@ test.group('Admin memberships', () => {
 	test('refuses to queue email for an expired or accepted invitation', async ({ client }) => {
 		using fake = mail.fake();
 		const manager = await createManager();
-		const role = await createRole('viewer', 'Viewer');
+		const role = await builtInRole('viewer');
 		const expired = await Invitation.create({
 			email: 'expired@example.com',
 			roleId: Number(role.id),
@@ -521,7 +524,7 @@ test.group('Admin memberships', () => {
 
 	test('removes a pending invitation', async ({ client, assert }) => {
 		const manager = await createManager();
-		const role = await createRole('viewer', 'Viewer');
+		const role = await builtInRole('viewer');
 		const invitation = await invitationService.create({
 			email: 'revoked@example.com',
 			project: null,
@@ -554,9 +557,12 @@ test.group('Admin memberships', () => {
 	});
 
 	test("updates a member's role", async ({ client, assert }) => {
-		const manager = await createManager();
-		const viewerRole = await createRole('viewer', 'Viewer');
-		const developerRole = await createRole('developer', 'Developer');
+		const manager = await UserFactory.create();
+
+		await grantRole({ user: manager, role: await builtInRole('manager') });
+
+		const viewerRole = await builtInRole('viewer');
+		const developerRole = await builtInRole('developer');
 		const member = await UserFactory.create();
 		const membership = await membershipService.create({
 			user: member,
@@ -584,7 +590,7 @@ test.group('Admin memberships', () => {
 
 	test('switches a member from a role to custom permissions', async ({ client, assert }) => {
 		const manager = await createManager();
-		const viewerRole = await createRole('viewer', 'Viewer');
+		const viewerRole = await builtInRole('viewer');
 		const member = await UserFactory.create();
 		const membership = await membershipService.create({
 			user: member,
@@ -614,7 +620,7 @@ test.group('Admin memberships', () => {
 
 	test('rejects granting a permission the manager does not hold themselves', async ({ client, assert }) => {
 		const manager = await createManager();
-		const viewerRole = await createRole('viewer', 'Viewer');
+		const viewerRole = await builtInRole('viewer');
 		const member = await UserFactory.create();
 		const membership = await membershipService.create({
 			user: member,
@@ -644,7 +650,7 @@ test.group('Admin memberships', () => {
 	});
 
 	test('rejects a manager escalating their own membership above their ceiling', async ({ client, assert }) => {
-		const manager = await createManager();
+		const manager = await createUserWithGrants(['members.manage']);
 		const membership = await Membership.query().where('userId', manager.id).whereNull('projectId').firstOrFail();
 
 		await Acl.permission().create({ slug: 'project.manage', title: 'Manage projects' });
@@ -670,7 +676,7 @@ test.group('Admin memberships', () => {
 
 	test('removes a membership', async ({ client, assert }) => {
 		const manager = await createManager();
-		const viewerRole = await createRole('viewer', 'Viewer');
+		const viewerRole = await builtInRole('viewer');
 		const member = await UserFactory.create();
 		const membership = await membershipService.create({
 			user: member,
@@ -697,7 +703,7 @@ test.group('Admin memberships', () => {
 
 	test('returns 404 when trying to manage a project membership through the admin routes', async ({ client }) => {
 		const manager = await createManager();
-		const viewerRole = await createRole('viewer', 'Viewer');
+		const viewerRole = await builtInRole('viewer');
 		const project = await ProjectFactory.create();
 		const member = await UserFactory.create();
 		const membership = await membershipService.create({

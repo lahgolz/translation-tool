@@ -1,10 +1,10 @@
 import app from '@adonisjs/core/services/app';
 import database from '@adonisjs/lucid/services/db';
 import { test } from '@japa/runner';
-import { setTimeout as delay } from 'node:timers/promises';
 
 import DomainEvent from '#common/models/domain_event';
 import { ProjectFactory } from '#database/factories/project_factory';
+import { waitForBlocked } from '#test-helpers/concurrency';
 import { createUserWithGrants } from '#test-helpers/grants';
 
 import type { ImportSummary } from '../../lib/types.ts';
@@ -17,27 +17,6 @@ import { TranslationService } from '../../services/translation_service.ts';
 const imports = await app.container.make(ImportService);
 const sourceItems = await app.container.make(SourceItemService);
 const translations = await app.container.make(TranslationService);
-
-async function waitForProjectLock() {
-	for (let attempt = 0; attempt < 100; attempt += 1) {
-		const { rows } = await database.rawQuery<{ rows: { waiting: boolean }[] }>(`
-			select exists (
-				select 1 from pg_stat_activity
-				where datname = current_database()
-				  and wait_event_type = 'Lock'
-				  and query like '%from "projects"%for update%'
-			) as waiting
-		`);
-
-		if (rows[0].waiting) {
-			return;
-		}
-
-		await delay(50);
-	}
-
-	throw new Error('The import never waited for the project lock.');
-}
 
 test.group('Concurrent import and editor writes', () => {
 	test('rejects a stale import after a competing editor write commits', async ({ assert }) => {
@@ -77,7 +56,7 @@ test.group('Concurrent import and editor writes', () => {
 			});
 			applying = Promise.allSettled([imports.apply({ project, actor, request, token })]);
 
-			await waitForProjectLock();
+			await waitForBlocked(transaction);
 			await transaction.commit();
 		} finally {
 			if (!transaction.isCompleted) {

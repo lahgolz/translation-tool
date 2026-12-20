@@ -1,5 +1,4 @@
 import app from '@adonisjs/core/services/app';
-import { Acl } from '@holoyan/adonisjs-permissions';
 import { test } from '@japa/runner';
 import { mock } from 'node:test';
 
@@ -10,6 +9,7 @@ import { UserFactory } from '#database/factories/user_factory';
 import { ProjectService } from '#projects/services/project_service';
 import { editorVersion } from '#test-helpers/editor';
 import { createUserWithGrants, grantRole } from '#test-helpers/grants';
+import { builtInRole } from '#test-helpers/roles';
 import { createFRTranslation } from '#test-helpers/translations';
 
 import Translation from '../../models/translation.ts';
@@ -482,7 +482,13 @@ test.group('Translations', () => {
 		const translations = await app.container.make(TranslationService);
 		const opened = await editorVersion(project.id, item.id, 'fr');
 
-		await translations.review({ project, sourceItem: item, languageCode: 'en', actor: user });
+		await translations.reviewDecision({
+			decision: 'review',
+			project,
+			sourceItem: item,
+			languageCode: 'en',
+			actor: user,
+		});
 
 		const update = await client
 			.put(url)
@@ -523,9 +529,8 @@ test.group('Translations', () => {
 			.createMany([{ languageCode: 'en' }, { languageCode: 'fr' }, { languageCode: 'de' }]);
 
 		const user = await UserFactory.create();
-		const role = await Acl.role().create({ slug: 'translator', title: 'Translator' });
+		const role = await builtInRole('translator');
 
-		await Acl.role(role).sync(['project.view', 'translation.update']);
 		await grantRole({ user, role, project, languages: ['fr'] });
 
 		const sourceItem = await sourceItemService.createKey({
@@ -783,9 +788,7 @@ test.group('Translations', () => {
 			.createMany([{ languageCode: 'en' }, { languageCode: 'fr' }, { languageCode: 'de' }]);
 
 		const reviewer = await UserFactory.create();
-		const role = await Acl.role().create({ slug: 'reviewer', title: 'Reviewer' });
-
-		await Acl.role(role).sync(['project.view', 'translation.review', 'translation.approve']);
+		const role = await builtInRole('reviewer');
 		await grantRole({ user: reviewer, role, project, languages: ['fr'] });
 
 		const sourceItem = await sourceItemService.createKey({
@@ -867,6 +870,18 @@ test.group('Translations', () => {
 		const version = await TranslationVersion.query().where('translationId', translation.id).firstOrFail();
 
 		assert.equal(version.reason, 'Use the formal phrasing.');
+		assert.equal(version.changedBy, reviewer.id);
+		assert.equal(version.stateBefore, 'reviewed');
+		assert.equal(version.stateAfter, 'translated');
+
+		const event = await DomainEvent.query()
+			.where('entityType', 'translation')
+			.where('entityId', translation.id)
+			.where('eventType', 'translation.updated')
+			.firstOrFail();
+
+		assert.equal(event.actorId, reviewer.id);
+		assert.equal(event.metadata.reason, 'Use the formal phrasing.');
 	});
 
 	test('reviews and approves source text without changing target translations', async ({ client, assert }) => {
@@ -923,9 +938,8 @@ test.group('Translations', () => {
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
 
 		const reviewer = await UserFactory.create();
-		const role = await Acl.role().create({ slug: 'reviewer', title: 'Reviewer' });
+		const role = await builtInRole('reviewer');
 
-		await Acl.role(role).sync(['project.view', 'translation.review']);
 		await grantRole({ user: reviewer, role, project, languages: ['fr'] });
 
 		const sourceItem = await sourceItemService.createKey({

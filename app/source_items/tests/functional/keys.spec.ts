@@ -1,6 +1,7 @@
 import app from '@adonisjs/core/services/app';
 import { test } from '@japa/runner';
 
+import DomainEvent from '#common/models/domain_event';
 import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
 import { editorVersion } from '#test-helpers/editor';
@@ -168,6 +169,9 @@ test.group('Keys', () => {
 
 	test('renames a key and updates its metadata', async ({ client, assert }) => {
 		const project = await ProjectFactory.create();
+
+		await project.related('languages').create({ languageCode: project.defaultLanguage });
+
 		const user = await createUserWithGrants(['project.view', 'key.rename', 'source_item.update'], project);
 		const actor = await UserFactory.create();
 		const sourceItem = await sourceItemService.createKey({
@@ -182,6 +186,8 @@ test.group('Keys', () => {
 			.redirects(0)
 			.withCsrfToken()
 			.form({
+				...(await editorVersion(project.id, sourceItem.id)),
+				sourceText: 'Sign in',
 				keyName: 'auth.heading',
 				description: 'Login title',
 				characterLimit: '60',
@@ -194,6 +200,26 @@ test.group('Keys', () => {
 		assert.equal(keyMetadata.keyName, 'auth.heading');
 		assert.equal(keyMetadata.description, 'Login title');
 		assert.equal(keyMetadata.characterLimit, 60);
+
+		const events = await DomainEvent.query()
+			.where('entityType', 'source_item')
+			.where('entityId', sourceItem.id)
+			.whereIn('eventType', ['key.renamed', 'source_item.updated'])
+			.orderBy('id');
+
+		assert.deepEqual(
+			events.map(({ eventType, actorId }) => ({ eventType, actorId })),
+			[
+				{ eventType: 'key.renamed', actorId: user.id },
+				{ eventType: 'source_item.updated', actorId: user.id },
+			],
+		);
+		assert.deepEqual(events[0].metadata, { previousKeyName: 'auth.title', newKeyName: 'auth.heading' });
+		assert.deepInclude(events[1].metadata, { description: 'Login title', characterLimit: 60 });
+
+		const source = await Translation.findByOrFail('sourceItemId', sourceItem.id);
+
+		assert.equal(source.versionNumber, 1);
 	});
 
 	test('changes the key name and namespace using only the final pair', async ({ client, assert }) => {
@@ -372,7 +398,15 @@ test.group('Keys', () => {
 			.loginAs(user)
 			.redirects(0)
 			.withCsrfToken()
-			.form({ keyName: 'auth.title', namespace: '', description: '', tags: '', characterLimit: '' });
+			.form({
+				...(await editorVersion(project.id, sourceItem.id)),
+				keyName: 'auth.title',
+				sourceText: 'Sign in',
+				namespace: '',
+				description: '',
+				tags: '',
+				characterLimit: '',
+			});
 
 		clearResponse.assertHeader('location', `/projects/${project.id}/translations`);
 
@@ -382,6 +416,15 @@ test.group('Keys', () => {
 		assert.isNull(metadata.description);
 		assert.deepEqual(metadata.tags, []);
 		assert.isNull(metadata.characterLimit);
+
+		const event = await DomainEvent.query()
+			.where('entityType', 'source_item')
+			.where('entityId', sourceItem.id)
+			.where('eventType', 'source_item.updated')
+			.firstOrFail();
+
+		assert.equal(event.actorId, user.id);
+		assert.deepInclude(event.metadata, { namespace: '', description: null, tags: [], characterLimit: null });
 
 		await sourceItemService.archiveKey({ sourceItem, reason: 'No longer used', actor: user });
 
@@ -400,7 +443,7 @@ test.group('Keys', () => {
 		assert.equal(sourceItem.lifecycleState, 'archived');
 	});
 
-	test('rejects renaming into a name that already exists as an inline field error', async ({ client }) => {
+	test('rejects renaming into a name that already exists as an inline field error', async ({ client, assert }) => {
 		const project = await ProjectFactory.create();
 		const user = await createUserWithGrants(['project.view', 'key.rename'], project);
 		const actor = await UserFactory.create();
@@ -409,7 +452,7 @@ test.group('Keys', () => {
 
 		const second = await sourceItemService.createKey({
 			project,
-			data: { keyName: 'auth.subtitle', sourceText: 'Welcome back' },
+			data: { keyName: 'auth.subtitle', sourceText: 'Welcome back', description: 'Original' },
 			actor,
 		});
 
@@ -419,11 +462,26 @@ test.group('Keys', () => {
 			.withInertia()
 			.withCsrfToken()
 			.header('referer', `/projects/${project.id}/translations`)
-			.form({ keyName: 'auth.title', sourceText: 'Welcome back' });
+			.form({ keyName: 'auth.title', sourceText: 'Unauthorized', description: 'Unauthorized' });
 
 		response.assertInertiaPropsContains({
 			errors: { keyName: 'A key with this name already exists in this namespace.' },
 		});
+
+		const metadata = await KeyMetadata.query().where('sourceItemId', second.id).firstOrFail();
+
+		assert.equal(metadata.keyName, 'auth.subtitle');
+		assert.equal(metadata.description, 'Original');
+
+		const translation = await Translation.query().where('sourceItemId', second.id).firstOrFail();
+
+		assert.equal(translation.text, 'Welcome back');
+		assert.isEmpty(
+			await DomainEvent.query()
+				.where('entityType', 'source_item')
+				.where('entityId', second.id)
+				.whereIn('eventType', ['key.renamed', 'source_item.updated']),
+		);
 	});
 
 	test('rejects key updates for a user without key.rename or source_item.update', async ({ client }) => {

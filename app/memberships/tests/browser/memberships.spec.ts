@@ -2,7 +2,6 @@
 
 import app from '@adonisjs/core/services/app';
 import mail from '@adonisjs/mail/services/main';
-import { Acl } from '@holoyan/adonisjs-permissions';
 import { test } from '@japa/runner';
 
 import { ProjectFactory } from '#database/factories/project_factory';
@@ -10,7 +9,7 @@ import { UserFactory } from '#database/factories/user_factory';
 import Invitation from '#memberships/models/invitation';
 import Membership from '#memberships/models/membership';
 import { createUserWithGrants, grantMembership, grantRole } from '#test-helpers/grants';
-import { createRole, createViewerRole } from '#test-helpers/roles';
+import { builtInRole, createRole } from '#test-helpers/roles';
 
 import InvitationNotification from '../../mails/invitation_notification.ts';
 import { InvitationService } from '../../services/invitation_service.ts';
@@ -135,7 +134,7 @@ test.group('Memberships (browser)', () => {
 		await visit(route('home'));
 
 		const manager = await createManager();
-		const role = await createViewerRole();
+		const role = await builtInRole('viewer');
 
 		await browserContext.loginAs(manager);
 
@@ -161,7 +160,7 @@ test.group('Memberships (browser)', () => {
 		browserContext,
 	}) => {
 		const manager = await createManager();
-		const role = await createViewerRole();
+		const role = await builtInRole('viewer');
 		const invitee = await UserFactory.merge({ email: 'copy-invitee@example.com' }).create();
 		const original = await invitationService.create({
 			email: invitee.email,
@@ -239,9 +238,8 @@ test.group('Memberships (browser)', () => {
 		await project.related('languages').create({ languageCode: 'fr' });
 
 		const manager = await createManager();
-		const translator = await createRole('translator', 'Translator');
+		const translator = await builtInRole('translator');
 
-		await Acl.role(translator).sync(['project.view', 'translation.update']);
 		await grantRole({ user: manager, role: translator, project, languages: ['fr'] });
 
 		const member = await UserFactory.create();
@@ -268,7 +266,7 @@ test.group('Memberships (browser)', () => {
 		await page.assertTextContains(row, '2 permissions');
 
 		await edit.click();
-		await dialog.getByRole('checkbox', { name: 'project.view', exact: true }).click();
+		await dialog.getByRole('checkbox', { name: 'View projects', exact: true }).click();
 		await dialog.getByRole('button', { name: 'Save changes' }).click();
 		await dialog.waitFor({ state: 'hidden' });
 		await membership.load('permissions');
@@ -292,9 +290,8 @@ test.group('Memberships (browser)', () => {
 			.createMany([{ languageCode: 'de-DE' }, { languageCode: 'es-419' }, { languageCode: 'fr' }]);
 
 		const manager = await createManager();
-		const role = await createRole('translator', 'Translator');
+		const role = await builtInRole('translator');
 
-		await Acl.role(role).sync(['project.view', 'translation.update']);
 		await grantRole({ user: manager, role, project, languages: ['de-DE', 'es-419'] });
 
 		await visit(route('home'));
@@ -343,9 +340,12 @@ test.group('Memberships (browser)', () => {
 		}) => {
 			using fake = mail.fake();
 			const project = scope === 'project' ? await ProjectFactory.create() : null;
-			const manager = await createUserWithGrants(['members.manage', 'project.view'], project);
-			const viewer = await createViewerRole();
-			const developer = await createRole('developer', 'Developer');
+			const manager = await UserFactory.create();
+
+			await grantRole({ user: manager, role: await builtInRole('manager'), project });
+
+			const viewer = await builtInRole('viewer');
+			const developer = await builtInRole('developer');
 			const member = await UserFactory.create();
 			const membership = await grantRole({ user: member, role: viewer, project });
 			const email = `${scope}-invitee@example.test`;
@@ -356,6 +356,10 @@ test.group('Memberships (browser)', () => {
 			const page = await visit(project ? route('projects.settings', { projectId: project.id }) : route('admin.index'));
 
 			await page.waitForLoadState('networkidle');
+
+			if (project) {
+				await page.getByRole('tab', { name: 'Members', exact: true }).click();
+			}
 
 			const memberRow = page.getByRole('row').filter({ hasText: member.email });
 			const dialog = page.getByRole('dialog');
@@ -427,7 +431,7 @@ test.group('Memberships (browser)', () => {
 		assert,
 	}) => {
 		const manager = await createManager();
-		const role = await createViewerRole();
+		const role = await builtInRole('viewer');
 		const invitation = await invitationService.create({
 			email: 'stale-link@example.test',
 			project: null,
@@ -468,7 +472,7 @@ test.group('Memberships (browser)', () => {
 		await visit(route('home'));
 
 		const manager = await createManager();
-		const role = await createViewerRole();
+		const role = await builtInRole('viewer');
 		const invitation = await invitationService.create({
 			email: 'sensitive-invitee@example.com',
 			project: null,
@@ -503,7 +507,7 @@ test.group('Memberships (browser)', () => {
 	});
 
 	test('accepts an invitation by registering a new account', async ({ visit, route }) => {
-		const role = await createViewerRole();
+		const role = await builtInRole('viewer');
 		const inviter = await createManager();
 		const invitation = await invitationService.create({
 			email: 'new-teammate@example.com',

@@ -43,7 +43,7 @@ jobs:
         run: pnpm test:${{ matrix.test-mode }}
 
       - uses: actions/upload-artifact@v7
-        if: ${{ hashFiles('tests/traces/browser/*.zip') != '' }}
+        if: ${{ !cancelled() && hashFiles('tests/traces/browser/*.zip') != '' }}
         with:
           name: playwright-traces-${{ matrix.test-mode }}
           path: tests/traces/browser/

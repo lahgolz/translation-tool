@@ -8,7 +8,7 @@ import { ProjectFactory } from '#database/factories/project_factory';
 import { UserFactory } from '#database/factories/user_factory';
 import type Project from '#projects/models/project';
 import { createUserWithGrants, grantMembership, grantRole } from '#test-helpers/grants';
-import { createRole } from '#test-helpers/roles';
+import { builtInRole, createRole } from '#test-helpers/roles';
 
 import Invitation from '../../models/invitation.ts';
 import Membership from '../../models/membership.ts';
@@ -19,7 +19,7 @@ const invitationService = await app.container.make(InvitationService);
 const membershipService = await app.container.make(MembershipService);
 
 async function createProjectManager(project: Project) {
-	return createUserWithGrants(['members.manage'], project);
+	return createUserWithGrants(['members.manage', 'project.view'], project);
 }
 
 test.group('Project memberships', () => {
@@ -45,7 +45,7 @@ test.group('Project memberships', () => {
 		const project = await ProjectFactory.create();
 		const settingsManager = await createUserWithGrants(['project.manage'], project);
 
-		const viewerRole = await createRole('viewer', 'Viewer');
+		const viewerRole = await builtInRole('viewer');
 		const projectMember = await UserFactory.create();
 
 		await grantRole({ user: projectMember, role: viewerRole, project });
@@ -100,7 +100,7 @@ test.group('Project memberships', () => {
 	test('lists project members and invitations, plus global members read-only', async ({ client, assert }) => {
 		const project = await ProjectFactory.create();
 		const manager = await createProjectManager(project);
-		const viewerRole = await createRole('viewer', 'Viewer');
+		const viewerRole = await builtInRole('viewer');
 		const globalMember = await createUserWithGrants(['project.view']);
 
 		const projectMember = await UserFactory.create();
@@ -119,25 +119,44 @@ test.group('Project memberships', () => {
 
 	test('invites a project translator with assigned languages', async ({ client, assert }) => {
 		const project = await ProjectFactory.create();
-		const manager = await createProjectManager(project);
-		const translatorRole = await createRole('translator', 'Translator');
+		const manager = await UserFactory.create();
 
-		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
+		await grantRole({ user: manager, role: await builtInRole('manager') });
 
-		const response = await client
-			.post(`/projects/${project.id}/invitations`)
-			.loginAs(manager)
-			.redirects(0)
-			.withCsrfToken()
-			.form({
-				email: 'translator@example.com',
-				delivery: 'link',
-				mode: 'role',
-				roleId: String(translatorRole.id),
-				'languages[]': ['fr'],
-			});
+		const translatorRole = await builtInRole('translator');
 
-		response.assertStatus(302);
+		await project
+			.related('languages')
+			.createMany([{ languageCode: 'en' }, { languageCode: 'fr' }, { languageCode: 'de' }]);
+
+		const invite = async (email: string, language: string) =>
+			client
+				.post(`/projects/${project.id}/invitations`)
+				.loginAs(manager)
+				.redirects(0)
+				.withCsrfToken()
+				.form({
+					email,
+					delivery: 'link',
+					mode: 'role',
+					roleId: String(translatorRole.id),
+					'languages[]': [language],
+				});
+
+		const denied = await invite('blocked-translator@example.com', 'fr');
+
+		denied.assertFlashMessage('error', 'You cannot grant permissions you do not have');
+		assert.isNull(await Invitation.findBy('email', 'blocked-translator@example.com'));
+
+		await grantRole({ user: manager, role: translatorRole, project, languages: ['fr'] });
+
+		const outside = await invite('outside-assignment@example.com', 'de');
+
+		outside.assertFlashMessage('error', 'You cannot grant access to languages outside your own assignments');
+
+		const response = await invite('translator@example.com', 'fr');
+
+		response.assertFlashMessage('success', 'Invitation created. Copy the link to share it.');
 
 		const invitation = await Invitation.query()
 			.where('email', 'translator@example.com')
@@ -154,7 +173,7 @@ test.group('Project memberships', () => {
 	test('rejects a project translator invite without any language', async ({ client }) => {
 		const project = await ProjectFactory.create();
 		const manager = await createProjectManager(project);
-		const translatorRole = await createRole('translator', 'Translator');
+		const translatorRole = await builtInRole('translator');
 
 		await project.related('languages').create({ languageCode: 'en' });
 
@@ -172,7 +191,7 @@ test.group('Project memberships', () => {
 	test('rejects languages outside the project active languages', async ({ client }) => {
 		const project = await ProjectFactory.create();
 		const manager = await createProjectManager(project);
-		const translatorRole = await createRole('translator', 'Translator');
+		const translatorRole = await builtInRole('translator');
 
 		await project.related('languages').create({ languageCode: 'en' });
 
@@ -196,7 +215,7 @@ test.group('Project memberships', () => {
 	test('invites a project viewer without languages', async ({ client }) => {
 		const project = await ProjectFactory.create();
 		const manager = await createProjectManager(project);
-		const viewerRole = await createRole('viewer', 'Viewer');
+		const viewerRole = await builtInRole('viewer');
 
 		const response = await client
 			.post(`/projects/${project.id}/invitations`)
@@ -211,7 +230,7 @@ test.group('Project memberships', () => {
 	test('rejects a global members.manage-less user from inviting into a project', async ({ client }) => {
 		const project = await ProjectFactory.create();
 		const user = await UserFactory.create();
-		const viewerRole = await createRole('viewer', 'Viewer');
+		const viewerRole = await builtInRole('viewer');
 
 		const response = await client
 			.post(`/projects/${project.id}/invitations`)
@@ -227,9 +246,9 @@ test.group('Project memberships', () => {
 	test('allows a global members.manage user to invite into any project', async ({ client }) => {
 		const project = await ProjectFactory.create();
 		const user = await UserFactory.create();
-		const viewerRole = await createRole('viewer', 'Viewer');
+		const viewerRole = await builtInRole('viewer');
 
-		await grantMembership(user, ['members.manage']);
+		await grantMembership(user, ['members.manage', 'project.view']);
 
 		const response = await client
 			.post(`/projects/${project.id}/invitations`)
@@ -250,7 +269,7 @@ test.group('Project memberships', () => {
 		const project = await ProjectFactory.create();
 		const otherProject = await ProjectFactory.create();
 		const manager = await createProjectManager(project);
-		const viewerRole = await createRole('viewer', 'Viewer');
+		const viewerRole = await builtInRole('viewer');
 
 		const response = await client
 			.post(`/projects/${otherProject.id}/invitations`)
@@ -266,7 +285,7 @@ test.group('Project memberships', () => {
 	test('rejects inviting a user who is already a member of the project', async ({ client }) => {
 		const project = await ProjectFactory.create();
 		const manager = await createProjectManager(project);
-		const viewerRole = await createRole('viewer', 'Viewer');
+		const viewerRole = await builtInRole('viewer');
 		const existingMember = await UserFactory.create();
 
 		await grantRole({ user: existingMember, role: viewerRole, project });
@@ -285,7 +304,7 @@ test.group('Project memberships', () => {
 	test('allows inviting a global member to an additional project membership', async ({ client, assert }) => {
 		const project = await ProjectFactory.create();
 		const manager = await createProjectManager(project);
-		const viewerRole = await createRole('viewer', 'Viewer');
+		const viewerRole = await builtInRole('viewer');
 		const globalMember = await createUserWithGrants(['project.view']);
 
 		const response = await client
@@ -305,9 +324,12 @@ test.group('Project memberships', () => {
 
 	test('updates and removes a project membership', async ({ client, assert }) => {
 		const project = await ProjectFactory.create();
-		const manager = await createProjectManager(project);
-		const viewerRole = await createRole('viewer', 'Viewer');
-		const developerRole = await createRole('developer', 'Developer');
+		const manager = await UserFactory.create();
+
+		await grantRole({ user: manager, role: await builtInRole('manager'), project });
+
+		const viewerRole = await builtInRole('viewer');
+		const developerRole = await builtInRole('developer');
 		const member = await UserFactory.create();
 		const membership = await grantRole({ user: member, role: viewerRole, project });
 
@@ -364,9 +386,12 @@ test.group('Project memberships', () => {
 
 	test('supersedes a pending sibling invitation for the same recipient and scope', async ({ client, assert }) => {
 		const project = await ProjectFactory.create();
-		const manager = await createProjectManager(project);
-		const viewerRole = await createRole('viewer', 'Viewer');
-		const developerRole = await createRole('developer', 'Developer');
+		const manager = await UserFactory.create();
+
+		await grantRole({ user: manager, role: await builtInRole('manager'), project });
+
+		const viewerRole = await builtInRole('viewer');
+		const developerRole = await builtInRole('developer');
 
 		await client
 			.post(`/projects/${project.id}/invitations`)
@@ -418,7 +443,7 @@ test.group('Project memberships', () => {
 
 	test('rejects a project manager escalating their own membership above their ceiling', async ({ client, assert }) => {
 		const project = await ProjectFactory.create();
-		const manager = await createProjectManager(project);
+		const manager = await createUserWithGrants(['members.manage'], project);
 		const membership = await Membership.query()
 			.where('userId', manager.id)
 			.where('projectId', project.id)
@@ -449,7 +474,7 @@ test.group('Project memberships', () => {
 		const project = await ProjectFactory.create();
 		const manager = await createProjectManager(project);
 		const member = await UserFactory.create();
-		const role = await createRole('viewer', 'Viewer');
+		const role = await builtInRole('viewer');
 		const membership = await grantRole({ user: member, role, project });
 
 		const response = await client
@@ -479,12 +504,10 @@ test.group('Project memberships', () => {
 		await project.related('languages').createMany([{ languageCode: 'fr' }, { languageCode: 'de' }]);
 
 		const manager = await createUserWithGrants(['members.manage']);
-		const translator = await createRole('translator', 'Translator');
+		const translator = await builtInRole('translator');
 		const unrestricted = await createRole('unrestricted-editor', 'Unrestricted editor');
-		const canView = await Acl.permission().create({ slug: 'project.view', title: 'View projects' });
 		const canTranslate = await Acl.permission().create({ slug: 'translation.update', title: 'Edit translations' });
 
-		await Acl.role(translator).sync([canView.slug, canTranslate.slug]);
 		await Acl.role(unrestricted).sync([canTranslate.slug]);
 		await grantRole({ user: manager, role: translator, project, languages: ['fr'] });
 
@@ -566,7 +589,7 @@ test.group('Project memberships', () => {
 	test('returns 404 when trying to manage a global membership through a project route', async ({ client }) => {
 		const project = await ProjectFactory.create();
 		const manager = await createProjectManager(project);
-		const viewerRole = await createRole('viewer', 'Viewer');
+		const viewerRole = await builtInRole('viewer');
 		const globalMember = await UserFactory.create();
 		const membership = await grantRole({ user: globalMember, role: viewerRole });
 
@@ -582,7 +605,7 @@ test.group('Project memberships', () => {
 		const project = await ProjectFactory.create();
 		const other = await ProjectFactory.create();
 		const manager = await createUserWithGrants(['members.manage']);
-		const role = await createRole('viewer', 'Viewer');
+		const role = await builtInRole('viewer');
 		const invitation = await invitationService.create({
 			email: 'project-invitee@example.test',
 			project,

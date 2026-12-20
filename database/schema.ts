@@ -294,6 +294,19 @@ export class RoleSchema extends BaseModel {
   declare updatedAt: DateTime | null
 }
 
+export class SessionSchema extends BaseModel {
+  static $columns = ['data', 'expiresAt', 'id', 'userId'] as const
+  $columns = SessionSchema.$columns
+  @column()
+  declare data: string
+  @column.dateTime()
+  declare expiresAt: DateTime
+  @column({ isPrimary: true })
+  declare id: string
+  @column()
+  declare userId: string | null
+}
+
 export class SourceItemSchema extends BaseModel {
   static $columns = ['context', 'createdAt', 'createdBy', 'id', 'lifecycleState', 'projectId', 'type', 'updatedAt'] as const
   $columns = SourceItemSchema.$columns
