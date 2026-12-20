@@ -45,11 +45,12 @@ export default class TranslationsController {
 			languages: location.languageCodes,
 			editorContext: location.windowContext,
 			filters: location.filters,
+			filterOptions: async () => this.editor.filterOptions(project, location),
 			keys: inertia
 				.scroll(
 					async () =>
 						before !== undefined && editorContext !== undefined && editorContext !== location.windowContext
-							? { context: location.windowContext, data: [], nextPosition: null }
+							? { context: location.windowContext, data: [], nextPosition: null, total: 0 }
 							: this.editor.window({ project, user, location, before }),
 					(window) => ({
 						pageName: 'before',

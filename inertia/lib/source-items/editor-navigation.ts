@@ -12,22 +12,37 @@ type KeyPosition = Pick<Data.SourceItems.KeyTranslations, 'namespace' | 'keyName
 
 export type EditorWindow = {
 	context: string;
+	total: number;
 	data: Data.SourceItems.KeyTranslations[];
 	nextPosition: KeyPosition | null;
 };
 export type EditorChange = {
 	context: string;
+	total: number;
 	filters: TranslationFilters;
 	id: number;
 	row: Data.SourceItems.KeyTranslations | null;
 };
 
 export const EDITOR_MUTATION_OPTIONS = {
-	only: ['editorChange', 'modal'],
+	only: ['editorChange', 'filterOptions', 'modal'],
 	preserveScroll: true,
 	preserveState: true,
 	replace: true,
 };
+
+export const EDITOR_WINDOW_PROPS = [
+	'keys',
+	'languages',
+	'project',
+	'filters',
+	'filterOptions',
+	'state',
+	'canCreate',
+	'editorContext',
+	'editorChange',
+	'modal',
+];
 
 const utf8 = new TextEncoder();
 
@@ -71,7 +86,7 @@ export function reloadEditorWindow(projectId: number, filters: TranslationFilter
 		editorUrl(projectId, filters),
 		{},
 		{
-			only: ['keys', 'languages', 'project', 'filters', 'state', 'canCreate', 'editorContext', 'editorChange', 'modal'],
+			only: EDITOR_WINDOW_PROPS,
 			reset: ['keys'],
 			preserveScroll: true,
 			preserveState: true,
@@ -107,7 +122,7 @@ export function updateEditorWindow(page: Page) {
 		return;
 	}
 
-	const { id, row, context } = change;
+	const { id, row, context, total } = change;
 	const keys = page.props.keys as EditorWindow;
 
 	if (context !== keys.context) {
@@ -129,7 +144,11 @@ export function updateEditorWindow(page: Page) {
 				data.sort(compareKeyPositions);
 			}
 
-			return { ...props, keys: { ...window, data }, editorChange: null };
+			return {
+				...props,
+				keys: { ...window, data, total, nextPosition: data.length >= total ? null : boundary },
+				editorChange: null,
+			};
 		},
 	});
 }

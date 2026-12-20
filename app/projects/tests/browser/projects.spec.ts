@@ -67,6 +67,40 @@ test.group('Projects (browser)', () => {
 		}
 	});
 
+	test('opens each project language with the source first and shows missing translation status', async ({
+		visit,
+		route,
+		browserContext,
+		assert,
+	}) => {
+		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
+		const user = await createUserWithGrants(['project.view', 'translation.update'], project);
+		const sourceItems = await app.container.make(SourceItemService);
+		await sourceItems.createKey({ project, data: { keyName: 'title', sourceText: 'Title' }, actor: user });
+		await visit(route('home'));
+		await browserContext.loginAs(user);
+
+		const page = await visit(route('projects.show', { projectId: project.id }));
+		await page.getByRole('link', { name: 'French | français (fr)' }).click();
+		await page.getByRole('columnheader', { name: 'French (fr)', exact: true }).waitFor();
+		assert.equal(new URL(page.url()).searchParams.get('languages'), 'en,fr');
+		assert.deepEqual(await page.getByRole('columnheader').allTextContents(), ['Key', 'English (en)', 'French (fr)']);
+		const untranslated = page.getByRole('row').filter({ hasText: 'title' }).getByLabel('Untranslated');
+		await untranslated.hover();
+		await page.locator('[data-slot=tooltip-content]').filter({ hasText: 'Untranslated' }).waitFor();
+
+		await page.goto(route('projects.translations.index', { projectId: project.id }, { qs: { languages: 'fr,en' } }));
+		await page.getByRole('columnheader', { name: 'French (fr)', exact: true }).waitFor();
+		assert.deepEqual(await page.getByRole('columnheader').allTextContents(), ['Key', 'English (en)', 'French (fr)']);
+
+		await page.goto(route('projects.show', { projectId: project.id }));
+		await page.getByRole('link', { name: 'English | English (en)' }).click();
+		await page.getByRole('columnheader', { name: 'English (en)', exact: true }).waitFor();
+		assert.equal(new URL(page.url()).searchParams.get('languages'), 'en');
+		assert.equal(await page.getByRole('columnheader', { name: 'French (fr)', exact: true }).count(), 0);
+	});
+
 	test('creates a project and switches to it from the list', async ({ visit, route, browserContext }) => {
 		await visit(route('home'));
 

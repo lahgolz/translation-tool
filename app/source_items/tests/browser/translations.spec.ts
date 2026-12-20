@@ -29,6 +29,120 @@ async function createEditor(project: Project) {
 }
 
 test.group('Translations (browser)', () => {
+	test('applies editor filters and refreshes the matching work queue after saving', async ({
+		visit,
+		route,
+		browserContext,
+		assert,
+	}) => {
+		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
+
+		await project
+			.related('languages')
+			.createMany([{ languageCode: 'en' }, { languageCode: 'fr' }, { languageCode: 'es' }]);
+
+		const user = await createUserWithGrants(['project.view', 'translation.update', 'translation.review'], project);
+
+		await sourceItemService.createKeys({
+			project,
+			actor: user,
+			inputs: [
+				{ keyName: 'sign-in', namespace: 'auth', tags: 'mobile', sourceText: 'Sign in' },
+				{ keyName: 'sign-out', namespace: 'auth', tags: 'web', sourceText: 'Sign out' },
+				{ keyName: 'checkout', namespace: 'billing', tags: 'mobile', sourceText: 'Sign in to checkout' },
+				{ keyName: 'root-key', sourceText: 'Root text' },
+			],
+		});
+
+		await visit(route('home'));
+		await browserContext.loginAs(user);
+
+		const index = route('projects.translations.index', { projectId: project.id });
+		const page = await visit(index);
+
+		const selectedCodes =
+			(await page
+				.getByRole('combobox', { name: 'Languages', exact: true })
+				.locator('[data-slot=select-value]')
+				.textContent()) ?? '';
+		assert.sameMembers(selectedCodes.split(', '), ['en', 'fr', 'es']);
+		await page.getByLabel('Search').fill('sign');
+		await page.getByRole('combobox', { name: 'Languages', exact: true }).click();
+		await page.getByRole('option', { name: 'English (en) (source)', exact: true }).click();
+		await page.getByRole('option', { name: 'Spanish (es)', exact: true }).click();
+		await page.keyboard.press('Escape');
+		await page.getByRole('button', { name: 'Filters', exact: true }).click();
+		await page.getByRole('combobox', { name: 'Translation state' }).click();
+		await page.getByRole('option', { name: 'Untranslated', exact: true }).click();
+		await page.getByRole('combobox', { name: 'Namespace', exact: true }).click();
+		await page.getByRole('option', { name: 'auth', exact: true }).click();
+		await page.getByRole('combobox', { name: 'Tags', exact: true }).click();
+		await page.getByRole('option', { name: 'mobile', exact: true }).click();
+		await page.keyboard.press('Escape');
+		await page.getByText('1 key', { exact: true }).waitFor();
+
+		const params = new URL(page.url()).searchParams;
+
+		assert.equal(params.get('q'), 'sign');
+		assert.equal(params.get('translationState'), 'untranslated');
+		assert.equal(params.get('languages'), 'fr');
+		assert.equal(params.get('namespace'), 'auth');
+		assert.equal(params.get('tags'), 'mobile');
+
+		await page.getByRole('columnheader', { name: 'English (en)', exact: true }).waitFor({ state: 'detached' });
+		await page.getByRole('columnheader', { name: 'Spanish (es)', exact: true }).waitFor({ state: 'detached' });
+		await page.getByRole('link', { name: 'Edit auth / sign-in in French (fr)' }).click();
+		await page.getByRole('button', { name: 'Cancel' }).click();
+		await page.getByText('1 key', { exact: true }).waitFor();
+		await page.getByRole('link', { name: 'Edit auth / sign-in in French (fr)' }).click();
+		await page.getByLabel('Translation', { exact: true }).fill('Connexion');
+		await page.getByRole('button', { name: 'Save translation' }).click();
+		await page.getByText('No results match these filters', { exact: true }).waitFor();
+		await page.getByText('0 keys', { exact: true }).waitFor();
+
+		assert.equal(new URL(page.url()).searchParams.get('translationState'), 'untranslated');
+
+		await page.getByRole('button', { name: 'Filters', exact: true }).click();
+		await page.getByRole('combobox', { name: 'Translation state' }).click();
+		await page.getByRole('option', { name: 'Any state', exact: true }).click();
+		await page.getByText('1 key', { exact: true }).waitFor();
+		await page.getByRole('link', { name: 'Connexion', exact: true }).waitFor();
+		await page.getByRole('combobox', { name: 'Translation state' }).click();
+		await page.getByRole('option', { name: 'Translated', exact: true }).click();
+		await page.waitForURL((url) => url.searchParams.get('translationState') === 'translated');
+		await page.getByRole('button', { name: 'Filters', exact: true }).click();
+		await page.getByRole('link', { name: 'Connexion', exact: true }).click();
+		await page.getByRole('button', { name: 'Mark as reviewed' }).click();
+		await page.getByText('0 keys', { exact: true }).waitFor();
+		await page.getByRole('button', { name: 'Filters', exact: true }).click();
+		await page.getByRole('combobox', { name: 'Translation state' }).click();
+		await page.getByRole('option', { name: 'Any state', exact: true }).click();
+		await page.getByRole('combobox', { name: 'Namespace', exact: true }).click();
+		await page.getByRole('option', { name: 'Any namespace', exact: true }).click();
+		await page.getByRole('combobox', { name: 'Tags', exact: true }).click();
+		await page.getByRole('option', { name: 'mobile', exact: true }).click();
+		await page.keyboard.press('Escape');
+		await page.getByRole('button', { name: 'Filters', exact: true }).click();
+		await page.getByRole('combobox', { name: 'Languages', exact: true }).click();
+		await page.getByRole('option', { name: 'English (en) (source)', exact: true }).click();
+		await page.getByRole('option', { name: 'Spanish (es)', exact: true }).click();
+		await page.keyboard.press('Escape');
+		await page.getByLabel('Search').clear();
+		await page.waitForURL(index);
+		await page.getByText('4 keys', { exact: true }).waitFor();
+		await page.getByRole('button', { name: 'Filters', exact: true }).click();
+		await page.getByRole('combobox', { name: 'Namespace', exact: true }).click();
+		await page.getByRole('option', { name: 'No namespace', exact: true }).click();
+		await page.getByText('1 key', { exact: true }).waitFor();
+
+		assert.equal(new URL(page.url()).searchParams.get('namespace'), '');
+
+		await page.getByRole('link', { name: 'root-key', exact: true }).waitFor();
+		await page.goBack();
+		await page.waitForURL(index);
+		await page.getByText('4 keys', { exact: true }).waitFor();
+	});
+
 	test('opens a key from the translations table and edits it in a modal', async ({ visit, route, browserContext }) => {
 		const project = await ProjectFactory.merge({ defaultLanguage: 'en' }).create();
 
@@ -194,7 +308,9 @@ test.group('Translations (browser)', () => {
 		await page.waitForURL(indexUrl);
 		await page.getByText('Key created in Active').waitFor();
 		await page.getByText('Nothing archived').waitFor();
-		await page.getByRole('button', { name: 'Active', exact: true }).click();
+		await page.getByRole('button', { name: 'Filters', exact: true }).click();
+		await page.getByRole('combobox', { name: 'Key status' }).click();
+		await page.getByRole('option', { name: 'Active', exact: true }).click();
 		await page.getByRole('link', { name: 'auth.title', exact: true }).waitFor();
 
 		assert.equal(new URL(page.url()).search, '?languages=en');
@@ -244,10 +360,16 @@ test.group('Translations (browser)', () => {
 		assert.equal(item.lifecycleState, 'archived');
 		assert.equal(item.keyMetadata.archiveReason, 'Replaced by new copy');
 
-		await page.getByRole('button', { name: 'Archived', exact: true }).click();
+		await page.getByRole('button', { name: 'Filters', exact: true }).click();
+		await page.getByRole('combobox', { name: 'Key status' }).click();
+		await page.getByRole('option', { name: 'Archived', exact: true }).click();
+		await page.getByRole('button', { name: 'Filters', exact: true }).click();
 		await page.getByRole('button', { name: 'Restore', exact: true }).click();
 		await page.getByRole('button', { name: 'Restore', exact: true }).waitFor({ state: 'detached' });
-		await page.getByRole('button', { name: 'Active', exact: true }).click();
+		await page.getByRole('button', { name: 'Filters', exact: true }).click();
+		await page.getByRole('combobox', { name: 'Key status' }).click();
+		await page.getByRole('option', { name: 'Active', exact: true }).click();
+		await page.getByRole('button', { name: 'Filters', exact: true }).click();
 		await actions.click();
 		await page.getByRole('menuitem', { name: 'Move to trash' }).click();
 		await page.getByRole('alertdialog').getByRole('button', { name: 'Move to trash' }).click();
@@ -313,7 +435,7 @@ test.group('Translations (browser)', () => {
 		);
 
 		await indexPage.getByRole('link', { name: 'Edit auth.title in French (fr)' }).click();
-		await indexPage.getByLabel('Translation').fill('Se connecter');
+		await indexPage.getByLabel('Translation', { exact: true }).fill('Se connecter');
 
 		await indexPage.assertTextContains('body', 'characters over the limit');
 
@@ -1003,7 +1125,7 @@ test.group('Translations (browser)', () => {
 			},
 		});
 
-		const textarea = indexPage.getByLabel('Translation');
+		const textarea = indexPage.getByLabel('Translation', { exact: true });
 
 		await textarea.fill(
 			Array.from({ length: 60 }, (_, index) => `Line ${index + 1}: a long translation draft`).join('\n'),

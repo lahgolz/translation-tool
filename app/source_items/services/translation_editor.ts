@@ -99,21 +99,22 @@ export class TranslationEditor {
 		location: EditorLocation;
 		before?: EditorKeyPosition;
 	}) {
-		const [items, permissions] = await Promise.all([
+		const [items, permissions, total] = await Promise.all([
 			this.query.editorPage({
 				project,
-				state: location.state,
-				languages: location.languageCodes,
+				location,
 				limit: PAGE_SIZE + 1,
 				before,
 			}),
 			this.policy.editorPermissions(user, project),
+			this.query.editorCount(project, location),
 		]);
 		const visible = items.slice(0, PAGE_SIZE);
 		const last = visible.at(-1);
 
 		return {
 			context: location.windowContext,
+			total,
 			data: visible.map((item) =>
 				new KeyTranslationsTransformer(row({ item, project, location, permissions })).toObject(),
 			),
@@ -138,13 +139,13 @@ export class TranslationEditor {
 		location: EditorLocation;
 		id: number;
 	}) {
-		const item = await this.query
-			.editorKeys({ project, state: location.state, languageCodes: location.languageCodes })
-			.where('id', id)
-			.first();
+		const [item, total] = await Promise.all([
+			this.query.editorKeys(project, location).where('source_items.id', id).first(),
+			this.query.editorCount(project, location),
+		]);
 
 		if (!item) {
-			return { context: location.windowContext, filters: location.filters, id, row: null };
+			return { context: location.windowContext, filters: location.filters, id, row: null, total };
 		}
 
 		const permissions = await this.policy.editorPermissions(user, project);
@@ -153,8 +154,13 @@ export class TranslationEditor {
 			context: location.windowContext,
 			filters: location.filters,
 			id,
+			total,
 			row: new KeyTranslationsTransformer(row({ item, project, location, permissions })).toObject(),
 		};
+	}
+
+	async filterOptions(project: Project, location: EditorLocation) {
+		return this.query.filterOptions(project, location.state);
 	}
 
 	async key(project: Project, id: string | number) {

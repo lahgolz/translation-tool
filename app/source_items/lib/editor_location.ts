@@ -4,12 +4,20 @@ import type Project from '#projects/models/project';
 
 import { indexTranslationsValidator, type TranslationFilters } from '../validators/translations.ts';
 import { selectEditorLanguages } from './editor_languages.ts';
+import { compareText } from './utils.ts';
 
 export const TRANSLATION_EDITOR_ROUTE = 'projects.translations.index';
 export const EDITOR_CHANGED_KEY = 'translationEditorChangedKey';
 
 export async function editorLocation(project: Project, request: HttpContext['request']) {
-	const { languages, state = 'active' } = await indexTranslationsValidator.validate(request.qs());
+	const {
+		languages,
+		state = 'active',
+		q,
+		translationState,
+		namespace,
+		tags,
+	} = await indexTranslationsValidator.validate(request.qs());
 	const languageCodes = selectEditorLanguages(
 		project.languages.map(({ languageCode }) => languageCode),
 		languages,
@@ -24,8 +32,42 @@ export async function editorLocation(project: Project, request: HttpContext['req
 		filters.state = state;
 	}
 
+	if (q) {
+		filters.q = q;
+	}
+
+	if (translationState) {
+		filters.translationState = translationState;
+	}
+
+	if (namespace !== undefined) {
+		filters.namespace = namespace;
+	}
+
+	const normalizedTags = [
+		...new Set(
+			tags
+				?.split(',')
+				.map((tag) => tag.trim())
+				.filter(Boolean),
+		),
+	].toSorted(compareText);
+
+	if (normalizedTags.length > 0) {
+		filters.tags = normalizedTags.join(',');
+	}
+
 	return {
-		windowContext: JSON.stringify([project.id, project.defaultLanguage, state, languageCodes]),
+		windowContext: JSON.stringify([
+			project.id,
+			project.defaultLanguage,
+			state,
+			languageCodes,
+			q ?? null,
+			translationState,
+			namespace,
+			normalizedTags,
+		]),
 		languageCodes,
 		state,
 		filters,

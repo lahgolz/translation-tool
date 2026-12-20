@@ -8,6 +8,7 @@ import type { TranslationFilters } from '#source_items/validators/translations';
 
 import { urlFor } from '~/client';
 import { FlagIcon } from '~/components/shared/flag-icon';
+import { EditorFilters, type EditorFilterOptions } from '~/components/source-items/editor-filters';
 import { EditorNamespaceSection } from '~/components/source-items/editor-namespace-heading';
 import { KeyRowActions } from '~/components/source-items/key-row-actions';
 import { TranslationStateIndicator } from '~/components/source-items/translation-state-indicator';
@@ -38,16 +39,11 @@ type PageProps = InertiaProps<{
 	keys: EditorWindow;
 	editorChange?: EditorChange | null;
 	filters: TranslationFilters;
+	filterOptions: EditorFilterOptions;
 	state: KeyState;
 	breadcrumbs: { title: string; url: string; name?: string }[];
 	canCreate: boolean;
 }>;
-
-const STATE_TABS: { value: KeyState; label: string }[] = [
-	{ value: 'active', label: 'Active' },
-	{ value: 'archived', label: 'Archived' },
-	{ value: 'trashed', label: 'Trashed' },
-];
 
 const EMPTY_COPY: Record<KeyState, { title: string; description: string }> = {
 	active: {
@@ -64,6 +60,10 @@ const EMPTY_COPY: Record<KeyState, { title: string; description: string }> = {
 	},
 };
 
+function isIncompleteWindow(keys: EditorWindow) {
+	return keys.data.length < keys.total && (!keys.nextPosition || keys.data.length === 0);
+}
+
 export default function TranslationsIndex({
 	project,
 	languages,
@@ -74,23 +74,28 @@ export default function TranslationsIndex({
 	breadcrumbs,
 	canCreate,
 	filters,
+	filterOptions,
 }: PageProps) {
 	const isModalOpen = !!usePage().props.modal;
 
 	const [failedContext, setFailedContext] = useState<string | null>(null);
 
 	const { data } = keys;
+	const displayLanguages = languages.includes(project.defaultLanguage)
+		? [project.defaultLanguage, ...languages.filter((code) => code !== project.defaultLanguage)]
+		: languages;
 	const incomingContext = editorChange?.context ?? keys.context;
-	const hasStaleColumns = incomingContext !== editorContext;
-	const hasRefreshFailed = hasStaleColumns && failedContext === incomingContext;
+	const requiresRefresh = incomingContext !== editorContext || isIncompleteWindow(keys);
+	const hasRefreshFailed = requiresRefresh && failedContext === incomingContext;
 	const refreshFilters = editorChange?.filters ?? filters;
 
 	useEffect(() => {
-		if (hasStaleColumns && !isModalOpen && !hasRefreshFailed) {
+		if (requiresRefresh && !isModalOpen && !hasRefreshFailed) {
 			reloadEditorWindow(project.id, refreshFilters, () => setFailedContext(incomingContext));
 		}
-	}, [hasStaleColumns, hasRefreshFailed, isModalOpen, project.id, refreshFilters, incomingContext]);
+	}, [requiresRefresh, hasRefreshFailed, isModalOpen, project.id, refreshFilters, incomingContext]);
 
+	const isFiltered = Object.keys(filters).some((filter) => filter !== 'state' && filter !== 'languages');
 	const showActions = data.some((key) => key.actions.length > 0);
 	const columnCount = languages.length + 1 + Number(showActions);
 
@@ -137,31 +142,17 @@ export default function TranslationsIndex({
 				</div>
 			</div>
 
-			<div className="flex gap-2">
-				{STATE_TABS.map((tab) => (
-					<Button
-						key={tab.value}
-						variant={tab.value === state ? 'default' : 'outline'}
-						size="sm"
-						nativeButton={false}
-						render={
-							<Link
-								href={urlFor(
-									'projects.translations.index',
-									{ projectId: project.id },
-									{ qs: { ...filters, state: tab.value === 'active' ? undefined : tab.value } },
-								)}
-							/>
-						}
-					>
-						{tab.label}
-					</Button>
-				))}
+			<EditorFilters project={project} languages={languages} filters={filters} options={filterOptions} />
+
+			<div className="flex flex-wrap items-center gap-2">
+				<output className="text-muted-foreground ml-auto text-sm" aria-live="polite">
+					{keys.total} key{keys.total == 1 ? '' : 's'}
+				</output>
 			</div>
 
 			{hasRefreshFailed && (
 				<div className="bg-muted flex flex-wrap items-center justify-between gap-3 rounded-md p-3 text-sm">
-					<p role="alert">Could not refresh the language columns. Loading more keys is paused.</p>
+					<p role="alert">Could not refresh the results. Loading more keys is paused.</p>
 
 					<Button type="button" variant="outline" size="sm" onClick={() => setFailedContext(null)}>
 						Retry refresh
@@ -169,15 +160,17 @@ export default function TranslationsIndex({
 				</div>
 			)}
 
-			{hasStaleColumns && !hasRefreshFailed && (
-				<output className="text-muted-foreground text-sm">Refreshing language columns…</output>
+			{requiresRefresh && !hasRefreshFailed && (
+				<output className="text-muted-foreground text-sm">Refreshing results...</output>
 			)}
 
 			{data.length === 0 ? (
 				<Empty>
 					<EmptyHeader>
-						<EmptyTitle>{EMPTY_COPY[state].title}</EmptyTitle>
-						<EmptyDescription>{EMPTY_COPY[state].description}</EmptyDescription>
+						<EmptyTitle>{isFiltered ? 'No results match these filters' : EMPTY_COPY[state].title}</EmptyTitle>
+						<EmptyDescription>
+							{isFiltered ? 'Remove a filter or search another term.' : EMPTY_COPY[state].description}
+						</EmptyDescription>
 					</EmptyHeader>
 				</Empty>
 			) : (
@@ -187,17 +180,17 @@ export default function TranslationsIndex({
 						buffer={160}
 						preserveUrl
 						onlyNext
-						manual={isModalOpen || hasStaleColumns}
+						manual={isModalOpen || requiresRefresh}
 						params={{ data: { editorContext } }}
 						key={editorContext}
-						loading={<output className="text-muted-foreground block py-2 text-sm">Loading more keys…</output>}
+						loading={<output className="text-muted-foreground block py-2 text-sm">Loading more keys...</output>}
 					>
 						<Table containerClassName="overflow-visible">
 							<TableHeader>
 								<TableRow>
 									<TableHead className="w-56">Key</TableHead>
 
-									{languages.map((code) => {
+									{displayLanguages.map((code) => {
 										const language = languageChoice(code);
 
 										return (
@@ -243,7 +236,7 @@ export default function TranslationsIndex({
 											</Link>
 										</TableCell>
 
-										{languages.map((code) => {
+										{displayLanguages.map((code) => {
 											const translation = key.cells[code] ?? {
 												text: '',
 												state: null,
@@ -251,7 +244,7 @@ export default function TranslationsIndex({
 												reviewDecisions: [],
 											};
 											const canOpen = translation.canEdit || translation.reviewDecisions.length > 0;
-											const translationState = translation.state;
+											const translationState = translation.state ?? 'untranslated';
 											const content = <span>{translation.text}</span>;
 											const editLabel = `Edit ${qualifiedKeyName(key)} in ${formatCompactLanguageLabel(languageChoice(code))}`;
 

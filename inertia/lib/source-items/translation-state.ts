@@ -1,4 +1,4 @@
-const TRANSLATION_STATE_LABELS = {
+export const TRANSLATION_STATE_LABELS = {
 	untranslated: 'Untranslated',
 	translated: 'Translated',
 	reviewed: 'Reviewed',

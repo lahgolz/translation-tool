@@ -5,10 +5,15 @@ import { languageCodePattern } from '#projects/validators/language_code';
 
 import { decodeEditorKeyPosition } from '../lib/key_order.ts';
 import { TRANSLATION_TEXT_LIMIT } from '../lib/source_text.ts';
+import { TRANSLATION_STATES } from '../lib/types.ts';
 
 export const indexTranslationsValidator = vine.create({
 	languages: vine.string().trim().optional(),
 	state: vine.enum(['active', 'archived', 'trashed'] as const).optional(),
+	q: vine.string().trim().maxLength(500).optional(),
+	translationState: vine.enum(TRANSLATION_STATES).optional(),
+	namespace: vine.string().trim().maxLength(255).optional(),
+	tags: vine.string().trim().maxLength(600).optional(),
 });
 
 export type TranslationFilters = Infer<typeof indexTranslationsValidator>;

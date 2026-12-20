@@ -96,7 +96,11 @@ export default function ProjectsShow({ project, breadcrumbs, canOpenSettings, ca
 						<div key={code} className="relative">
 							<div className="absolute inset-0 [&>a]:block [&>a]:size-full">
 								<Link
-									href={urlFor('projects.translations.index', { projectId: project.id }, { qs: { languages: code } })}
+									href={urlFor(
+										'projects.translations.index',
+										{ projectId: project.id },
+										{ qs: { languages: [...new Set([project.defaultLanguage, code])].join(',') } },
+									)}
 									aria-label={formatLanguageLabel(language)}
 								/>
 							</div>
