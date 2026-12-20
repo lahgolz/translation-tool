@@ -124,7 +124,12 @@ test.group('Admin memberships', () => {
 	});
 
 	test('ignores language selections on a global invite', async ({ client, assert }) => {
-		const manager = await createUserWithGrants(['members.manage', 'project.view', 'translation.update']);
+		const manager = await createUserWithGrants([
+			'members.manage',
+			'project.view',
+			'translation.update',
+			'comment.create',
+		]);
 		const role = await builtInRole('translator');
 
 		await client

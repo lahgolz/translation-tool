@@ -12,6 +12,8 @@ export const PERMISSION = {
 	ApproveTranslation: 'translation.approve',
 	ExportTranslations: 'translation.export',
 	ImportTranslations: 'translation.import',
+	CreateComment: 'comment.create',
+	ResolveComment: 'comment.resolve',
 } as const;
 
 export const PERMISSION_DEFINITIONS = [
@@ -28,6 +30,8 @@ export const PERMISSION_DEFINITIONS = [
 	{ slug: PERMISSION.ApproveTranslation, title: 'Approve target-language translations' },
 	{ slug: PERMISSION.ExportTranslations, title: 'Export translations' },
 	{ slug: PERMISSION.ImportTranslations, title: 'Import translations' },
+	{ slug: PERMISSION.CreateComment, title: 'Create comments and replies', group: 'Comments' },
+	{ slug: PERMISSION.ResolveComment, title: 'Resolve and reopen discussions', group: 'Comments' },
 ] as const;
 
 export const DEFAULT_ROLES = [
@@ -42,14 +46,20 @@ export const DEFAULT_ROLES = [
 		isLanguageScoped: true,
 		title: 'Translator',
 		description: 'Edit assigned target-language translations.',
-		permissions: [PERMISSION.ViewProject, PERMISSION.UpdateTranslation],
+		permissions: [PERMISSION.ViewProject, PERMISSION.UpdateTranslation, PERMISSION.CreateComment],
 	},
 	{
 		slug: 'reviewer',
 		isLanguageScoped: true,
 		title: 'Reviewer',
 		description: 'Review translations and approve change requests.',
-		permissions: [PERMISSION.ViewProject, PERMISSION.ReviewTranslation, PERMISSION.ApproveTranslation],
+		permissions: [
+			PERMISSION.ViewProject,
+			PERMISSION.ReviewTranslation,
+			PERMISSION.ApproveTranslation,
+			PERMISSION.CreateComment,
+			PERMISSION.ResolveComment,
+		],
 	},
 	{
 		slug: 'developer',
@@ -64,6 +74,8 @@ export const DEFAULT_ROLES = [
 			PERMISSION.UpdateSourceItem,
 			PERMISSION.ArchiveSourceItem,
 			PERMISSION.DeleteSourceItem,
+			PERMISSION.CreateComment,
+			PERMISSION.ResolveComment,
 		],
 	},
 	{
@@ -81,6 +93,8 @@ export const DEFAULT_ROLES = [
 			PERMISSION.UpdateSourceItem,
 			PERMISSION.ArchiveSourceItem,
 			PERMISSION.DeleteSourceItem,
+			PERMISSION.CreateComment,
+			PERMISSION.ResolveComment,
 		],
 	},
 ] as const;
@@ -97,6 +111,8 @@ export const LANGUAGE_PERMISSIONS: ReadonlySet<string> = new Set([
 	PERMISSION.UpdateTranslation,
 	PERMISSION.ReviewTranslation,
 	PERMISSION.ApproveTranslation,
+	PERMISSION.CreateComment,
+	PERMISSION.ResolveComment,
 ]);
 
 export function isLanguageScopedRole(slug: string) {

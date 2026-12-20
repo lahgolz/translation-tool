@@ -12,6 +12,7 @@ export const indexTranslationsValidator = vine.create({
 	state: vine.enum(['active', 'archived', 'trashed'] as const).optional(),
 	q: vine.string().trim().maxLength(500).optional(),
 	translationState: vine.enum(TRANSLATION_STATES).optional(),
+	discussion: vine.enum(['open', 'any'] as const).optional(),
 	namespace: vine.string().trim().maxLength(255).optional(),
 	tags: vine.string().trim().maxLength(600).optional(),
 });

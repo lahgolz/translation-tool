@@ -8,6 +8,7 @@ import type { TranslationFilters } from '#source_items/validators/translations';
 
 import { urlFor } from '~/client';
 import { FlagIcon } from '~/components/shared/flag-icon';
+import { DiscussionLink } from '~/components/source-items/discussion-link';
 import { EditorFilters, type EditorFilterOptions } from '~/components/source-items/editor-filters';
 import { EditorNamespaceSection } from '~/components/source-items/editor-namespace-heading';
 import { KeyRowActions } from '~/components/source-items/key-row-actions';
@@ -212,13 +213,17 @@ export default function TranslationsIndex({
 							{[...Map.groupBy(data, (key) => key.namespace)].map(([namespace, namespaceKeys]) => {
 								const rows = namespaceKeys.map((key) => (
 									<TableRow key={key.id} id={`editor-row-${key.id}`} data-editor-row data-namespace={key.namespace}>
-										<TableCell className="p-0 align-top whitespace-normal">
+										<TableCell
+											className="relative p-0 align-top whitespace-normal"
+											aria-labelledby={'editor-key-link-' + key.id}
+										>
 											<Link
 												only={['modal']}
 												preserveState
 												preserveScroll
+												id={'editor-key-link-' + key.id}
 												href={urlFor('projects.keys.edit', { projectId: project.id, id: key.id }, { qs: filters })}
-												className="hover:bg-muted/50 flex h-full flex-col gap-1 p-2"
+												className={cn('hover:bg-muted/50 flex h-full flex-col gap-1 p-2', 'pr-2')}
 											>
 												<span className="font-medium wrap-anywhere">{key.keyName}</span>
 
@@ -240,6 +245,7 @@ export default function TranslationsIndex({
 											const translation = key.cells[code] ?? {
 												text: '',
 												state: null,
+												openThreadCount: 0,
 												canEdit: false,
 												reviewDecisions: [],
 											};
@@ -251,11 +257,18 @@ export default function TranslationsIndex({
 											return (
 												<TableCell
 													key={code}
-													className="text-muted-foreground relative p-0 align-top wrap-break-word whitespace-normal"
+													className="group text-muted-foreground relative p-0 align-top wrap-break-word whitespace-normal"
 												>
 													{canOpen ? (
 														<>
-															<div aria-hidden="true" className={cn('p-2', translationState && 'pl-5')}>
+															<div
+																aria-hidden="true"
+																className={cn(
+																	'p-2',
+																	translationState && 'pl-5',
+																	translation.openThreadCount > 0 ? 'pr-14' : 'pr-8',
+																)}
+															>
 																{content}
 															</div>
 
@@ -274,15 +287,36 @@ export default function TranslationsIndex({
 																)}
 																aria-label={translation.text ? undefined : editLabel}
 																aria-description={translation.text ? editLabel : undefined}
-																className={cn('hover:bg-muted/50 absolute inset-0 p-2', translationState && 'pl-5')}
+																className={cn(
+																	'hover:bg-muted/50 absolute inset-0 p-2',
+																	translationState && 'pl-5',
+																	translation.openThreadCount > 0 ? 'pr-14' : 'pr-8',
+																)}
 															>
 																{content}
 															</Link>
 														</>
 													) : (
-														<div className={cn('p-2', translationState && 'pl-5')}>{content}</div>
+														<div
+															className={cn(
+																'p-2',
+																translationState && 'pl-5',
+																translation.openThreadCount > 0 ? 'pr-14' : 'pr-8',
+															)}
+														>
+															{content}
+														</div>
 													)}
 
+													<DiscussionLink
+														href={urlFor(
+															'projects.keys.translations.edit',
+															{ projectId: project.id, id: key.id, language: code },
+															{ qs: { ...filters, comments: '1' } },
+														)}
+														count={translation.openThreadCount}
+														label={`Comments for ${qualifiedKeyName(key)} in ${formatCompactLanguageLabel(languageChoice(code))}`}
+													/>
 													{translationState && (
 														<TranslationStateIndicator
 															state={translationState}

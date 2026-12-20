@@ -139,6 +139,17 @@ export class SourceItemQuery {
 			);
 		}
 
+		if (filters.discussion) {
+			query.whereExists((threads) => {
+				threads
+					.from('discussion_threads')
+					.whereColumn('discussion_threads.source_item_id', 'source_items.id')
+					.whereNotNull('discussion_threads.language_code')
+					.where((scope) => scope.whereNull('language_code').orWhereIn('language_code', languageCodes))
+					.if(filters.discussion === 'open', (open) => open.where('status', 'open'));
+			});
+		}
+
 		const pattern = filters.q ? searchPattern(filters.q) : null;
 		const commonBindings = pattern ? [pattern, pattern, project.defaultLanguage, pattern] : [];
 		const targets = languageCodes.filter((code) => code !== project.defaultLanguage);

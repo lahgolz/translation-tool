@@ -115,15 +115,8 @@ export function reloadEditorWindow(projectId: number, filters: TranslationFilter
 	);
 }
 
-export function updateEditorWindow(page: Page) {
-	const change = page.props.editorChange as EditorChange | null | undefined;
-
-	if (!change) {
-		return;
-	}
-
+export function applyEditorChange(change: EditorChange, keys: EditorWindow) {
 	const { id, row, context, total } = change;
-	const keys = page.props.keys as EditorWindow;
 
 	if (context !== keys.context) {
 		return;
@@ -151,4 +144,14 @@ export function updateEditorWindow(page: Page) {
 			};
 		},
 	});
+}
+
+export function updateEditorWindow(page: Page) {
+	const change = page.props.editorChange as EditorChange | null | undefined;
+
+	if (!change) {
+		return;
+	}
+
+	applyEditorChange(change, page.props.keys as EditorWindow);
 }

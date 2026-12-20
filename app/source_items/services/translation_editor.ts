@@ -11,6 +11,7 @@ import type { ReviewDecision } from '../lib/translation_review.ts';
 import type SourceItem from '../models/source_item.ts';
 import type Translation from '../models/translation.ts';
 import { editorActions, KeyPolicy } from '../policies/key_policy.ts';
+import { openThreadCounts } from '../queries/discussion_query.ts';
 import { SourceItemQuery } from '../queries/source_item_query.ts';
 import KeyTransformer from '../transformers/key_transformer.ts';
 import KeyTranslationsTransformer from '../transformers/key_translations_transformer.ts';
@@ -21,6 +22,7 @@ const PAGE_SIZE = 50;
 export type EditorCell = {
 	text: string;
 	state: string | null;
+	openThreadCount: number;
 	canEdit: boolean;
 	reviewDecisions: ReviewDecision[];
 };
@@ -33,15 +35,18 @@ function cell({
 	language,
 	isSource,
 	permissions,
+	openCount = 0,
 }: {
 	item: SourceItem;
 	translation: Translation | null;
 	language: string;
 	isSource: boolean;
 	permissions: EditorPermissions;
+	openCount?: number;
 }): EditorCell {
 	return {
 		text: translation?.text ?? '',
+		openThreadCount: openCount,
 		state: translation?.state ?? null,
 		...editorActions({
 			permissions,
@@ -58,11 +63,13 @@ function row({
 	project,
 	location,
 	permissions,
+	counts,
 }: {
 	item: SourceItem;
 	project: Project;
 	location: EditorLocation;
 	permissions: EditorPermissions;
+	counts?: Map<string | null, number>;
 }) {
 	const translations = new Map(item.translations.map((translation) => [translation.languageCode, translation]));
 	const cells = Object.fromEntries(
@@ -74,11 +81,17 @@ function row({
 				language,
 				isSource: language === project.defaultLanguage,
 				permissions,
+				openCount: counts?.get(language) ?? 0,
 			}),
 		]),
 	);
 
-	return { item, cells, actions: keyLifecycleActions(item.lifecycleState, permissions) };
+	return {
+		item,
+		cells,
+		openThreadCount: counts?.get(null) ?? 0,
+		actions: keyLifecycleActions(item.lifecycleState, permissions),
+	};
 }
 
 @inject()
@@ -111,12 +124,15 @@ export class TranslationEditor {
 		]);
 		const visible = items.slice(0, PAGE_SIZE);
 		const last = visible.at(-1);
+		const counts = await openThreadCounts(visible.map((item) => item.id));
 
 		return {
 			context: location.windowContext,
 			total,
 			data: visible.map((item) =>
-				new KeyTranslationsTransformer(row({ item, project, location, permissions })).toObject(),
+				new KeyTranslationsTransformer(
+					row({ item, project, location, permissions, counts: counts.get(item.id) }),
+				).toObject(),
 			),
 			nextPosition:
 				last && items.length > PAGE_SIZE
@@ -148,14 +164,19 @@ export class TranslationEditor {
 			return { context: location.windowContext, filters: location.filters, id, row: null, total };
 		}
 
-		const permissions = await this.policy.editorPermissions(user, project);
+		const [permissions, counts] = await Promise.all([
+			this.policy.editorPermissions(user, project),
+			openThreadCounts([item.id]),
+		]);
 
 		return {
 			context: location.windowContext,
 			filters: location.filters,
 			id,
 			total,
-			row: new KeyTranslationsTransformer(row({ item, project, location, permissions })).toObject(),
+			row: new KeyTranslationsTransformer(
+				row({ item, project, location, permissions, counts: counts.get(item.id) }),
+			).toObject(),
 		};
 	}
 

@@ -206,6 +206,26 @@ export function EditorFilters({
 									</Field>
 
 									<Field className="gap-1.5">
+										<FieldLabel htmlFor="editor-discussion">Discussions</FieldLabel>
+										<Select
+											value={draft.discussion ?? null}
+											onValueChange={(value) => apply({ ...current.current, discussion: value ?? undefined })}
+										>
+											<SelectTrigger id="editor-discussion" className="w-full">
+												<SelectValue />
+											</SelectTrigger>
+
+											<SelectContent>
+												<SelectGroup>
+													<SelectItem value={null}>Any discussion status</SelectItem>
+													<SelectItem value="open">Open threads</SelectItem>
+													<SelectItem value="any">Has discussions</SelectItem>
+												</SelectGroup>
+											</SelectContent>
+										</Select>
+									</Field>
+
+									<Field className="gap-1.5">
 										<FieldLabel htmlFor="editor-namespace">Namespace</FieldLabel>
 
 										<Select

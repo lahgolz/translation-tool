@@ -22,6 +22,11 @@ export type ScannedRoutes = {
     'projects.keys.translations.approve': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue,'language': ParamValue} }
     'projects.keys.translations.requestChanges': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue,'language': ParamValue} }
     'projects.keys.translations.update': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue,'language': ParamValue} }
+    'projects.keys.discussions.index': { paramsTuple: [ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue} }
+    'projects.keys.discussions.store': { paramsTuple: [ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue} }
+    'projects.keys.discussions.reply': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue,'threadId': ParamValue} }
+    'projects.keys.discussions.resolve': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue,'threadId': ParamValue} }
+    'projects.keys.discussions.reopen': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue,'threadId': ParamValue} }
     'projects.keys.create': { paramsTuple: [ParamValue]; params: {'projectId': ParamValue} }
     'projects.keys.store': { paramsTuple: [ParamValue]; params: {'projectId': ParamValue} }
     'projects.keys.edit': { paramsTuple: [ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue} }
@@ -68,6 +73,7 @@ export type ScannedRoutes = {
     'projects.export.create': { paramsTuple: [ParamValue]; params: {'projectId': ParamValue} }
     'projects.import.create': { paramsTuple: [ParamValue]; params: {'projectId': ParamValue} }
     'projects.keys.translations.edit': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue,'language': ParamValue} }
+    'projects.keys.discussions.index': { paramsTuple: [ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue} }
     'projects.keys.create': { paramsTuple: [ParamValue]; params: {'projectId': ParamValue} }
     'projects.keys.edit': { paramsTuple: [ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue} }
     'projects.translations.index': { paramsTuple: [ParamValue]; params: {'projectId': ParamValue} }
@@ -89,6 +95,7 @@ export type ScannedRoutes = {
     'projects.export.create': { paramsTuple: [ParamValue]; params: {'projectId': ParamValue} }
     'projects.import.create': { paramsTuple: [ParamValue]; params: {'projectId': ParamValue} }
     'projects.keys.translations.edit': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue,'language': ParamValue} }
+    'projects.keys.discussions.index': { paramsTuple: [ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue} }
     'projects.keys.create': { paramsTuple: [ParamValue]; params: {'projectId': ParamValue} }
     'projects.keys.edit': { paramsTuple: [ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue} }
     'projects.translations.index': { paramsTuple: [ParamValue]; params: {'projectId': ParamValue} }
@@ -113,6 +120,10 @@ export type ScannedRoutes = {
     'projects.keys.translations.review': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue,'language': ParamValue} }
     'projects.keys.translations.approve': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue,'language': ParamValue} }
     'projects.keys.translations.requestChanges': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue,'language': ParamValue} }
+    'projects.keys.discussions.store': { paramsTuple: [ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue} }
+    'projects.keys.discussions.reply': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue,'threadId': ParamValue} }
+    'projects.keys.discussions.resolve': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue,'threadId': ParamValue} }
+    'projects.keys.discussions.reopen': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue,'threadId': ParamValue} }
     'projects.keys.store': { paramsTuple: [ParamValue]; params: {'projectId': ParamValue} }
     'projects.keys.archive': { paramsTuple: [ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue} }
     'projects.keys.restore': { paramsTuple: [ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue} }

@@ -8,6 +8,7 @@ import type { Data } from '#generated/data';
 import type { EditorVersion } from '#source_items/lib/editor_version';
 import type { TranslationFilters } from '#source_items/validators/translations';
 
+import { DiscussionPanel } from '~/components/source-items/discussion-panel';
 import { EditorVersionFields } from '~/components/source-items/editor-version-fields';
 import { KeyNamespace } from '~/components/source-items/key-namespace';
 import { TranslationReviewActions } from '~/components/source-items/translation-review-actions';
@@ -41,6 +42,7 @@ type PageProps = InertiaProps<{
 	translation: Data.SourceItems.Translation | null;
 	languageCode: string;
 	filters: TranslationFilters;
+	showComments: boolean;
 	readOnly: boolean;
 	isLanguageEnabled: boolean;
 	canEdit: boolean;
@@ -62,6 +64,7 @@ export default function TranslationEdit({
 	translation,
 	languageCode,
 	filters,
+	showComments,
 	readOnly,
 	isLanguageEnabled,
 	canEdit,
@@ -290,6 +293,19 @@ export default function TranslationEdit({
 										/>
 									</div>
 								)}
+
+								<div className="lg:col-span-full">
+									{isLanguageEnabled && (
+										<DiscussionPanel
+											key={keyItem.id + '/' + languageCode}
+											projectId={project.id}
+											itemId={keyItem.id}
+											languageCode={languageCode}
+											filters={filters}
+											initiallyOpen={showComments}
+										/>
+									)}
+								</div>
 							</div>
 						</TooltipProvider>
 					</DialogContent>

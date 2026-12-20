@@ -7,6 +7,48 @@
 import { BaseModel, column } from '@adonisjs/lucid/orm'
 import { DateTime } from 'luxon'
 
+export class CommentSchema extends BaseModel {
+  static $columns = ['body', 'createdAt', 'createdBy', 'id', 'parentCommentId', 'threadId', 'updatedAt'] as const
+  $columns = CommentSchema.$columns
+  @column()
+  declare body: string
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare createdBy: number | null
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare parentCommentId: number | null
+  @column()
+  declare threadId: number
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
+}
+
+export class DiscussionThreadSchema extends BaseModel {
+  static $columns = ['createdAt', 'createdBy', 'id', 'languageCode', 'resolvedAt', 'resolvedBy', 'sourceItemId', 'status', 'updatedAt'] as const
+  $columns = DiscussionThreadSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare createdBy: number | null
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare languageCode: string | null
+  @column.dateTime()
+  declare resolvedAt: DateTime | null
+  @column()
+  declare resolvedBy: number | null
+  @column()
+  declare sourceItemId: number
+  @column()
+  declare status: string
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
+}
+
 export class DomainEventSchema extends BaseModel {
   static $columns = ['actorId', 'createdAt', 'entityId', 'entityType', 'eventType', 'id', 'metadata', 'projectId', 'summary'] as const
   $columns = DomainEventSchema.$columns

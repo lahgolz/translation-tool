@@ -23,6 +23,7 @@ export const controllers = {
     Projects: () => import('#app/projects/controllers/projects_controller'),
   },
   sourceItems: {
+    Discussions: () => import('#app/source_items/controllers/discussions_controller'),
     Exports: () => import('#app/source_items/controllers/exports_controller'),
     Imports: () => import('#app/source_items/controllers/imports_controller'),
     Keys: () => import('#app/source_items/controllers/keys_controller'),

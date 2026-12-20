@@ -2,6 +2,7 @@ import database from '@adonisjs/lucid/services/db';
 import { DateTime } from 'luxon';
 
 import { languageAssignmentBlocker } from '#memberships/queries/assignment_query';
+import DiscussionThread from '#source_items/models/discussion_thread';
 import Translation from '#source_items/models/translation';
 
 import { assertInitialProjectLanguages, lockProject } from '../lib/project_language_scope.ts';
@@ -77,6 +78,16 @@ export class ProjectService {
 
 			if (inUse) {
 				return 'translations';
+			}
+
+			const discussion = await DiscussionThread.query({ client: transaction })
+				.join('source_items', 'source_items.id', 'discussion_threads.source_item_id')
+				.where('source_items.project_id', project.id)
+				.where('discussion_threads.language_code', languageCode)
+				.first();
+
+			if (discussion) {
+				return 'discussions';
 			}
 
 			const assignment = await languageAssignmentBlocker(project.id, languageCode, transaction);

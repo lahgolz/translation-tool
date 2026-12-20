@@ -242,6 +242,71 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/source_items/controllers/translations_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
+  'projects.keys.discussions.index': {
+    methods: ["GET","HEAD"]
+    pattern: '/projects/:projectId/keys/:id/discussions'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue, ParamValue]
+      params: { projectId: ParamValue; id: ParamValue }
+      query: ExtractQueryForGet<InferInput<(typeof import('#app/source_items/validators/discussions').discussionScopeValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#app/source_items/controllers/discussions_controller').default['index']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source_items/controllers/discussions_controller').default['index']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/source_items/controllers/discussions_controller').default['index']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'projects.keys.discussions.store': {
+    methods: ["POST"]
+    pattern: '/projects/:projectId/keys/:id/discussions'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#app/source_items/validators/discussions').createDiscussionValidator)>>
+      paramsTuple: [ParamValue, ParamValue]
+      params: { projectId: ParamValue; id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#app/source_items/validators/discussions').createDiscussionValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#app/source_items/controllers/discussions_controller').default['store']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source_items/controllers/discussions_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/source_items/controllers/discussions_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'projects.keys.discussions.reply': {
+    methods: ["POST"]
+    pattern: '/projects/:projectId/keys/:id/discussions/:threadId/replies'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#app/source_items/validators/discussions').replyValidator)>>
+      paramsTuple: [ParamValue, ParamValue, ParamValue]
+      params: { projectId: ParamValue; id: ParamValue; threadId: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#app/source_items/validators/discussions').replyValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#app/source_items/controllers/discussions_controller').default['reply']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source_items/controllers/discussions_controller').default['reply']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/source_items/controllers/discussions_controller').default['reply']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'projects.keys.discussions.resolve': {
+    methods: ["POST"]
+    pattern: '/projects/:projectId/keys/:id/discussions/:threadId/resolve'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue, ParamValue, ParamValue]
+      params: { projectId: ParamValue; id: ParamValue; threadId: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#app/source_items/controllers/discussions_controller').default['resolve']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source_items/controllers/discussions_controller').default['resolve']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/source_items/controllers/discussions_controller').default['resolve']>>>
+    }
+  }
+  'projects.keys.discussions.reopen': {
+    methods: ["POST"]
+    pattern: '/projects/:projectId/keys/:id/discussions/:threadId/reopen'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue, ParamValue, ParamValue]
+      params: { projectId: ParamValue; id: ParamValue; threadId: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#app/source_items/controllers/discussions_controller').default['reopen']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#app/source_items/controllers/discussions_controller').default['reopen']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/source_items/controllers/discussions_controller').default['reopen']>>>
+    }
+  }
   'projects.keys.create': {
     methods: ["GET","HEAD"]
     pattern: '/projects/:projectId/keys/create'

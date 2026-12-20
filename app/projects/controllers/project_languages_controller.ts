@@ -45,6 +45,7 @@ export default class ProjectLanguagesController {
 				default: 'The default language cannot be removed',
 				missing: 'That language is not part of this project',
 				translations: 'This language cannot be removed because it has saved translations',
+				discussions: 'This language cannot be removed because it has discussions',
 				memberships: 'Remove membership assignments for this language before removing it',
 				invitations: 'Revoke pending invitations for this language before removing it',
 			};

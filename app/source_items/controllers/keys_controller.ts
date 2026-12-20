@@ -93,6 +93,7 @@ export default class KeysController {
 					project: ProjectTransformer.transform(project),
 					keyItem,
 					filters: location.filters,
+					showComments: request.qs().comments === '1',
 					readOnly: !canEdit,
 					canRename: canEdit && permissions.canRename,
 					canEditMetadata: canEdit && permissions.canEditMetadata,

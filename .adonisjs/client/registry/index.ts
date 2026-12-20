@@ -116,6 +116,36 @@ const routes = {
     tokens: [[0,"projects"],[1,"projectId"],[0,"keys"],[1,"id"],[0,"translations"],[1,"language"]],
     types: placeholder as Registry['projects.keys.translations.update']['types'],
   },
+  'projects.keys.discussions.index': {
+    methods: ["GET","HEAD"],
+    pattern: '/projects/:projectId/keys/:id/discussions',
+    tokens: [[0,"projects"],[1,"projectId"],[0,"keys"],[1,"id"],[0,"discussions"]],
+    types: placeholder as Registry['projects.keys.discussions.index']['types'],
+  },
+  'projects.keys.discussions.store': {
+    methods: ["POST"],
+    pattern: '/projects/:projectId/keys/:id/discussions',
+    tokens: [[0,"projects"],[1,"projectId"],[0,"keys"],[1,"id"],[0,"discussions"]],
+    types: placeholder as Registry['projects.keys.discussions.store']['types'],
+  },
+  'projects.keys.discussions.reply': {
+    methods: ["POST"],
+    pattern: '/projects/:projectId/keys/:id/discussions/:threadId/replies',
+    tokens: [[0,"projects"],[1,"projectId"],[0,"keys"],[1,"id"],[0,"discussions"],[1,"threadId"],[0,"replies"]],
+    types: placeholder as Registry['projects.keys.discussions.reply']['types'],
+  },
+  'projects.keys.discussions.resolve': {
+    methods: ["POST"],
+    pattern: '/projects/:projectId/keys/:id/discussions/:threadId/resolve',
+    tokens: [[0,"projects"],[1,"projectId"],[0,"keys"],[1,"id"],[0,"discussions"],[1,"threadId"],[0,"resolve"]],
+    types: placeholder as Registry['projects.keys.discussions.resolve']['types'],
+  },
+  'projects.keys.discussions.reopen': {
+    methods: ["POST"],
+    pattern: '/projects/:projectId/keys/:id/discussions/:threadId/reopen',
+    tokens: [[0,"projects"],[1,"projectId"],[0,"keys"],[1,"id"],[0,"discussions"],[1,"threadId"],[0,"reopen"]],
+    types: placeholder as Registry['projects.keys.discussions.reopen']['types'],
+  },
   'projects.keys.create': {
     methods: ["GET","HEAD"],
     pattern: '/projects/:projectId/keys/create',

@@ -111,7 +111,14 @@ test.group('Grant writes', () => {
 		await project.related('languages').createMany([{ languageCode: 'fr' }, { languageCode: 'de' }]);
 
 		const actor = await createUserWithGrants(
-			['members.manage', 'project.view', 'translation.review', 'translation.approve'],
+			[
+				'members.manage',
+				'project.view',
+				'translation.review',
+				'translation.approve',
+				'comment.create',
+				'comment.resolve',
+			],
 			project,
 		);
 		const reviewer = await builtInRole('reviewer');
@@ -246,6 +253,8 @@ test.group('Grant writes', () => {
 			'project.view',
 			'translation.review',
 			'translation.approve',
+			'comment.create',
+			'comment.resolve',
 		]);
 		const viewer = await builtInRole('viewer');
 		const reviewer = await builtInRole('reviewer');

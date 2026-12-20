@@ -15,6 +15,7 @@ export async function editorLocation(project: Project, request: HttpContext['req
 		state = 'active',
 		q,
 		translationState,
+		discussion,
 		namespace,
 		tags,
 	} = await indexTranslationsValidator.validate(request.qs());
@@ -38,6 +39,10 @@ export async function editorLocation(project: Project, request: HttpContext['req
 
 	if (translationState) {
 		filters.translationState = translationState;
+	}
+
+	if (discussion) {
+		filters.discussion = discussion;
 	}
 
 	if (namespace !== undefined) {
@@ -65,6 +70,7 @@ export async function editorLocation(project: Project, request: HttpContext['req
 			languageCodes,
 			q ?? null,
 			translationState,
+			discussion,
 			namespace,
 			normalizedTags,
 		]),

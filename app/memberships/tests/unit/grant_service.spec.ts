@@ -31,7 +31,7 @@ test.group('GrantService', () => {
 
 		await project.related('languages').createMany([{ languageCode: 'en' }, { languageCode: 'fr' }]);
 
-		const actor = await createUserWithGrants(['project.view', 'translation.update'], project);
+		const actor = await createUserWithGrants(['project.view', 'translation.update', 'comment.create'], project);
 
 		const translatorRole = await builtInRole('translator');
 

@@ -32,6 +32,13 @@ export interface ApiDefinition {
         requestChanges: typeof routes['projects.keys.translations.requestChanges']
         update: typeof routes['projects.keys.translations.update']
       }
+      discussions: {
+        index: typeof routes['projects.keys.discussions.index']
+        store: typeof routes['projects.keys.discussions.store']
+        reply: typeof routes['projects.keys.discussions.reply']
+        resolve: typeof routes['projects.keys.discussions.resolve']
+        reopen: typeof routes['projects.keys.discussions.reopen']
+      }
       create: typeof routes['projects.keys.create']
       store: typeof routes['projects.keys.store']
       edit: typeof routes['projects.keys.edit']

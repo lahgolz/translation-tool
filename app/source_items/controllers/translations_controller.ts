@@ -82,7 +82,12 @@ export default class TranslationsController {
 		return inertia
 			.modal(
 				'projects/translations/edit',
-				{ project: ProjectTransformer.transform(project), filters: location.filters, ...detail },
+				{
+					project: ProjectTransformer.transform(project),
+					filters: location.filters,
+					showComments: request.qs().comments === '1',
+					...detail,
+				},
 				location.backdrop,
 			)
 			.forceBase();

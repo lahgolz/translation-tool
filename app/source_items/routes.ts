@@ -99,6 +99,18 @@ router
 					.as('translations.update')
 					.use(middleware.acl(updateTranslationAcl));
 
+				router
+					.group(() => {
+						router.get('/', [controllers.sourceItems.Discussions, 'index']).as('index');
+						router.post('/', [controllers.sourceItems.Discussions, 'store']).as('store');
+						router.post('/:threadId/replies', [controllers.sourceItems.Discussions, 'reply']).as('reply');
+						router.post('/:threadId/resolve', [controllers.sourceItems.Discussions, 'resolve']).as('resolve');
+						router.post('/:threadId/reopen', [controllers.sourceItems.Discussions, 'reopen']).as('reopen');
+					})
+					.prefix('/:id/discussions')
+					.as('discussions')
+					.use(middleware.acl({ permission: PERMISSION.ViewProject, scope: 'project' }));
+
 				router.get('/create', [controllers.sourceItems.Keys, 'create']).as('create').use(middleware.acl(createKeyAcl));
 
 				router.post('/', [controllers.sourceItems.Keys, 'store']).as('store').use(middleware.acl(createKeyAcl));

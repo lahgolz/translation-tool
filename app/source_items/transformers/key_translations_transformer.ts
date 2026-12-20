@@ -8,14 +8,16 @@ export default class KeyTranslationsTransformer extends BaseTransformer<{
 	item: SourceItem;
 	cells: Record<string, EditorCell>;
 	actions: KeyLifecycleAction[];
+	openThreadCount: number;
 }> {
 	toObject() {
-		const { item, cells, actions } = this.resource;
+		const { item, cells, actions, openThreadCount } = this.resource;
 
 		return {
 			id: item.id,
 			...this.pick(item.keyMetadata, ['keyName', 'namespace', 'description', 'tags']),
 			lifecycleState: item.lifecycleState,
+			openThreadCount,
 			cells,
 			actions,
 		};
