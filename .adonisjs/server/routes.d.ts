@@ -18,6 +18,8 @@ export type ScannedRoutes = {
     'projects.import.preview': { paramsTuple: [ParamValue]; params: {'projectId': ParamValue} }
     'projects.import.store': { paramsTuple: [ParamValue]; params: {'projectId': ParamValue} }
     'projects.keys.translations.edit': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue,'language': ParamValue} }
+    'projects.keys.translations.history': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue,'language': ParamValue} }
+    'projects.keys.translations.restore': { paramsTuple: [ParamValue,ParamValue,ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue,'language': ParamValue,'versionId': ParamValue} }
     'projects.keys.translations.review': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue,'language': ParamValue} }
     'projects.keys.translations.approve': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue,'language': ParamValue} }
     'projects.keys.translations.requestChanges': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue,'language': ParamValue} }
@@ -73,6 +75,7 @@ export type ScannedRoutes = {
     'projects.export.create': { paramsTuple: [ParamValue]; params: {'projectId': ParamValue} }
     'projects.import.create': { paramsTuple: [ParamValue]; params: {'projectId': ParamValue} }
     'projects.keys.translations.edit': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue,'language': ParamValue} }
+    'projects.keys.translations.history': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue,'language': ParamValue} }
     'projects.keys.discussions.index': { paramsTuple: [ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue} }
     'projects.keys.create': { paramsTuple: [ParamValue]; params: {'projectId': ParamValue} }
     'projects.keys.edit': { paramsTuple: [ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue} }
@@ -95,6 +98,7 @@ export type ScannedRoutes = {
     'projects.export.create': { paramsTuple: [ParamValue]; params: {'projectId': ParamValue} }
     'projects.import.create': { paramsTuple: [ParamValue]; params: {'projectId': ParamValue} }
     'projects.keys.translations.edit': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue,'language': ParamValue} }
+    'projects.keys.translations.history': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue,'language': ParamValue} }
     'projects.keys.discussions.index': { paramsTuple: [ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue} }
     'projects.keys.create': { paramsTuple: [ParamValue]; params: {'projectId': ParamValue} }
     'projects.keys.edit': { paramsTuple: [ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue} }
@@ -117,6 +121,7 @@ export type ScannedRoutes = {
     'projects.export.store': { paramsTuple: [ParamValue]; params: {'projectId': ParamValue} }
     'projects.import.preview': { paramsTuple: [ParamValue]; params: {'projectId': ParamValue} }
     'projects.import.store': { paramsTuple: [ParamValue]; params: {'projectId': ParamValue} }
+    'projects.keys.translations.restore': { paramsTuple: [ParamValue,ParamValue,ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue,'language': ParamValue,'versionId': ParamValue} }
     'projects.keys.translations.review': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue,'language': ParamValue} }
     'projects.keys.translations.approve': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue,'language': ParamValue} }
     'projects.keys.translations.requestChanges': { paramsTuple: [ParamValue,ParamValue,ParamValue]; params: {'projectId': ParamValue,'id': ParamValue,'language': ParamValue} }

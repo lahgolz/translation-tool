@@ -190,6 +190,32 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#app/source_items/controllers/translations_controller').default['edit']>>>
     }
   }
+  'projects.keys.translations.history': {
+    methods: ["GET","HEAD"]
+    pattern: '/projects/:projectId/keys/:id/translations/:language/history'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue, ParamValue, ParamValue]
+      params: { projectId: ParamValue; id: ParamValue; language: ParamValue }
+      query: {}
+      response: unknown
+      errorResponse: unknown
+      rawResponse: ExtractRawResponse<unknown>
+    }
+  }
+  'projects.keys.translations.restore': {
+    methods: ["POST"]
+    pattern: '/projects/:projectId/keys/:id/translations/:language/history/:versionId/restore'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue, ParamValue, ParamValue, ParamValue]
+      params: { projectId: ParamValue; id: ParamValue; language: ParamValue; versionId: ParamValue }
+      query: {}
+      response: unknown
+      errorResponse: unknown
+      rawResponse: ExtractRawResponse<unknown>
+    }
+  }
   'projects.keys.translations.review': {
     methods: ["POST"]
     pattern: '/projects/:projectId/keys/:id/translations/:language/review'

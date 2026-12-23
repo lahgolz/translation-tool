@@ -27,6 +27,8 @@ export interface ApiDefinition {
     keys: {
       translations: {
         edit: typeof routes['projects.keys.translations.edit']
+        history: typeof routes['projects.keys.translations.history']
+        restore: typeof routes['projects.keys.translations.restore']
         review: typeof routes['projects.keys.translations.review']
         approve: typeof routes['projects.keys.translations.approve']
         requestChanges: typeof routes['projects.keys.translations.requestChanges']

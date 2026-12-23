@@ -37,6 +37,8 @@ export function CommentForm({
 				maxLength={10_000}
 				disabled={busy}
 				rows={3}
+				dir="auto"
+				className="max-h-[40dvh] overflow-y-auto"
 			/>
 
 			<Button className="self-end" size="sm" type="submit" disabled={busy || !body.trim()}>

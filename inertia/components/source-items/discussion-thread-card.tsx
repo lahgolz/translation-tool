@@ -34,7 +34,7 @@ export function ThreadCard({
 	const author = rootComment.author?.name ?? 'Former user';
 	const metadata = (
 		<>
-			<span className="font-medium">{author}</span>
+			<span className="font-medium wrap-anywhere">{author}</span>
 			{rootComment.createdAt && (
 				<time className="text-muted-foreground" dateTime={rootComment.createdAt}>
 					{new Date(rootComment.createdAt).toLocaleString()}
@@ -54,7 +54,7 @@ export function ThreadCard({
 
 	return (
 		<Collapsible
-			render={<article className="space-y-2 py-3 first:pt-0 last:pb-0" />}
+			render={<article className="flex flex-col gap-3 rounded-lg border p-3" />}
 			open={expanded}
 			onOpenChange={setExpanded}
 		>
@@ -75,9 +75,12 @@ export function ThreadCard({
 				)}
 			</div>
 
-			<CollapsibleContent className="space-y-3">
+			<CollapsibleContent className="flex flex-col gap-3">
 				{thread.comments.map((comment, index) => (
-					<div key={comment.id} className={index > 0 ? 'space-y-1 border-l pl-3' : 'space-y-1'}>
+					<div
+						key={comment.id}
+						className={index > 0 ? 'flex flex-col items-start gap-1 border-l pl-3' : 'flex flex-col items-start gap-1'}
+					>
 						{index > 0 && (
 							<div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs">
 								<span className="font-medium">{comment.author?.name ?? 'Former user'}</span>
@@ -97,7 +100,9 @@ export function ThreadCard({
 							</p>
 						)}
 
-						<p className="text-sm wrap-anywhere whitespace-pre-wrap">{comment.body}</p>
+						<p dir="auto" className="text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap">
+							{comment.body}
+						</p>
 
 						{canComment && !isResolved && (
 							<Button type="button" variant="ghost" size="xs" disabled={busy} onClick={() => setParent(comment.id)}>
@@ -114,7 +119,7 @@ export function ThreadCard({
 				)}
 
 				{parent !== null && canComment && !isResolved && (
-					<div className="space-y-2 border-t pt-3">
+					<div className="flex flex-col gap-2 border-t pt-3">
 						<CommentForm
 							label="Reply to comment"
 							submitLabel="Send reply"

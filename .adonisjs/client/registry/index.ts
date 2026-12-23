@@ -92,6 +92,18 @@ const routes = {
     tokens: [[0,"projects"],[1,"projectId"],[0,"keys"],[1,"id"],[0,"translations"],[1,"language"],[0,"edit"]],
     types: placeholder as Registry['projects.keys.translations.edit']['types'],
   },
+  'projects.keys.translations.history': {
+    methods: ["GET","HEAD"],
+    pattern: '/projects/:projectId/keys/:id/translations/:language/history',
+    tokens: [[0,"projects"],[1,"projectId"],[0,"keys"],[1,"id"],[0,"translations"],[1,"language"],[0,"history"]],
+    types: placeholder as Registry['projects.keys.translations.history']['types'],
+  },
+  'projects.keys.translations.restore': {
+    methods: ["POST"],
+    pattern: '/projects/:projectId/keys/:id/translations/:language/history/:versionId/restore',
+    tokens: [[0,"projects"],[1,"projectId"],[0,"keys"],[1,"id"],[0,"translations"],[1,"language"],[0,"history"],[1,"versionId"],[0,"restore"]],
+    types: placeholder as Registry['projects.keys.translations.restore']['types'],
+  },
   'projects.keys.translations.review': {
     methods: ["POST"],
     pattern: '/projects/:projectId/keys/:id/translations/:language/review',

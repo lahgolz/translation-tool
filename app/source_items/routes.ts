@@ -1,4 +1,5 @@
 import router from '@adonisjs/core/services/router';
+const TranslationHistoryController = async () => import('./controllers/translation_history_controller.ts');
 
 import { controllers } from '#generated/controllers';
 import { PERMISSION } from '#permissions/lib/catalogue';
@@ -75,6 +76,16 @@ router
 					.get('/:id/translations/:language/edit', [controllers.sourceItems.Translations, 'edit'])
 					.as('translations.edit')
 					.use(middleware.acl(viewKeys));
+
+				router
+					.get('/:id/translations/:language/history', [TranslationHistoryController, 'index'])
+					.as('translations.history')
+					.use(middleware.acl(viewKeys));
+
+				router
+					.post('/:id/translations/:language/history/:versionId/restore', [TranslationHistoryController, 'restore'])
+					.as('translations.restore')
+					.use(middleware.acl(updateTranslationAcl));
 
 				router
 					.post('/:id/translations/:language/review', [controllers.sourceItems.TranslationReviews, 'review'])

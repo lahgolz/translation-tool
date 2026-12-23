@@ -38,8 +38,18 @@ test.group('Editor discussions', () => {
 		const draft = page.getByLabel('Translation', { exact: true });
 
 		await draft.fill('Unsaved translation');
-		await page.getByRole('button', { name: 'Comments', exact: true }).click();
+		await page.getByRole('tab', { name: 'Editor', exact: true }).focus();
+		await page.keyboard.press('ArrowRight');
+		await page.keyboard.press('Enter');
+
+		assert.equal(await page.getByRole('tab', { name: 'Comments', exact: true }).getAttribute('aria-selected'), 'true');
+
 		await page.getByLabel('New discussion').fill('Can you clarify this heading?');
+		await page.getByRole('tab', { name: 'History', exact: true }).click();
+		await page.getByRole('tab', { name: 'Comments', exact: true }).click();
+
+		assert.equal(await page.getByLabel('New discussion').inputValue(), 'Can you clarify this heading?');
+
 		await page.getByRole('button', { name: 'Post comment' }).click();
 		await page.getByText('Can you clarify this heading?', { exact: true }).waitFor();
 
@@ -47,9 +57,12 @@ test.group('Editor discussions', () => {
 		const openMessage = page.getByText('Can you clarify this heading?', { exact: true });
 
 		assert.equal(await openThread.getAttribute('aria-expanded'), 'true');
+
 		await openThread.click();
 		await openMessage.waitFor({ state: 'hidden' });
+
 		assert.equal(await page.getByRole('button', { name: 'Resolve', exact: true }).count(), 0);
+
 		await openThread.focus();
 		await page.keyboard.press('Enter');
 		await openMessage.waitFor();
@@ -62,10 +75,13 @@ test.group('Editor discussions', () => {
 		await page.getByRole('button', { name: 'Send reply' }).click();
 		await page.getByText('It is the title.', { exact: true }).waitFor();
 		await page.getByRole('button', { name: 'Resolve', exact: true }).click();
+
 		const resolvedThread = page.getByRole('button', { name: /Resolved thread by/ });
+
 		await resolvedThread.click();
 		await page.getByRole('button', { name: 'Unresolve', exact: true }).click();
 		await openMessage.waitFor();
+		await page.getByRole('tab', { name: 'Editor', exact: true }).click();
 
 		assert.equal(await draft.inputValue(), 'Unsaved translation');
 

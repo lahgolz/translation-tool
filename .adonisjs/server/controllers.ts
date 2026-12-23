@@ -27,6 +27,7 @@ export const controllers = {
     Exports: () => import('#app/source_items/controllers/exports_controller'),
     Imports: () => import('#app/source_items/controllers/imports_controller'),
     Keys: () => import('#app/source_items/controllers/keys_controller'),
+    TranslationHistory: () => import('#app/source_items/controllers/translation_history_controller'),
     TranslationReviews: () => import('#app/source_items/controllers/translation_reviews_controller'),
     Translations: () => import('#app/source_items/controllers/translations_controller'),
   },

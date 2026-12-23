@@ -1107,7 +1107,11 @@ test.group('Translations (browser)', () => {
 			actor,
 		});
 
-		await createFRTranslation(sourceItem);
+		const translations = await app.container.make(TranslationService);
+		const previousText = 'Previous translation. '.repeat(80);
+
+		await translations.update({ project, sourceItem, languageCode: 'fr', text: previousText, actor: user });
+		await translations.update({ project, sourceItem, languageCode: 'fr', text: 'Se connecter', actor: user });
 
 		const indexPage = await visit(
 			route('projects.translations.index', { projectId: project.id }, { qs: { languages: 'fr' } }),
@@ -1127,11 +1131,19 @@ test.group('Translations (browser)', () => {
 
 		const textarea = indexPage.getByLabel('Translation', { exact: true });
 
-		await textarea.fill(
-			Array.from({ length: 60 }, (_, index) => `Line ${index + 1}: a long translation draft`).join('\n'),
+		const longDraft = Array.from({ length: 60 }, (_, index) => `Line ${index + 1}: a long translation draft`).join(
+			'\n',
 		);
 
-		const panelBounds = await indexPage.getByRole('dialog').boundingBox();
+		await textarea.fill(longDraft);
+
+		const dialog = indexPage.getByRole('dialog');
+		const panelSize = await dialog.evaluate((panel) => {
+			const element = panel as { clientWidth: number; clientHeight: number };
+
+			return { width: element.clientWidth, height: element.clientHeight };
+		});
+		const panelBounds = await dialog.boundingBox();
 
 		if (panelBounds === null) {
 			throw new Error('Panel bounding box is null');
@@ -1141,7 +1153,7 @@ test.group('Translations (browser)', () => {
 		assert.isTrue(panelBounds.y >= 0 && panelBounds.y + panelBounds.height <= 480);
 		assert.isTrue(panelBounds.height <= 448);
 
-		const panelIsScrollable = await indexPage.getByRole('dialog').evaluate((panel) => {
+		const panelIsScrollable = await indexPage.getByRole('tabpanel', { name: 'Editor' }).evaluate((panel) => {
 			const element = panel as { clientHeight: number; scrollHeight: number };
 
 			return element.scrollHeight > element.clientHeight;
@@ -1162,6 +1174,62 @@ test.group('Translations (browser)', () => {
 		await saveButton.scrollIntoViewIfNeeded();
 
 		assert.isTrue(await saveButton.isVisible());
+
+		await indexPage.getByRole('tab', { name: 'History' }).click();
+
+		const restore = indexPage.getByRole('button', { name: 'Restore version 1' });
+
+		await restore.waitFor();
+
+		assert.isTrue(await restore.isDisabled());
+
+		const history = indexPage.getByRole('tabpanel', { name: 'History' });
+		const latestVersion = history.getByRole('button', { name: /^Version 2\b/ });
+
+		assert.equal(await latestVersion.getAttribute('aria-expanded'), 'false');
+		assert.isFalse(
+			await history.evaluate((panel) => {
+				const element = panel as { clientHeight: number; scrollHeight: number };
+				return element.scrollHeight > element.clientHeight;
+			}),
+		);
+
+		await latestVersion.focus();
+		await indexPage.keyboard.press('Enter');
+
+		assert.equal(await latestVersion.getAttribute('aria-expanded'), 'true');
+
+		await history.locator('del').first().waitFor();
+
+		assert.isTrue(
+			await history.evaluate((panel) => {
+				const element = panel as { clientHeight: number; scrollHeight: number };
+				return element.scrollHeight > element.clientHeight;
+			}),
+		);
+
+		const historySize = await dialog.evaluate((panel) => {
+			const element = panel as { clientWidth: number; clientHeight: number };
+			return { width: element.clientWidth, height: element.clientHeight };
+		});
+
+		assert.deepEqual(historySize, panelSize);
+
+		await latestVersion.focus();
+		await indexPage.keyboard.press('Enter');
+
+		assert.equal(await latestVersion.getAttribute('aria-expanded'), 'false');
+
+		await history.locator('del').first().waitFor({ state: 'hidden' });
+		await indexPage.getByRole('tab', { name: 'Editor' }).click();
+
+		assert.equal(await textarea.inputValue(), longDraft);
+
+		await textarea.fill('Se connecter');
+		await indexPage.getByRole('tab', { name: 'History' }).click();
+		await restore.click();
+		await indexPage.getByRole('dialog').waitFor({ state: 'detached' });
+		await indexPage.getByRole('link', { name: /Previous translation/ }).waitFor();
 	});
 
 	test('closes the editor modal after requesting changes', async ({ visit, route, browserContext }) => {
